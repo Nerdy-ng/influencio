@@ -207,58 +207,45 @@ function CampaignList() {
 
       {!loading && (
         <>
-          {/* Stat tiles */}
+          {/* Stat tiles — clickable filters */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" style={{ marginBottom: 20 }}>
             {[
-              { label: 'Total Campaigns', value: campaigns.length, tileBg: '#f0eaff', iconBg: '#e9d5ff', iconColor: '#7c3aed', Icon: Megaphone    },
-              { label: 'Open',            value: openCount,         tileBg: '#f0fdf4', iconBg: '#bbf7d0', iconColor: '#16a34a', Icon: CheckCircle2 },
-              { label: 'Closed',          value: closedCount,       tileBg: '#fff1f2', iconBg: '#fecdd3', iconColor: '#e11d48', Icon: X            },
-              { label: 'Total Pitches',   value: totalPitches,      tileBg: '#fff7ed', iconBg: '#fed7aa', iconColor: '#ea580c', Icon: Users        },
-            ].map(({ label, value, tileBg, iconBg, iconColor, Icon }) => (
-              <div key={label} style={{ backgroundColor: tileBg, borderRadius: 16, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon size={20} style={{ color: iconColor }} />
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <p style={{ fontSize: 24, fontWeight: 900, color: '#0f0523', lineHeight: 1, marginBottom: 3 }}>{value}</p>
-                  <p style={{ fontSize: 12, color: 'rgba(15,5,35,0.5)', lineHeight: 1.3 }}>{label}</p>
-                </div>
-              </div>
-            ))}
+              { label: 'Total Campaigns', value: campaigns.length, tileBg: '#f0eaff', iconBg: '#e9d5ff', iconColor: '#7c3aed', Icon: Megaphone,    filterKey: 'all'    },
+              { label: 'Open',            value: openCount,         tileBg: '#f0fdf4', iconBg: '#bbf7d0', iconColor: '#16a34a', Icon: CheckCircle2, filterKey: 'open'   },
+              { label: 'Closed',          value: closedCount,       tileBg: '#fff1f2', iconBg: '#fecdd3', iconColor: '#e11d48', Icon: X,            filterKey: 'closed' },
+              { label: 'Total Pitches',   value: totalPitches,      tileBg: '#fff7ed', iconBg: '#fed7aa', iconColor: '#ea580c', Icon: Users,        filterKey: 'all'    },
+            ].map(({ label, value, tileBg, iconBg, iconColor, Icon, filterKey }) => {
+              const isActive = activeFilter === filterKey && !(filterKey === 'all' && label === 'Total Pitches')
+              return (
+                <button
+                  key={label}
+                  onClick={() => setActiveFilter(filterKey)}
+                  style={{ backgroundColor: tileBg, borderRadius: 16, padding: 16, display: 'flex', alignItems: 'center', gap: 12, border: isActive ? `2px solid ${iconColor}` : '2px solid transparent', cursor: 'pointer', textAlign: 'left', transition: 'border-color 0.15s, box-shadow 0.15s', boxShadow: isActive ? `0 0 0 3px ${iconColor}22` : 'none' }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Icon size={20} style={{ color: iconColor }} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 24, fontWeight: 900, color: '#0f0523', lineHeight: 1, marginBottom: 3 }}>{value}</p>
+                    <p style={{ fontSize: 12, color: 'rgba(15,5,35,0.5)', lineHeight: 1.3 }}>{label}</p>
+                  </div>
+                </button>
+              )
+            })}
           </div>
 
-          {/* Filter tabs + search */}
-          <div className="flex flex-wrap items-center gap-2" style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, backgroundColor: D_CARD, border: `1px solid ${D_BORDER}`, borderRadius: 12, padding: 4, flexShrink: 0 }}>
-              {[
-                { key: 'all',    label: 'All',    count: campaigns.length },
-                { key: 'open',   label: 'Active', count: openCount        },
-                { key: 'closed', label: 'Closed', count: closedCount      },
-              ].map(f => {
-                const active = activeFilter === f.key
-                return (
-                  <button key={f.key}
-                    onClick={() => setActiveFilter(f.key)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', backgroundColor: active ? purple : 'transparent', color: active ? '#fff' : D_MUTED, fontWeight: active ? 700 : 500, fontSize: 13, transition: 'all 0.15s' }}>
-                    {f.label}
-                    <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 6px', borderRadius: 20, backgroundColor: active ? 'rgba(255,255,255,0.2)' : 'rgba(240,238,255,0.08)', color: active ? '#fff' : D_DIM }}>
-                      {f.count}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="flex-1 min-w-[160px]" style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: D_CARD, border: `1px solid ${D_BORDER}`, borderRadius: 10, padding: '8px 12px' }}>
-              <Search size={14} style={{ color: D_DIM, flexShrink: 0 }} />
+          {/* Search only */}
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: '#fff', border: '1.5px solid #e9d5ff', borderRadius: 12, padding: '10px 14px', boxShadow: '0 1px 4px rgba(124,58,237,0.06)' }}>
+              <Search size={15} style={{ color: 'rgba(15,5,35,0.3)', flexShrink: 0 }} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search campaigns…"
-                style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontSize: 13, color: D_TEXT }}
+                style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontSize: 14, color: '#0f0523' }}
               />
               {searchQuery && (
-                <button onClick={() => setSearchQuery('')} style={{ color: D_DIM, background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
+                <button onClick={() => setSearchQuery('')} style={{ color: 'rgba(15,5,35,0.3)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
               )}
             </div>
           </div>
