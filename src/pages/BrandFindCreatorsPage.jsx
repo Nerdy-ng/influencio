@@ -4,7 +4,7 @@ import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
 import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketplace'
 import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
-import { formatNGN, formatFollowers } from '../lib/creatorFilters'
+import { formatNGN, formatFollowers, NICHES } from '../lib/creatorFilters'
 import { supabase } from '../lib/supabase'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
