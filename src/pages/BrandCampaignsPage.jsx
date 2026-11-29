@@ -161,8 +161,9 @@ function CampaignList() {
 
   const filtered = (() => {
     let list = campaigns
-    if (activeFilter === 'open')   list = list.filter(c => c.status === 'open')
-    if (activeFilter === 'closed') list = list.filter(c => c.status !== 'open')
+    if (activeFilter === 'open')    list = list.filter(c => c.status === 'open')
+    if (activeFilter === 'closed')  list = list.filter(c => c.status !== 'open')
+    if (activeFilter === 'pitches') list = list.filter(c => (c.applications?.[0]?.count ?? 0) > 0)
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
       list = list.filter(c =>
@@ -213,9 +214,9 @@ function CampaignList() {
               { label: 'Total Campaigns', value: campaigns.length, tileBg: '#f0eaff', iconBg: '#e9d5ff', iconColor: '#7c3aed', Icon: Megaphone,    filterKey: 'all'    },
               { label: 'Open',            value: openCount,         tileBg: '#f0fdf4', iconBg: '#bbf7d0', iconColor: '#16a34a', Icon: CheckCircle2, filterKey: 'open'   },
               { label: 'Closed',          value: closedCount,       tileBg: '#fff1f2', iconBg: '#fecdd3', iconColor: '#e11d48', Icon: X,            filterKey: 'closed' },
-              { label: 'Total Pitches',   value: totalPitches,      tileBg: '#fff7ed', iconBg: '#fed7aa', iconColor: '#ea580c', Icon: Users,        filterKey: 'all'    },
+              { label: 'Total Pitches',   value: totalPitches,      tileBg: '#fff7ed', iconBg: '#fed7aa', iconColor: '#ea580c', Icon: Users,        filterKey: 'pitches' },
             ].map(({ label, value, tileBg, iconBg, iconColor, Icon, filterKey }) => {
-              const isActive = activeFilter === filterKey && !(filterKey === 'all' && label === 'Total Pitches')
+              const isActive = activeFilter === filterKey
               return (
                 <button
                   key={label}
