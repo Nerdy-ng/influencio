@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Zap, Mail, Phone, Lock, Eye, EyeOff, ArrowRight, ChevronDown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -6,6 +6,8 @@ import { getLogo } from '../lib/brandSettings'
 import { resolveWorkspaceDestination } from '../lib/workspace'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { getSetting } from '../lib/siteSettings'
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
 const purple = '#c084fc'
 const darkPurple = '#4c1d95'
@@ -354,6 +356,9 @@ export default function LoginPage() {
   const [form, setForm] = useState({ identifier: '', password: '' })
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
+  const [captchaToken, setCaptchaToken] = useState('')
+  const turnstileRef = useRef(null)
+  const turnstileWidgetId = useRef(null)
   const [resendSent, setResendSent] = useState(false)
   const [authLogo, setAuthLogo] = useState(() => getLogo('auth'))
   const [heroVideo, setHeroVideo] = useState(() => getSetting('heroVideo') || '')
@@ -374,6 +379,47 @@ export default function LoginPage() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return
+    const scriptId = 'cf-ts'
+    if (!document.getElementById(scriptId)) {
+      const s = document.createElement('script')
+      s.id = scriptId
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      s.async = true
+      document.head.appendChild(s)
+    }
+    let timer
+    function tryRender() {
+      if (window.turnstile && turnstileRef.current && turnstileWidgetId.current == null) {
+        turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+          sitekey: TURNSTILE_SITE_KEY,
+          callback: (t) => setCaptchaToken(t),
+          'expired-callback': () => setCaptchaToken(''),
+          'error-callback': () => setCaptchaToken(''),
+          theme: 'light',
+        })
+      } else {
+        timer = setTimeout(tryRender, 150)
+      }
+    }
+    tryRender()
+    return () => {
+      clearTimeout(timer)
+      if (turnstileWidgetId.current != null && window.turnstile) {
+        try { window.turnstile.remove(turnstileWidgetId.current) } catch {}
+        turnstileWidgetId.current = null
+      }
+    }
+  }, [])
+
+  function resetCaptcha() {
+    if (turnstileWidgetId.current != null && window.turnstile) {
+      try { window.turnstile.reset(turnstileWidgetId.current) } catch {}
+    }
+    setCaptchaToken('')
+  }
+
   function validate() {
     const e = {}
     if (method === 'email' && !form.identifier.includes('@')) e.identifier = 'Enter a valid email address'
@@ -386,15 +432,21 @@ export default function LoginPage() {
     ev.preventDefault()
     const errs = validate()
     if (Object.keys(errs).length) { setErrors(errs); return }
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setAuthError('Please complete the security check.')
+      return
+    }
     setLoading(true)
     setAuthError('')
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: form.identifier,
-      password: form.password,
-    })
+    const signInPayload = { email: form.identifier, password: form.password }
+    if (TURNSTILE_SITE_KEY && captchaToken) signInPayload.options = { captchaToken }
+    const { data, error } = await supabase.auth.signInWithPassword(signInPayload)
     if (error) {
       setLoading(false)
-      if (error.message?.toLowerCase().includes('email not confirmed') || error.message?.toLowerCase().includes('not confirmed')) {
+      resetCaptcha()
+      if (error.message?.toLowerCase().includes('captcha')) {
+        setAuthError('Security check failed. Please try again.')
+      } else if (error.message?.toLowerCase().includes('email not confirmed') || error.message?.toLowerCase().includes('not confirmed')) {
         setAuthError('__unconfirmed__')
       } else {
         setAuthError('Email or password is incorrect.')
@@ -654,6 +706,7 @@ export default function LoginPage() {
             ) : authError ? (
               <p className="text-xs text-center py-2 px-3 rounded-lg" style={{ color: pink, backgroundColor: '#fff0f5' }}>{authError}</p>
             ) : null}
+            {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}
             <button type="submit" disabled={loading}
               className="w-full py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
               style={{ backgroundColor: darkPurple }}>
