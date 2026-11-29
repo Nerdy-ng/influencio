@@ -81,7 +81,7 @@ const BRAND_STEPS = [
     visual: <DiscoverVisual />,
     title: 'Find the Right Creators',
     desc: 'Browse creators by niche, platform, follower count, and engagement rate. Filter by location, tier, and verified status.',
-    cta: { label: 'Browse Marketplace →', href: '/marketplace' },
+    cta: { label: 'Browse Marketplace →', href: '/brand/find-creators' },
   },
   {
     id: 'post',
@@ -91,7 +91,7 @@ const BRAND_STEPS = [
     visual: <PostJobVisual />,
     title: 'Hire a Creator Directly',
     desc: "Pick a creator's content type, duration, and platforms from their rate card, add your campaign brief, and send the offer straight to them.",
-    cta: { label: 'Find a Creator →', href: '/marketplace' },
+    cta: { label: 'Find a Creator →', href: '/brand/find-creators' },
   },
   {
     id: 'escrow',
@@ -111,7 +111,7 @@ const BRAND_STEPS = [
     visual: <ReadyVisualBrand />,
     title: "You're All Set! 🚀",
     desc: 'Post a campaign brief or browse the marketplace to find your first creator partner. Your campaign is waiting.',
-    cta: { label: 'Browse Creators →', href: '/marketplace' },
+    cta: { label: 'Browse Creators →', href: '/brand/find-creators' },
     final: true,
   },
 ]

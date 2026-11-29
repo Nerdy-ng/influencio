@@ -191,11 +191,11 @@ export default function Navbar({ forceRole } = {}) {
 
         {/* Logo */}
         <Link
-          to={isLoggedIn ? (role === 'brand' ? '/marketplace' : '/creator/find-work') : '/'}
+          to={isLoggedIn ? (role === 'brand' ? '/brand/find-creators' : '/creator/find-work') : '/'}
           onClick={e => {
             if (!isLoggedIn) return
             e.preventDefault()
-            const home = role === 'brand' ? '/marketplace' : '/creator/find-work'
+            const home = role === 'brand' ? '/brand/find-creators' : '/creator/find-work'
             if (window.location.pathname === home) {
               window.location.reload()
             } else {

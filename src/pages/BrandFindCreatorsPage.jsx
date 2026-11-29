@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck, Play } from 'lucide-react'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
-import { SkeletonCard, SortDropdown, StarRating } from './Marketplace'
+import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketplace'
 import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
-import { NICHES, NICHE_LABELS, LOCATIONS, GENDERS, formatNGN, formatFollowers } from '../lib/creatorFilters'
+import { formatNGN, formatFollowers } from '../lib/creatorFilters'
 import { supabase } from '../lib/supabase'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
@@ -26,116 +26,9 @@ const TIERS = [
   { value: 'top-rated',   label: 'Top Rated',   color: '#D4AF37', diamond: true },
 ]
 
-const PLATFORM_VALUES = ['Instagram', 'TikTok', 'YouTube', 'Twitter', 'Facebook', 'Snapchat']
 const BANNER_CACHE_KEY = 'brandior_marketplace_banner'
 const BANNER_SETTING_KEY = 'marketplace_banner'
 
-function FilterChip({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      className="text-xs font-semibold px-2.5 py-1 rounded-full border transition-all"
-      style={active
-        ? { backgroundColor: darkPurple, color: '#fff', borderColor: darkPurple }
-        : { backgroundColor: 'transparent', color: purple, borderColor: '#e9d5ff' }
-      }
-    >
-      {children}
-    </button>
-  )
-}
-
-function FilterSection({ title, children }) {
-  return (
-    <div>
-      <p className="text-[10px] font-black uppercase tracking-wider mb-2" style={{ color: 'rgba(76,29,149,0.38)' }}>{title}</p>
-      {children}
-    </div>
-  )
-}
-
-function FilterPanelLight({
-  selectedNiches, selectedPlatforms, minPrice, setMinPrice, maxPrice, setMaxPrice,
-  selectedTiers, selectedLocations, selectedGenders,
-  toggleNiche, toggleTier, togglePlatform, toggleLocation, toggleGender,
-}) {
-  return (
-    <div className="flex flex-col gap-4 py-1 px-1">
-
-      <FilterSection title="Niche">
-        <div className="flex flex-wrap gap-1.5">
-          {NICHE_LABELS.map(n => (
-            <FilterChip key={n} active={selectedNiches.includes(n)} onClick={() => toggleNiche(n)}>{n}</FilterChip>
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Tier">
-        <div className="flex flex-col gap-1.5">
-          {TIERS.map(t => {
-            const active = selectedTiers.includes(t.value)
-            return (
-              <button key={t.value} onClick={() => toggleTier(t.value)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all text-left"
-                style={active
-                  ? { backgroundColor: 'rgba(76,29,149,0.08)', color: darkPurple, border: `1.5px solid ${t.color}` }
-                  : { backgroundColor: 'transparent', color: 'rgba(76,29,149,0.6)', border: '1.5px solid #e9d5ff' }
-                }
-              >
-                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: t.color }} />
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Platform">
-        <div className="flex flex-wrap gap-1.5">
-          {PLATFORM_VALUES.map(p => (
-            <FilterChip key={p} active={selectedPlatforms.includes(p)} onClick={() => togglePlatform(p)}>{p}</FilterChip>
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Budget (₦)">
-        <div className="flex gap-2">
-          {[
-            { placeholder: 'Min', value: minPrice, onChange: setMinPrice },
-            { placeholder: 'Max', value: maxPrice, onChange: setMaxPrice },
-          ].map(({ placeholder, value, onChange }) => (
-            <input key={placeholder} type="number" placeholder={placeholder} value={value}
-              onChange={e => onChange(e.target.value)}
-              className="flex-1 w-0 px-3 py-1.5 text-xs rounded-xl focus:outline-none"
-              style={{ border: '1.5px solid #e9d5ff', color: '#0e0020', backgroundColor: '#f9f6ff' }}
-              onFocus={e => { e.target.style.borderColor = '#c4b5fd' }}
-              onBlur={e => { e.target.style.borderColor = '#e9d5ff' }}
-            />
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Location">
-        <div className="flex flex-wrap gap-1.5">
-          {LOCATIONS.map(l => (
-            <FilterChip key={l} active={selectedLocations.includes(l)} onClick={() => toggleLocation(l)}>
-              {l.split(',')[0]}
-            </FilterChip>
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Gender">
-        <div className="flex flex-wrap gap-1.5">
-          {GENDERS.map(g => (
-            <FilterChip key={g} active={selectedGenders.includes(g)} onClick={() => toggleGender(g)}>{g}</FilterChip>
-          ))}
-        </div>
-      </FilterSection>
-
-    </div>
-  )
-}
 
 function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
   const navigate = useNavigate()

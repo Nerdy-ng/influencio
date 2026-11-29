@@ -81,7 +81,7 @@ export default function Hero() {
           {/* 3 — CTA */}
           <div className="flex flex-col sm:flex-row gap-3 pt-1 justify-center">
             {IS_APP ? (
-              <Link to={isLoggedIn ? '/marketplace' : '/signup'}
+              <Link to={isLoggedIn ? '/brand/find-creators' : '/signup'}
                 className="group flex items-center justify-center gap-2 bg-white text-brand-dark font-bold px-7 py-4 rounded-full hover:bg-brand-sand transition-colors text-sm">
                 {isLoggedIn ? 'Go to Dashboard' : 'Get Started'}
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

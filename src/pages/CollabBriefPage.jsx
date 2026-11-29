@@ -25,7 +25,7 @@ export default function CollabBriefPage() {
       <div className="min-h-screen bg-white flex items-center justify-center px-6 text-center">
         <div>
           <p className="text-gray-500 mb-4">No collab in progress.</p>
-          <button onClick={() => navigate('/marketplace')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
+          <button onClick={() => navigate('/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
             Back to Marketplace
           </button>
         </div>

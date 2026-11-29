@@ -1311,7 +1311,7 @@ function SidebarContent({ activeTab, setActiveTab, dashLogo, onSwitchToCreator }
         ))}
       </nav>
       <div className="p-4 border-t border-white/10 space-y-1">
-        <Link to="/marketplace" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-white/60 hover:text-white hover:bg-white/10 transition-colors">
+        <Link to="/brand/find-creators" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-white/60 hover:text-white hover:bg-white/10 transition-colors">
           <ExternalLink className="w-4 h-4" />
           Browse Talents
         </Link>
@@ -2719,7 +2719,7 @@ function FavoritesTab() {
         <p className="text-sm mb-6 max-w-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>
           Tap the heart on any talent profile or marketplace listing to save them here.
         </p>
-        <Link to="/marketplace"
+        <Link to="/brand/find-creators"
           className="px-6 py-2.5 rounded-full text-sm font-semibold text-white"
           style={{ backgroundColor: darkPurple }}>
           Browse Talents

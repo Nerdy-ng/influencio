@@ -15,7 +15,7 @@ const CREATOR_STEPS = [
 
 const BRAND_STEPS = [
   { key: 'profile', label: 'Complete your company profile', desc: 'Help creators know who you are',         tab: 'settings'    },
-  { key: 'browse',  label: 'Browse the creator marketplace', desc: 'Find the right creator for your brand',  href: '/marketplace' },
+  { key: 'browse',  label: 'Browse the creator marketplace', desc: 'Find the right creator for your brand',  href: '/brand/find-creators' },
   { key: 'collab',  label: 'Set up your first collab',      desc: 'Launch your first paid collaboration',    href: '/collab/brief' },
 ]
 

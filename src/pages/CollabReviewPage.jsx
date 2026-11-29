@@ -25,7 +25,7 @@ export default function CollabReviewPage() {
       <div className="min-h-screen flex items-center justify-center px-6 text-center" style={{ backgroundColor: '#f3eeff' }}>
         <div>
           <p className="mb-4" style={{ color: 'rgba(15,0,32,0.5)' }}>No collab in progress.</p>
-          <button onClick={() => navigate('/marketplace')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
+          <button onClick={() => navigate('/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
             Back to Marketplace
           </button>
         </div>

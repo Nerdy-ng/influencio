@@ -132,7 +132,7 @@ function DiscoveryPanel() {
           <p className="text-white font-bold text-sm">500+ verified creators ready to work</p>
           <p className="text-white/50 text-xs mt-0.5">Browse the full marketplace — filter by niche, budget & platform</p>
         </div>
-        <Link to="/marketplace"
+        <Link to="/brand/find-creators"
           className="flex items-center gap-2 text-xs font-bold px-5 py-2.5 rounded-full text-white flex-shrink-0 transition-all hover:scale-105"
           style={{ backgroundColor: '#F72585', boxShadow: '0 4px 14px rgba(255,107,157,0.4)' }}>
           Browse All <ArrowRight className="w-3.5 h-3.5" />

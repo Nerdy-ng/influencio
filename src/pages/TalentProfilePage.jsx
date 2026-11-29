@@ -857,7 +857,7 @@ export default function TalentProfilePage() {
         <Navbar forceRole="brand" />
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 text-center">
           <p className="mb-4" style={{ color: 'rgba(15,0,32,0.4)' }}>Could not load this talent's profile.</p>
-          <button onClick={() => navigate('/marketplace')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
+          <button onClick={() => navigate('/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
             Back to Marketplace
           </button>
         </div>
@@ -902,7 +902,7 @@ export default function TalentProfilePage() {
         {/* Back */}
         {!isPreview && (
           <button
-            onClick={() => navigate(location.state?.from || '/marketplace')}
+            onClick={() => navigate(location.state?.from || '/brand/find-creators')}
             className="flex items-center gap-1.5 text-sm mb-6 transition-colors" style={{ color: 'rgba(15,0,32,0.5)' }} onMouseEnter={e => e.currentTarget.style.color='#0F0020'} onMouseLeave={e => e.currentTarget.style.color='rgba(15,0,32,0.5)'}
           >
             <ChevronLeft className="w-4 h-4" />

@@ -28,7 +28,6 @@ const BrandLanding    = lazy(() => import('./pages/BrandLanding'))
 const SignupPage      = lazy(() => import('./pages/SignupPage'))
 const LoginPage       = lazy(() => import('./pages/LoginPage'))
 const TalentDashboard = lazy(() => import('./pages/TalentDashboard'))
-const Marketplace     = lazy(() => import('./pages/Marketplace'))
 const TalentProfilePage = lazy(() => import('./pages/TalentProfilePage'))
 const BrandDashboard       = lazy(() => import('./pages/BrandDashboard'))
 const BrandFindCreatorsPage  = lazy(() => import('./pages/BrandFindCreatorsPage'))
@@ -343,16 +342,16 @@ export default function App() {
         {/* ── App pages — app.brandior.africa only ───────────────────────────── */}
         <Route path="/marketplace"
           element={IS_APP
-            ? <AppShell><Marketplace /></AppShell>
-            : <CrossDomainRedirect to={`${APP_URL}/marketplace`} />} />
+            ? <Navigate to="/brand/find-creators" replace />
+            : <CrossDomainRedirect to={`${APP_URL}/brand/find-creators`} />} />
         <Route path="/creators/:handle"
           element={IS_APP
             ? <AppShell><TalentProfilePage /></AppShell>
             : <ParamRedirect baseUrl={APP_URL} path="/creators/:handle" />} />
         <Route path="/marketplace/:handle"
           element={IS_APP
-            ? <AppShell><TalentProfilePage /></AppShell>
-            : <ParamRedirect baseUrl={APP_URL} path="/marketplace/:handle" />} />
+            ? <Navigate to="/brand/find-creators" replace />
+            : <CrossDomainRedirect to={`${APP_URL}/brand/find-creators`} />} />
         <Route path="/workspace-select"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession}><AppShell><WorkspaceSelectorPage /></AppShell></PrivateRoute>

@@ -203,7 +203,7 @@ export default function BrandLanding() {
                 Connect with 500+ verified African creators. Run campaigns with full escrow protection, real analytics, and zero payment risk.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                <Link to="/marketplace"
+                <Link to="/brand/find-creators"
                   className="group flex items-center justify-center gap-2 font-bold px-7 py-4 rounded-full text-white transition-all text-sm hover:scale-105"
                   style={{ backgroundColor: purple, boxShadow: `0 8px 30px ${purple}55` }}>
                   Browse Creators
@@ -292,7 +292,7 @@ export default function BrandLanding() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {NICHES.map(n => (
-              <Link key={n.label} to="/marketplace"
+              <Link key={n.label} to="/brand/find-creators"
                 className="p-5 rounded-2xl text-center transition-all hover:scale-105 group"
                 style={{ backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(192,132,252,0.2)' }}
                 onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(192,132,252,0.5)'; e.currentTarget.style.backgroundColor = 'rgba(192,132,252,0.08)' }}
@@ -304,7 +304,7 @@ export default function BrandLanding() {
             ))}
           </div>
           <div className="text-center mt-10">
-            <Link to="/marketplace"
+            <Link to="/brand/find-creators"
               className="inline-flex items-center gap-2 text-sm font-bold px-7 py-3.5 rounded-full text-white transition-all hover:scale-105"
               style={{ backgroundColor: purple, boxShadow: `0 8px 30px ${purple}44` }}>
               Browse All Creators <ArrowRight className="w-4 h-4" />
@@ -417,7 +417,7 @@ export default function BrandLanding() {
             Browse verified creators, set your budget, and run your first campaign in minutes. No subscription needed.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link to="/marketplace"
+            <Link to="/brand/find-creators"
               className="group flex items-center justify-center gap-2 bg-white text-brand-dark font-bold px-9 py-4 rounded-full hover:bg-[rgba(124,58,237,0.04)] transition-colors text-sm">
               Browse Creators
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
