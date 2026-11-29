@@ -179,10 +179,10 @@ function CampaignList() {
       {/* Page header */}
       <div className="flex items-start justify-between" style={{ marginBottom: 24, gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 900, color: D_TEXT, marginBottom: 6, lineHeight: 1.1 }}>
-            My <span style={{ color: '#c084fc' }}>Campaigns</span>
+          <h1 style={{ fontSize: 28, fontWeight: 900, color: '#1a0035', marginBottom: 6, lineHeight: 1.1 }}>
+            My <span style={{ color: '#7c3aed' }}>Campaigns</span>
           </h1>
-          <p style={{ fontSize: 14, color: D_MUTED }}>Post campaigns and review creator applications</p>
+          <p style={{ fontSize: 14, color: 'rgba(15,0,32,0.5)' }}>Post campaigns and review creator applications</p>
         </div>
         <button
           onClick={() => navigate('/brand/post-campaign')}
