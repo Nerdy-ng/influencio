@@ -958,7 +958,7 @@ export default function BrandCampaignsPage() {
   const isPitches = id && location.pathname.endsWith('/pitches')
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--b-brandDashBg, #f3eeff)' }}>
+    <div className="min-h-screen" style={{ backgroundColor: '#f3eeff' }}>
       <Navbar forceRole="brand" />
 
       <main className="max-w-screen-xl mx-auto px-4 sm:px-6 pb-24" style={{ paddingTop: 80 }}>
