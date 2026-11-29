@@ -28,11 +28,6 @@ export default class ErrorBoundary extends Component {
             </div>
             <h2 className="text-xl font-bold text-gray-900 mb-2">Something went wrong</h2>
             <p className="text-gray-500 text-sm mb-2">This section ran into a problem.</p>
-            {this.state.error && (
-              <p className="text-xs text-red-400 bg-red-50 rounded-lg px-3 py-2 mb-4 text-left font-mono break-all">
-                {this.state.error.message || String(this.state.error)}
-              </p>
-            )}
             <div className="flex gap-3 justify-center">
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}
