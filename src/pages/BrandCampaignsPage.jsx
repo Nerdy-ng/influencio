@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
-import { ChevronLeft, Megaphone, Users, ArrowUpRight, Plus, Calendar, DollarSign } from 'lucide-react'
+import { ChevronLeft, Megaphone, Users, ArrowUpRight, Plus, Calendar, DollarSign, Search } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const darkPurple = '#4c1d95'
@@ -48,6 +48,8 @@ function CampaignList() {
   const [campaigns, setCampaigns] = useState([])
   const [loading, setLoading] = useState(true)
   const [toggling, setToggling] = useState(null)
+  const [activeFilter, setActiveFilter] = useState('all')
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     ;(async () => {
@@ -72,8 +74,27 @@ function CampaignList() {
     setToggling(null)
   }
 
+  const openCount    = campaigns.filter(c => c.status === 'open').length
+  const closedCount  = campaigns.filter(c => c.status !== 'open').length
+  const totalPitches = campaigns.reduce((sum, c) => sum + (c.applications?.[0]?.count ?? 0), 0)
+
+  const filteredCampaigns = (() => {
+    let list = campaigns
+    if (activeFilter === 'open')   list = list.filter(c => c.status === 'open')
+    if (activeFilter === 'closed') list = list.filter(c => c.status !== 'open')
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase()
+      list = list.filter(c =>
+        c.campaign_name?.toLowerCase().includes(q) ||
+        c.collab_type?.toLowerCase().includes(q)
+      )
+    }
+    return list
+  })()
+
   return (
     <div className="max-w-3xl mx-auto">
+
       {/* Header */}
       <div className="flex items-center justify-between gap-4 mb-6">
         <div>
@@ -97,7 +118,7 @@ function CampaignList() {
         </div>
       )}
 
-      {/* Empty */}
+      {/* Empty — no campaigns at all */}
       {!loading && campaigns.length === 0 && (
         <div className="rounded-2xl p-10 text-center" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff' }}>
           <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-5"
@@ -117,73 +138,156 @@ function CampaignList() {
         </div>
       )}
 
-      {/* List */}
+      {/* Campaigns exist — stat tiles, filters, list */}
       {!loading && campaigns.length > 0 && (
-        <div className="space-y-4">
-          {campaigns.map(c => {
-            const appCount = c.applications?.[0]?.count ?? 0
-            const isOpen = c.status === 'open'
-            return (
-              <div
-                key={c.id}
-                onClick={() => navigate(`/brand/my-campaigns/${c.id}`)}
-                className="rounded-2xl p-5 cursor-pointer transition-all"
-                style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 12px rgba(124,58,237,0.05)' }}
-                onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 4px 20px rgba(124,58,237,0.10)'; e.currentTarget.style.borderColor = '#c4b5fd' }}
-                onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 2px 12px rgba(124,58,237,0.05)'; e.currentTarget.style.borderColor = '#e9d5ff' }}
-              >
-                {/* Title + status */}
-                <div className="flex items-start justify-between gap-3 mb-1.5">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold mb-1" style={{ color: purple }}>
-                      {[c.niche, c.collab_type].filter(Boolean).join(' · ')}
-                    </p>
-                    <h3 className="font-black text-base leading-snug" style={{ color: '#0e0020' }}>{c.campaign_name}</h3>
-                  </div>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full flex-shrink-0 mt-0.5"
-                    style={{ backgroundColor: isOpen ? '#dcfce7' : 'rgba(15,0,32,0.06)', color: isOpen ? '#16a34a' : 'rgba(15,0,32,0.45)' }}>
-                    {isOpen ? 'Open' : 'Closed'}
-                  </span>
-                </div>
-
-                {/* Meta */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
-                  <span className="font-semibold" style={{ color: purple }}>₦{Number(c.budget).toLocaleString()}</span>
-                  <span>{c.timeline}</span>
-                  <span>{timeAgo(c.created_at)}</span>
-                </div>
-
-                {/* Pitch count */}
-                <div className="flex items-center gap-2 mb-4 py-2.5 px-3 rounded-xl"
-                  style={{ backgroundColor: appCount > 0 ? 'rgba(124,58,237,0.06)' : 'rgba(15,0,32,0.03)', border: `1px solid ${appCount > 0 ? '#e9d5ff' : 'rgba(15,0,32,0.06)'}` }}>
-                  <Users className="w-3.5 h-3.5 flex-shrink-0" style={{ color: appCount > 0 ? purple : 'rgba(15,0,32,0.3)' }} />
-                  <span className="text-sm font-black" style={{ color: appCount > 0 ? darkPurple : 'rgba(15,0,32,0.35)' }}>
-                    {appCount} {appCount === 1 ? 'pitch' : 'pitches'}
-                  </span>
-                  {appCount > 0 && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>— ready to review</span>}
-                </div>
-
-                {/* Actions */}
-                <div className="flex gap-2">
-                  <button
-                    onClick={e => { e.stopPropagation(); navigate(`/brand/my-campaigns/${c.id}/pitches`) }}
-                    className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white transition-opacity hover:opacity-90"
-                    style={{ backgroundColor: purple }}>
-                    View Pitches
-                  </button>
-                  <button
-                    onClick={e => toggleStatus(e, c)} disabled={toggling === c.id}
-                    className="px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all disabled:opacity-40"
-                    style={{ borderColor: '#e9d5ff', color: purple, backgroundColor: '#fff' }}
-                    onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.04)'}
-                    onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}>
-                    {toggling === c.id ? '…' : isOpen ? 'Close' : 'Reopen'}
-                  </button>
-                </div>
+        <>
+          {/* Stat tiles */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+            {[
+              { label: 'Total Campaigns', value: campaigns.length, color: darkPurple },
+              { label: 'Open',            value: openCount,         color: '#16a34a'           },
+              { label: 'Closed',          value: closedCount,        color: 'rgba(15,0,32,0.4)' },
+              { label: 'Total Pitches',   value: totalPitches,       color: purple              },
+            ].map(({ label, value, color }) => (
+              <div key={label} className="rounded-2xl p-4"
+                style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 10px rgba(124,58,237,0.04)' }}>
+                <p className="text-2xl font-black leading-none mb-1" style={{ color }}>{value}</p>
+                <p className="text-xs font-semibold leading-tight" style={{ color: 'rgba(15,0,32,0.45)' }}>{label}</p>
               </div>
-            )
-          })}
-        </div>
+            ))}
+          </div>
+
+          {/* Filter tabs + search */}
+          <div className="flex flex-wrap gap-2 mb-5">
+            {[
+              { key: 'all',    label: 'All',    count: campaigns.length },
+              { key: 'open',   label: 'Open',   count: openCount        },
+              { key: 'closed', label: 'Closed', count: closedCount      },
+            ].map(f => {
+              const active = activeFilter === f.key
+              return (
+                <button key={f.key}
+                  onClick={() => setActiveFilter(f.key)}
+                  className="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-all"
+                  style={active
+                    ? { backgroundColor: 'rgba(124,58,237,0.1)', color: purple, border: `1.5px solid ${purple}` }
+                    : { backgroundColor: '#fff', color: 'rgba(15,0,32,0.5)', border: '1.5px solid #e9d5ff' }}>
+                  {f.label}
+                  {f.count > 0 && (
+                    <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full"
+                      style={{ backgroundColor: active ? 'rgba(124,58,237,0.15)' : '#f3eeff', color: active ? purple : 'rgba(124,58,237,0.6)' }}>
+                      {f.count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+            <div className="flex-1 min-w-[160px] flex items-center gap-2 rounded-xl px-3 py-2"
+              style={{ backgroundColor: '#fff', border: '1.5px solid #e9d5ff' }}>
+              <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'rgba(15,0,32,0.3)' }} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search campaigns…"
+                className="flex-1 text-xs bg-transparent outline-none"
+                style={{ color: '#0e0020' }}
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  style={{ color: 'rgba(15,0,32,0.3)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1, flexShrink: 0 }}>
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Empty filtered state */}
+          {filteredCampaigns.length === 0 && (
+            <div className="rounded-2xl p-10 text-center" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff' }}>
+              <p className="font-black text-base mb-2" style={{ color: '#0e0020' }}>No campaigns found</p>
+              <p className="text-sm mb-4" style={{ color: 'rgba(15,0,32,0.5)' }}>
+                {searchQuery ? 'No campaigns match your search.' : 'No campaigns in this filter.'}
+              </p>
+              <button
+                onClick={() => { setActiveFilter('all'); setSearchQuery('') }}
+                className="text-xs font-bold transition-opacity hover:opacity-70"
+                style={{ color: purple, background: 'none', border: 'none', cursor: 'pointer' }}>
+                Clear filters
+              </button>
+            </div>
+          )}
+
+          {/* Campaign list */}
+          {filteredCampaigns.length > 0 && (
+            <div className="space-y-4">
+              {filteredCampaigns.map(c => {
+                const appCount = c.applications?.[0]?.count ?? 0
+                const isOpen = c.status === 'open'
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => navigate(`/brand/my-campaigns/${c.id}`)}
+                    className="rounded-2xl p-5 cursor-pointer transition-all"
+                    style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 12px rgba(124,58,237,0.05)' }}
+                    onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 4px 20px rgba(124,58,237,0.10)'; e.currentTarget.style.borderColor = '#c4b5fd' }}
+                    onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 2px 12px rgba(124,58,237,0.05)'; e.currentTarget.style.borderColor = '#e9d5ff' }}
+                  >
+                    {/* Title + status */}
+                    <div className="flex items-start justify-between gap-3 mb-1.5">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold mb-1" style={{ color: purple }}>
+                          {[c.niche, c.collab_type].filter(Boolean).join(' · ')}
+                        </p>
+                        <h3 className="font-black text-base leading-snug" style={{ color: '#0e0020' }}>{c.campaign_name}</h3>
+                      </div>
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full flex-shrink-0 mt-0.5"
+                        style={{ backgroundColor: isOpen ? '#dcfce7' : 'rgba(15,0,32,0.06)', color: isOpen ? '#16a34a' : 'rgba(15,0,32,0.45)' }}>
+                        {isOpen ? 'Open' : 'Closed'}
+                      </span>
+                    </div>
+
+                    {/* Meta */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
+                      <span className="font-semibold" style={{ color: purple }}>₦{Number(c.budget).toLocaleString()}</span>
+                      <span>{c.timeline}</span>
+                      <span>{timeAgo(c.created_at)}</span>
+                    </div>
+
+                    {/* Pitch count */}
+                    <div className="flex items-center gap-2 mb-4 py-2.5 px-3 rounded-xl"
+                      style={{ backgroundColor: appCount > 0 ? 'rgba(124,58,237,0.06)' : 'rgba(15,0,32,0.03)', border: `1px solid ${appCount > 0 ? '#e9d5ff' : 'rgba(15,0,32,0.06)'}` }}>
+                      <Users className="w-3.5 h-3.5 flex-shrink-0" style={{ color: appCount > 0 ? purple : 'rgba(15,0,32,0.3)' }} />
+                      <span className="text-sm font-black" style={{ color: appCount > 0 ? darkPurple : 'rgba(15,0,32,0.35)' }}>
+                        {appCount} {appCount === 1 ? 'pitch' : 'pitches'}
+                      </span>
+                      {appCount > 0 && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>— ready to review</span>}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={e => { e.stopPropagation(); navigate(`/brand/my-campaigns/${c.id}/pitches`) }}
+                        className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white transition-opacity hover:opacity-90"
+                        style={{ backgroundColor: purple }}>
+                        View Pitches
+                      </button>
+                      <button
+                        onClick={e => toggleStatus(e, c)} disabled={toggling === c.id}
+                        className="px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all disabled:opacity-40"
+                        style={{ borderColor: '#e9d5ff', color: purple, backgroundColor: '#fff' }}
+                        onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.04)'}
+                        onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fff'}>
+                        {toggling === c.id ? '…' : isOpen ? 'Close' : 'Reopen'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
