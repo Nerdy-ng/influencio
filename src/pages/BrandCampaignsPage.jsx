@@ -176,19 +176,26 @@ function CampaignList() {
   return (
     <div>
 
-      {/* Page header */}
-      <div className="flex items-start justify-between" style={{ marginBottom: 24, gap: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 28, fontWeight: 900, color: '#1a0035', marginBottom: 6, lineHeight: 1.1 }}>
-            My <span style={{ color: '#7c3aed' }}>Campaigns</span>
-          </h1>
-          <p style={{ fontSize: 14, color: 'rgba(15,0,32,0.5)' }}>Post campaigns and review creator applications</p>
+      {/* Page header banner */}
+      <div style={{ position: 'relative', overflow: 'hidden', background: 'linear-gradient(130deg, #ede9fe 0%, #f5f0ff 45%, #fce7f3 100%)', borderRadius: 20, padding: '28px 28px 24px', marginBottom: 24 }}>
+        {/* Decorative wave */}
+        <svg viewBox="0 0 400 180" style={{ position: 'absolute', top: 0, right: 0, height: '100%', width: 'auto', opacity: 0.55, pointerEvents: 'none' }} xmlns="http://www.w3.org/2000/svg">
+          <path d="M400,0 C320,40 260,0 240,80 C220,160 300,160 280,180 L400,180 Z" fill="#c084fc" fillOpacity="0.25" />
+          <path d="M400,20 C360,60 310,30 300,100 C290,160 350,150 340,180 L400,180 Z" fill="#f9a8d4" fillOpacity="0.3" />
+          <path d="M400,60 C390,90 370,70 365,120 C360,160 390,160 385,180 L400,180 Z" fill="#c084fc" fillOpacity="0.2" />
+        </svg>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+          <div>
+            <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: purple, marginBottom: 8 }}>My Campaigns</p>
+            <h1 style={{ fontSize: 30, fontWeight: 900, color: '#0f0523', marginBottom: 6, lineHeight: 1.1 }}>My Campaigns</h1>
+            <p style={{ fontSize: 14, color: 'rgba(15,5,35,0.5)' }}>Post campaigns and review creator applications.</p>
+          </div>
+          <button
+            onClick={() => navigate('/brand/post-campaign')}
+            style={{ backgroundColor: purple, color: '#fff', fontWeight: 700, fontSize: 14, padding: '11px 20px', borderRadius: 50, border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
+            <Plus size={16} /> New Campaign
+          </button>
         </div>
-        <button
-          onClick={() => navigate('/brand/post-campaign')}
-          style={{ backgroundColor: purple, color: '#fff', fontWeight: 700, fontSize: 14, padding: '10px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          <Plus size={16} /> New Campaign
-        </button>
       </div>
 
       {/* Loading */}
@@ -203,18 +210,18 @@ function CampaignList() {
           {/* Stat tiles */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" style={{ marginBottom: 20 }}>
             {[
-              { label: 'Total Campaigns', value: campaigns.length, iconBg: 'rgba(124,58,237,0.15)', iconColor: '#c084fc', Icon: Megaphone    },
-              { label: 'Open',            value: openCount,         iconBg: 'rgba(34,197,94,0.12)',  iconColor: '#4ade80',  Icon: CheckCircle2 },
-              { label: 'Closed',          value: closedCount,       iconBg: 'rgba(240,238,255,0.06)', iconColor: D_MUTED,  Icon: X            },
-              { label: 'Total Pitches',   value: totalPitches,      iconBg: 'rgba(251,191,36,0.1)',  iconColor: '#fbbf24',  Icon: Users        },
-            ].map(({ label, value, iconBg, iconColor, Icon }) => (
-              <div key={label} style={{ backgroundColor: D_CARD, border: `1px solid ${D_BORDER}`, borderRadius: 16, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon size={18} style={{ color: iconColor }} />
+              { label: 'Total Campaigns', value: campaigns.length, tileBg: '#f0eaff', iconBg: '#e9d5ff', iconColor: '#7c3aed', Icon: Megaphone    },
+              { label: 'Open',            value: openCount,         tileBg: '#f0fdf4', iconBg: '#bbf7d0', iconColor: '#16a34a', Icon: CheckCircle2 },
+              { label: 'Closed',          value: closedCount,       tileBg: '#fff1f2', iconBg: '#fecdd3', iconColor: '#e11d48', Icon: X            },
+              { label: 'Total Pitches',   value: totalPitches,      tileBg: '#fff7ed', iconBg: '#fed7aa', iconColor: '#ea580c', Icon: Users        },
+            ].map(({ label, value, tileBg, iconBg, iconColor, Icon }) => (
+              <div key={label} style={{ backgroundColor: tileBg, borderRadius: 16, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon size={20} style={{ color: iconColor }} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <p style={{ fontSize: 22, fontWeight: 900, color: D_TEXT, lineHeight: 1, marginBottom: 4 }}>{value}</p>
-                  <p style={{ fontSize: 11, color: D_MUTED, lineHeight: 1.3 }}>{label}</p>
+                  <p style={{ fontSize: 24, fontWeight: 900, color: '#0f0523', lineHeight: 1, marginBottom: 3 }}>{value}</p>
+                  <p style={{ fontSize: 12, color: 'rgba(15,5,35,0.5)', lineHeight: 1.3 }}>{label}</p>
                 </div>
               </div>
             ))}
