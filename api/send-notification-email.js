@@ -90,13 +90,32 @@ function buildHtml(title, body, ctaText, ctaUrl) {
 </html>`
 }
 
+const SUPABASE_URL      = process.env.SUPABASE_URL
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
+
+async function verifySupabaseToken(authHeader) {
+  if (!authHeader?.startsWith('Bearer ')) return false
+  const token = authHeader.slice(7)
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${token}` },
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Headers', 'content-type')
+  res.setHeader('Access-Control-Allow-Origin', 'https://app.brandior.africa')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
 
   if (req.method === 'OPTIONS') return res.status(200).end()
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+
+  const authed = await verifySupabaseToken(req.headers['authorization'])
+  if (!authed) return res.status(401).json({ error: 'Unauthorized' })
 
   try {
     const { to, subject, title, body, ctaText, ctaUrl } = req.body

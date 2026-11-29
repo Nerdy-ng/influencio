@@ -73,8 +73,6 @@ export function openPhylloConnect({ token, userId, platformId, onConnected, onEx
   const platform = platformId ? `&workPlatformId=${platformId}` : ''
   const url = `${base}?userId=${userId}&appName=Brandior&token=${token}&env=${env}&redirectURL=${redirectURL}${platform}`
 
-  console.log('[Phyllo] opening URL:', url)
-
   // Open in a popup window
   const popup = window.open(url, 'phyllo-connect', 'width=480,height=700,scrollbars=yes,resizable=yes')
 
@@ -88,7 +86,6 @@ export function openPhylloConnect({ token, userId, platformId, onConnected, onEx
   const timer = setInterval(() => {
     if (popup.closed) {
       clearInterval(timer)
-      console.log('[Phyllo] popup closed')
       onExit?.()
     }
   }, 500)
@@ -96,7 +93,6 @@ export function openPhylloConnect({ token, userId, platformId, onConnected, onEx
   // Listen for postMessage from Phyllo
   function handleMessage(e) {
     if (!e.origin.includes('getphyllo.com')) return
-    console.log('[Phyllo] message received:', e.data)
     const data = e.data
     if (data?.accountConnected || data?.account_id) {
       window.removeEventListener('message', handleMessage)
