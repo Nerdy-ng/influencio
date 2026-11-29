@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import {
-  ChevronLeft, ChevronDown, ChevronUp, ChevronRight,
+  ChevronDown, ChevronUp, ChevronRight,
   Megaphone, Users, ArrowUpRight, Plus, Calendar, DollarSign,
   Search, Loader2, Clock, CheckCircle2, X,
-  LayoutDashboard, ShoppingBag, ArrowLeftRight, LogOut, Menu,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import Navbar from '../components/Navbar'
 
 const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
@@ -954,126 +954,41 @@ function CampaignPitches({ id }) {
 }
 
 // ── Page shell ────────────────────────────────────────────────────────────────
-const SIDEBAR_NAV = [
-  { icon: LayoutDashboard, label: 'Dashboard',     href: '/brand-dashboard'           },
-  { icon: Search,          label: 'Find Creators', href: '/brand/find-creators'       },
-  { icon: Megaphone,       label: 'Campaigns',     href: '/brand/my-campaigns'        },
-  { icon: ShoppingBag,     label: 'Collabs',       href: '/brand-dashboard?tab=collabs'  },
-  { icon: ArrowLeftRight,  label: 'Transactions',  href: '/brand-dashboard?tab=payments' },
-]
-
 export default function BrandCampaignsPage() {
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
   const isPitches = id && location.pathname.endsWith('/pitches')
 
-  const SidebarContent = (
-    <div style={{ width: 240, flexShrink: 0, backgroundColor: D_SIDE, borderRight: `1px solid ${D_BORDER}`, display: 'flex', flexDirection: 'column', height: '100%' }}>
-
-      {/* Logo */}
-      <div style={{ padding: '20px 16px', borderBottom: `1px solid ${D_BORDER}`, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ width: 32, height: 32, backgroundColor: purple, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <span style={{ color: '#fff', fontWeight: 900, fontSize: 14 }}>B</span>
-        </div>
-        <span style={{ color: D_TEXT, fontWeight: 700, fontSize: 17 }}>Brandior</span>
-        <span style={{ marginLeft: 'auto', backgroundColor: 'rgba(124,58,237,0.2)', color: '#c084fc', fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, flexShrink: 0 }}>Brand</span>
-      </div>
-
-      {/* Nav */}
-      <nav style={{ flex: 1, padding: '12px 8px', overflowY: 'auto' }}>
-        {SIDEBAR_NAV.map(({ icon: Icon, label, href }) => {
-          const active = href === '/brand/my-campaigns'
-            ? location.pathname.startsWith('/brand/my-campaigns')
-            : location.pathname === href
-          return (
-            <Link
-              key={href}
-              to={href}
-              onClick={() => setSidebarOpen(false)}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, marginBottom: 2, color: active ? '#c084fc' : D_MUTED, backgroundColor: active ? 'rgba(124,58,237,0.12)' : 'transparent', fontWeight: active ? 700 : 500, fontSize: 14, textDecoration: 'none', transition: 'all 0.15s' }}
-              onMouseEnter={e => { if (!active) { e.currentTarget.style.backgroundColor = 'rgba(240,238,255,0.04)'; e.currentTarget.style.color = D_TEXT } }}
-              onMouseLeave={e => { if (!active) { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = D_MUTED } }}>
-              <Icon size={17} />
-              {label}
-            </Link>
-          )
-        })}
-      </nav>
-
-      {/* Sign out */}
-      <div style={{ padding: '12px 8px', borderTop: `1px solid ${D_BORDER}` }}>
-        <button
-          onClick={async () => { await supabase.auth.signOut(); navigate('/login') }}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, width: '100%', color: 'rgba(239,68,68,0.6)', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500, transition: 'all 0.15s' }}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.06)'; e.currentTarget.style.color = '#f87171' }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = 'rgba(239,68,68,0.6)' }}>
-          <LogOut size={17} />
-          Sign out
-        </button>
-      </div>
-    </div>
-  )
-
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', backgroundColor: D_BG }}>
+    <div className="min-h-screen" style={{ backgroundColor: 'var(--b-brandDashBg, #f3eeff)' }}>
+      <Navbar forceRole="brand" />
 
-      {/* Desktop sidebar */}
-      <div className="hidden lg:flex" style={{ height: '100%' }}>
-        {SidebarContent}
-      </div>
+      <main className="max-w-screen-xl mx-auto px-4 sm:px-6 pb-24" style={{ paddingTop: 80 }}>
 
-      {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div className="lg:hidden" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex' }}>
-          <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)' }} onClick={() => setSidebarOpen(false)} />
-          <div style={{ position: 'relative', zIndex: 10, height: '100%' }}>
-            {SidebarContent}
+        {/* Breadcrumbs for detail / pitches views */}
+        {id && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, fontSize: 13 }}>
+            <button onClick={() => navigate('/brand/my-campaigns')} style={{ color: purple, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+              My Campaigns
+            </button>
+            <ChevronRight size={12} style={{ color: 'rgba(124,58,237,0.3)', flexShrink: 0 }} />
+            <button onClick={() => navigate(`/brand/my-campaigns/${id}`)} style={{ color: isPitches ? purple : 'rgba(15,0,32,0.7)', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+              Campaign
+            </button>
+            {isPitches && (
+              <>
+                <ChevronRight size={12} style={{ color: 'rgba(124,58,237,0.3)', flexShrink: 0 }} />
+                <span style={{ color: 'rgba(15,0,32,0.7)', fontWeight: 600 }}>Pitches</span>
+              </>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Main */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
-
-        {/* Mobile top bar */}
-        <div className="lg:hidden" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: `1px solid ${D_BORDER}`, backgroundColor: D_SIDE, flexShrink: 0 }}>
-          <button onClick={() => setSidebarOpen(true)} style={{ color: D_MUTED, background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex' }}>
-            <Menu size={22} />
-          </button>
-          <span style={{ color: D_TEXT, fontWeight: 700, fontSize: 16 }}>Brandior</span>
-          <ChevronRight size={13} style={{ color: 'rgba(240,238,255,0.25)' }} />
-          <span style={{ color: '#c084fc', fontSize: 13, fontWeight: 600 }}>Campaigns</span>
-        </div>
-
-        {/* Content */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: '28px 24px 80px' }}>
-
-          {/* Breadcrumbs for detail / pitches views */}
-          {id && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, fontSize: 13 }}>
-              <button onClick={() => navigate('/brand/my-campaigns')} style={{ color: purple, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                My Campaigns
-              </button>
-              <ChevronRight size={12} style={{ color: 'rgba(240,238,255,0.25)', flexShrink: 0 }} />
-              <button onClick={() => navigate(`/brand/my-campaigns/${id}`)} style={{ color: isPitches ? purple : D_TEXT, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-                Campaign
-              </button>
-              {isPitches && (
-                <>
-                  <ChevronRight size={12} style={{ color: 'rgba(240,238,255,0.25)', flexShrink: 0 }} />
-                  <span style={{ color: D_TEXT, fontWeight: 600 }}>Pitches</span>
-                </>
-              )}
-            </div>
-          )}
-
-          {!id && <CampaignList />}
-          {id && !isPitches && <CampaignDetail id={id} />}
-          {id && isPitches && <CampaignPitches id={id} />}
-        </main>
-      </div>
+        {!id && <CampaignList />}
+        {id && !isPitches && <CampaignDetail id={id} />}
+        {id && isPitches && <CampaignPitches id={id} />}
+      </main>
     </div>
   )
 }
