@@ -2437,7 +2437,7 @@ export default function TalentDashboard() {
       })
       const result = await res.json()
       if (!res.ok || !result.ok) {
-        alert(result.details || result.error || 'Verification failed. Please check your details and try again.')
+        alert(result.error || 'Verification failed. Please check your details and try again.')
         setKycSubmitting(false)
         return
       }
@@ -4973,7 +4973,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
           </div>
           <button
             onClick={() => setShowWithdraw(true)}
-            disabled={availableTotal < 5000}
+            disabled={availableTotal < 5000 || !identityVerified || !hasRubies}
             className="flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-40"
             style={{ backgroundColor: '#22c55e' }}>
             <ArrowUpRight className="w-4 h-4" /> Withdraw
