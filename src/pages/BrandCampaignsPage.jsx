@@ -12,14 +12,11 @@ const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
 const pink       = '#F72585'
 
-// Dark dashboard palette
-const D_BG      = '#0a0a14'
-const D_SIDE    = '#111120'
-const D_CARD    = '#17172a'
-const D_BORDER  = 'rgba(124,58,237,0.15)'
-const D_TEXT    = '#f0eeff'
-const D_MUTED   = 'rgba(240,238,255,0.4)'
-const D_DIM     = 'rgba(240,238,255,0.2)'
+const D_CARD   = '#fff'
+const D_BORDER = '#e9d5ff'
+const D_TEXT   = 'rgba(15,0,32,0.85)'
+const D_MUTED  = 'rgba(15,0,32,0.5)'
+const D_DIM    = 'rgba(15,0,32,0.3)'
 
 function timeAgo(dateStr) {
   if (!dateStr) return ''
@@ -41,17 +38,17 @@ function CampaignRowSkeleton() {
     <div className="rounded-2xl p-5 animate-pulse" style={{ backgroundColor: D_CARD, border: `1px solid ${D_BORDER}` }}>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex-1 space-y-1.5">
-          <div className="h-2.5 rounded-full w-28" style={{ backgroundColor: 'rgba(240,238,255,0.06)' }} />
-          <div className="h-4 rounded-full w-56" style={{ backgroundColor: 'rgba(240,238,255,0.08)' }} />
+          <div className="h-2.5 rounded-full w-28" style={{ backgroundColor: '#f3eeff' }} />
+          <div className="h-4 rounded-full w-56" style={{ backgroundColor: '#ede9fe' }} />
         </div>
-        <div className="h-5 w-14 rounded-full" style={{ backgroundColor: 'rgba(240,238,255,0.06)' }} />
+        <div className="h-5 w-14 rounded-full" style={{ backgroundColor: '#f3eeff' }} />
       </div>
       <div className="flex gap-3 mb-4">
-        <div className="h-2.5 rounded-full w-20" style={{ backgroundColor: 'rgba(240,238,255,0.06)' }} />
-        <div className="h-2.5 rounded-full w-24" style={{ backgroundColor: 'rgba(240,238,255,0.06)' }} />
-        <div className="h-2.5 rounded-full w-16" style={{ backgroundColor: 'rgba(240,238,255,0.06)' }} />
+        <div className="h-2.5 rounded-full w-20" style={{ backgroundColor: '#f3eeff' }} />
+        <div className="h-2.5 rounded-full w-24" style={{ backgroundColor: '#f3eeff' }} />
+        <div className="h-2.5 rounded-full w-16" style={{ backgroundColor: '#f3eeff' }} />
       </div>
-      <div className="h-9 rounded-xl" style={{ backgroundColor: 'rgba(240,238,255,0.08)' }} />
+      <div className="h-9 rounded-xl" style={{ backgroundColor: '#ede9fe' }} />
     </div>
   )
 }
@@ -208,7 +205,7 @@ function CampaignList() {
             {[
               { label: 'Total Campaigns', value: campaigns.length, iconBg: 'rgba(124,58,237,0.15)', iconColor: '#c084fc', Icon: Megaphone    },
               { label: 'Open',            value: openCount,         iconBg: 'rgba(34,197,94,0.12)',  iconColor: '#4ade80',  Icon: CheckCircle2 },
-              { label: 'Closed',          value: closedCount,       iconBg: 'rgba(240,238,255,0.06)', iconColor: D_MUTED,  Icon: X            },
+              { label: 'Closed',          value: closedCount,       iconBg: 'rgba(15,0,32,0.05)',    iconColor: D_MUTED,  Icon: X            },
               { label: 'Total Pitches',   value: totalPitches,      iconBg: 'rgba(251,191,36,0.1)',  iconColor: '#fbbf24',  Icon: Users        },
             ].map(({ label, value, iconBg, iconColor, Icon }) => (
               <div key={label} style={{ backgroundColor: D_CARD, border: `1px solid ${D_BORDER}`, borderRadius: 16, padding: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -237,7 +234,7 @@ function CampaignList() {
                     onClick={() => setActiveFilter(f.key)}
                     style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', backgroundColor: active ? purple : 'transparent', color: active ? '#fff' : D_MUTED, fontWeight: active ? 700 : 500, fontSize: 13, transition: 'all 0.15s' }}>
                     {f.label}
-                    <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 6px', borderRadius: 20, backgroundColor: active ? 'rgba(255,255,255,0.2)' : 'rgba(240,238,255,0.08)', color: active ? '#fff' : D_DIM }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 6px', borderRadius: 20, backgroundColor: active ? 'rgba(255,255,255,0.25)' : '#f3eeff', color: active ? '#fff' : D_DIM }}>
                       {f.count}
                     </span>
                   </button>
@@ -307,7 +304,7 @@ function CampaignList() {
                     <button
                       onClick={() => toggleExpand(c)}
                       style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: 16, textAlign: 'left', background: 'transparent', border: 'none', cursor: 'pointer', transition: 'background 0.1s' }}
-                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(240,238,255,0.02)' }}
+                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.03)' }}
                       onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}>
 
                       {/* Icon */}
@@ -319,7 +316,7 @@ function CampaignList() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 5 }}>
                           <span style={{ fontWeight: 700, color: D_TEXT, fontSize: 15 }}>{c.campaign_name}</span>
-                          <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, backgroundColor: isOpen ? 'rgba(34,197,94,0.1)' : 'rgba(240,238,255,0.06)', color: isOpen ? '#4ade80' : D_MUTED, border: `1px solid ${isOpen ? 'rgba(34,197,94,0.2)' : 'rgba(240,238,255,0.08)'}` }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, backgroundColor: isOpen ? 'rgba(34,197,94,0.1)' : 'rgba(15,0,32,0.06)', color: isOpen ? '#16a34a' : D_MUTED, border: `1px solid ${isOpen ? 'rgba(34,197,94,0.2)' : 'rgba(15,0,32,0.1)'}` }}>
                             {isOpen ? 'Open' : 'Closed'}
                           </span>
                         </div>
@@ -336,7 +333,7 @@ function CampaignList() {
                       {/* Right: timestamp + chevron */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                         <span className="hidden sm:block" style={{ fontSize: 11, color: D_DIM }}>{timeAgo(c.created_at)}</span>
-                        <div style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: isExpanded ? 'rgba(124,58,237,0.2)' : 'rgba(240,238,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: isExpanded ? 'rgba(124,58,237,0.12)' : 'rgba(15,0,32,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           {isExpanded
                             ? <ChevronUp size={14} style={{ color: '#c084fc' }} />
                             : <ChevronDown size={14} style={{ color: D_MUTED }} />
@@ -388,7 +385,7 @@ function CampaignList() {
                               }
                               const tc = tierColors[cr.tier] || tierColors['fast-rising']
                               return (
-                                <div key={app.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, backgroundColor: 'rgba(240,238,255,0.03)', border: '1px solid rgba(240,238,255,0.07)' }}>
+                                <div key={app.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, backgroundColor: '#faf9ff', border: '1px solid #e9d5ff' }}>
                                   {cr.avatar_url
                                     ? <img src={cr.avatar_url} alt={cr.full_name} style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
                                     : <div style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: darkPurple, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontWeight: 700, fontSize: 14, color: '#fff' }}>
@@ -407,7 +404,7 @@ function CampaignList() {
                                     </div>
                                   </div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                                    {app.rate > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#4ade80' }}>₦{Number(app.rate).toLocaleString()}</span>}
+                                    {app.rate > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#16a34a' }}>₦{Number(app.rate).toLocaleString()}</span>}
                                     {isHired ? (
                                       <span style={{ fontSize: 11, fontWeight: 700, padding: '5px 10px', borderRadius: 10, backgroundColor: 'rgba(34,197,94,0.1)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.2)' }}>
                                         ✓ Hired
@@ -443,40 +440,40 @@ function CampaignList() {
           onClick={() => !hiring && setHireTarget(null)}>
           <div
             className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-6 pb-10 sm:pb-6"
-            style={{ backgroundColor: '#1a1a2e', border: '1px solid rgba(124,58,237,0.3)' }}
+            style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff' }}
             onClick={e => e.stopPropagation()}>
-            <div className="w-9 h-1 rounded-full mx-auto mb-5" style={{ backgroundColor: 'rgba(240,238,255,0.15)' }} />
-            <h3 style={{ fontSize: 18, fontWeight: 900, color: D_TEXT, marginBottom: 4 }}>Hire {hireTarget.creatorName}</h3>
-            <p style={{ fontSize: 13, color: D_MUTED, marginBottom: 20 }}>{hireTarget.campaign?.campaign_name}</p>
+            <div className="w-9 h-1 rounded-full mx-auto mb-5" style={{ backgroundColor: '#e9d5ff' }} />
+            <h3 style={{ fontSize: 18, fontWeight: 900, color: '#0e0020', marginBottom: 4 }}>Hire {hireTarget.creatorName}</h3>
+            <p style={{ fontSize: 13, color: 'rgba(15,0,32,0.45)', marginBottom: 20 }}>{hireTarget.campaign?.campaign_name}</p>
 
-            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>
+            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: 'rgba(15,0,32,0.4)' }}>
               Offer amount <span style={{ color: '#ef4444' }}>*</span>
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 12, padding: '12px 16px', marginBottom: 16, border: '1.5px solid rgba(124,58,237,0.3)', backgroundColor: D_SIDE }}>
-              <span style={{ fontWeight: 900, fontSize: 16, color: D_TEXT }}>₦</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 12, padding: '12px 16px', marginBottom: 16, border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff' }}>
+              <span style={{ fontWeight: 900, fontSize: 16, color: '#0e0020' }}>₦</span>
               <input
                 type="text" inputMode="numeric"
                 value={hireAmount ? Number(hireAmount).toLocaleString() : ''}
                 onChange={e => setHireAmount(e.target.value.replace(/[^0-9]/g, ''))}
                 placeholder="e.g. 150,000"
-                style={{ flex: 1, fontSize: 14, background: 'transparent', outline: 'none', border: 'none', fontWeight: 600, color: D_TEXT }}
+                style={{ flex: 1, fontSize: 14, background: 'transparent', outline: 'none', border: 'none', fontWeight: 600, color: '#0e0020' }}
               />
             </div>
 
-            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>Deadline</label>
+            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: 'rgba(15,0,32,0.4)' }}>Deadline</label>
             <input
               type="text" value={hireDeadline} onChange={e => setHireDeadline(e.target.value)}
               placeholder="e.g. 30 Jul 2026"
-              style={{ width: '100%', borderRadius: 12, padding: '12px 16px', fontSize: 14, outline: 'none', marginBottom: 16, border: '1.5px solid rgba(124,58,237,0.25)', backgroundColor: D_SIDE, color: D_TEXT, boxSizing: 'border-box' }}
+              style={{ width: '100%', borderRadius: 12, padding: '12px 16px', fontSize: 14, outline: 'none', marginBottom: 16, border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff', color: '#0e0020', boxSizing: 'border-box' }}
             />
 
-            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>
-              Note to creator <span style={{ fontWeight: 500, color: D_DIM }}>(optional)</span>
+            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: 'rgba(15,0,32,0.4)' }}>
+              Note to creator <span style={{ fontWeight: 500, color: 'rgba(15,0,32,0.3)' }}>(optional)</span>
             </label>
             <textarea
               value={hireNote} onChange={e => setHireNote(e.target.value)} rows={3}
               placeholder="Extra instructions or context for the creator…"
-              style={{ width: '100%', borderRadius: 12, padding: '12px 16px', fontSize: 14, outline: 'none', resize: 'none', marginBottom: 16, border: '1.5px solid rgba(124,58,237,0.25)', backgroundColor: D_SIDE, color: D_TEXT, boxSizing: 'border-box' }}
+              style={{ width: '100%', borderRadius: 12, padding: '12px 16px', fontSize: 14, outline: 'none', resize: 'none', marginBottom: 16, border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff', color: '#0e0020', boxSizing: 'border-box' }}
             />
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, borderRadius: 12, padding: 12, marginBottom: 16, backgroundColor: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
