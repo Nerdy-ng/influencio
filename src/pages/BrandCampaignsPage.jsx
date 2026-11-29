@@ -111,12 +111,22 @@ function CampaignList() {
     setExpandedId(campaign.id)
     setExpandedApps([])
     setLoadingApps(true)
-    const { data } = await supabase
+    const { data: apps } = await supabase
       .from('job_applications')
-      .select('*, creator:profiles!creator_id(id, full_name, avatar_url, username, niches, tier, avg_rating, min_price)')
+      .select('*')
       .eq('job_id', campaign.id)
       .order('created_at', { ascending: false })
-    setExpandedApps(data || [])
+    if (apps && apps.length > 0) {
+      const ids = [...new Set(apps.map(a => a.creator_id).filter(Boolean))]
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, full_name, avatar_url, username, niches, tier, avg_rating, min_price')
+        .in('id', ids)
+      const byId = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+      setExpandedApps(apps.map(a => ({ ...a, creator: byId[a.creator_id] || null })))
+    } else {
+      setExpandedApps(apps || [])
+    }
     setLoadingApps(false)
   }
 
