@@ -297,7 +297,7 @@ export default function App() {
   if (!authReady) return <PageLoader />
 
   return (
-    <ErrorBoundary key={location.key}>
+    <ErrorBoundary>
     <MaintenanceGate>
     <Suspense fallback={<PageLoader />}>
       <Routes>
