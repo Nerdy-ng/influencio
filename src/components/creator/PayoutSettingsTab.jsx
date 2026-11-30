@@ -178,7 +178,15 @@ export default function PayoutSettingsTab() {
   const canSave = verified && !saving && !!newBank
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6">
+
+      {/* Page header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-black" style={{ color: darkPurple }}>Payout Settings</h2>
+          <p className="text-sm mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Manage your bank accounts and withdrawal security</p>
+        </div>
+      </div>
 
       {/* Info banner */}
       <div className="flex items-start gap-3 rounded-2xl p-4" style={{ backgroundColor: `${darkPurple}10`, border: `1px solid ${purple}30` }}>
@@ -186,7 +194,10 @@ export default function PayoutSettingsTab() {
         <p className="text-sm text-brand-dark/70">Your bank details are encrypted and never shared with brands. Withdrawals are processed within 1–3 business days.</p>
       </div>
 
-      {/* Linked accounts */}
+      {/* Desktop 2-column layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+
+      {/* Left column: Linked accounts */}
       <div>
         <p className="font-black text-brand-dark mb-3">Linked accounts</p>
         {loadingAccounts ? (
@@ -242,6 +253,9 @@ export default function PayoutSettingsTab() {
           <Plus className="w-4 h-4" /> Add bank account
         </button>
       </div>
+
+      {/* Right column: Security + Payout info */}
+      <div className="space-y-6">
 
       {/* Withdrawal security */}
       <div>
@@ -305,6 +319,9 @@ export default function PayoutSettingsTab() {
             </div>
           ))}
         </div>
+      </div>
+
+      </div>
       </div>
 
       {/* Delete confirmation modal */}

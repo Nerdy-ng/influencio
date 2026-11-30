@@ -160,6 +160,12 @@ export default function TransactionsTab() {
   return (
     <div className="space-y-5">
 
+      {/* Page header */}
+      <div>
+        <h2 className="text-xl font-black" style={{ color: '#4c1d95' }}>Transactions</h2>
+        <p className="text-sm mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Track your earnings, wallet balance and payouts</p>
+      </div>
+
       {showKycPrompt && (
         <div className="rounded-2xl p-5 flex items-start gap-4" style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
           <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fef3c7' }}>
