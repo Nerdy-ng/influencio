@@ -233,10 +233,11 @@ export default function CreatorProfileContent() {
                   )}
                 </div>
               )}
-              <div className="absolute inset-0 rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                <Camera className="w-5 h-5 text-white" />
+              <div className="absolute inset-0 rounded-2xl flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/50">
+                <Camera className="w-5 h-5 text-white mb-0.5" />
+                <span className="text-[9px] font-bold text-white text-center leading-tight px-1">Upload photo</span>
               </div>
-              <input ref={avatarFileRef} type="file" accept="image/*" className="hidden"
+              <input ref={avatarFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/jpg" className="hidden"
                 onChange={e => handleAvatarFile(e.target.files?.[0])} />
               <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 ring-2 ring-white shadow-sm" />
             </div>
@@ -254,6 +255,10 @@ export default function CreatorProfileContent() {
               </button>
             </div>
           </div>
+
+          <p className="text-[10px] mb-4 -mt-2" style={{ color: 'rgba(15,0,32,0.35)' }}>
+            Upload a real photo of yourself — no logos, AI-generated or stock images.
+          </p>
 
           <div className="mb-4">
             <div className="flex items-center gap-2 flex-wrap mb-1">
