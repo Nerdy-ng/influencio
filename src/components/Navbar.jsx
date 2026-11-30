@@ -11,16 +11,19 @@ import { supabase } from '../lib/supabase'
 const TALENT_DROPDOWN = [
   { type: 'section', label: 'ACCOUNT' },
   { label: 'My Profile',       icon: LayoutDashboard, href: '/creator/profile' },
+  { label: 'My Pitches',       icon: Send,            href: '/creator/pitches' },
   { label: 'Portfolio',        icon: ImagePlus,       href: '/creator/portfolio' },
   { label: 'Rate Card',        icon: CreditCard,      href: '/creator/rate-card' },
   { type: 'divider' },
   { type: 'section', label: 'FINANCIAL' },
   { label: 'Transactions',     icon: Wallet,          href: '/creator/transactions' },
-  { label: 'Payout Settings',  icon: CreditCard,      href: '/creator/payout-settings' },
+  { label: 'Payout Settings',  icon: Briefcase,       href: '/creator/payout-settings' },
   { type: 'divider' },
   { type: 'section', label: 'SETTINGS' },
   { label: 'Profile Settings', icon: Settings,        href: '/creator/settings' },
   { label: 'Invite Brands',    icon: UserPlus,        href: '/creator/invite' },
+  { type: 'divider' },
+  { type: 'section', label: 'OTHER' },
   { label: 'Support',          icon: HelpCircle,      href: '/creator/support' },
 ]
 
