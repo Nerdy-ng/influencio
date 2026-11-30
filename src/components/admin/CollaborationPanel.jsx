@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
-import { Search, RotateCcw, Briefcase, Clock, CheckCircle, AlertTriangle, Scale, RefreshCw } from "lucide-react";
+import { Search, RotateCcw, Briefcase, Clock, CheckCircle, AlertTriangle, Scale, RefreshCw, Trash2 } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
@@ -48,6 +48,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
   const [busy,     setBusy]     = useState(false);
   const [disputeModal, setDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [deleteModal, setDeleteModal] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -95,6 +96,18 @@ export default function CollaborationPanel({ showToast, auditLog }) {
     await supabase.from("collabs").update({ status }).eq("id", selected.id);
     auditLog?.(`collab_${status}`, "collab", selected.id, `${selected.brandName} × ${selected.creatorName}`);
     showToast(`Collaboration ${status.replace("_", " ")}`);
+    await load();
+    setBusy(false);
+  }
+
+  async function handleDelete() {
+    if (!selected) return;
+    setBusy(true);
+    await supabase.from("collabs").delete().eq("id", selected.id);
+    auditLog?.("collab_deleted", "collab", selected.id, `${selected.brandName} × ${selected.creatorName}`);
+    showToast("Collaboration deleted");
+    setDeleteModal(false);
+    setSelected(null);
     await load();
     setBusy(false);
   }
@@ -209,6 +222,10 @@ export default function CollaborationPanel({ showToast, auditLog }) {
                   className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 disabled:opacity-50">Reopen</button>
                 <button onClick={() => setDisputeModal(true)}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-purple-50 text-purple-700">Transfer to Dispute</button>
+                <button onClick={() => setDeleteModal(true)} disabled={busy}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-100 text-red-700 disabled:opacity-50">
+                  <Trash2 className="w-3 h-3" /> Delete
+                </button>
               </div>
               {/* Tabs */}
               <div className="flex gap-1 mt-3">
@@ -329,6 +346,25 @@ export default function CollaborationPanel({ showToast, auditLog }) {
           </div>
         )}
       </div>
+
+      {/* Delete confirmation modal */}
+      {deleteModal && selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+            <h3 className="font-bold text-gray-900 mb-1">Delete Collaboration</h3>
+            <p className="text-sm text-gray-500 mb-1">This will permanently delete:</p>
+            <p className="text-sm font-semibold text-gray-800 mb-4">{selected.brandName} × {selected.creatorName} — {selected.content_type || "Collaboration"}</p>
+            <p className="text-xs text-red-500 mb-4">This action cannot be undone.</p>
+            <div className="flex gap-3">
+              <button onClick={() => setDeleteModal(false)} className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+              <button onClick={handleDelete} disabled={busy}
+                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-600 disabled:opacity-50">
+                {busy ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Transfer to dispute modal */}
       {disputeModal && (
