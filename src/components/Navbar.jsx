@@ -133,16 +133,6 @@ export default function Navbar({ forceRole } = {}) {
 
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
-          await fetchInAppNotifs(user.id)
-          const { data: profileRow } = await supabase
-            .from('profiles')
-            .select('has_creator_access, has_brand_access')
-            .eq('id', user.id)
-            .single()
-          if (profileRow) {
-            setHasCreatorAccess(!!profileRow.has_creator_access)
-            setHasBrandAccess(!!profileRow.has_brand_access)
-          }
           realtimeSub = supabase
             .channel(`notifications_${user.id}`)
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
@@ -154,6 +144,14 @@ export default function Navbar({ forceRole } = {}) {
               }
             )
             .subscribe()
+          const [, { data: profileRow }] = await Promise.all([
+            fetchInAppNotifs(user.id),
+            supabase.from('profiles').select('has_creator_access, has_brand_access').eq('id', user.id).single(),
+          ])
+          if (profileRow) {
+            setHasCreatorAccess(!!profileRow.has_creator_access)
+            setHasBrandAccess(!!profileRow.has_brand_access)
+          }
         }
       }
     }

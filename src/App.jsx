@@ -7,7 +7,7 @@ import { loadLogosFromDB } from './lib/brandSettings'
 import { loadThemeFromDB } from './lib/themeSettings'
 import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
-import Navbar from './components/Navbar'
+const Navbar = lazy(() => import('./components/Navbar'))
 
 // Capture at module load time — before Supabase processes/strips the ?code= parameter.
 // This is the only reliable way to detect a password-recovery link click.
