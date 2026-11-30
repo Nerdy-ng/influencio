@@ -1187,10 +1187,12 @@ export default function CreatorSettingsContent() {
           {/* Danger Zone */}
           <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #ffe4e6', backgroundColor: 'white' }}>
             <p className="font-bold text-red-500 mb-1">Danger Zone</p>
-            <p className="text-brand-dark/40 text-sm mb-4">Permanently delete your Brandior account and all associated data.</p>
-            <button className="px-5 py-2.5 rounded-full text-sm font-semibold text-red-500 border border-red-200 hover:bg-red-50 transition-colors">
-              Delete Account
-            </button>
+            <p className="text-brand-dark/40 text-sm mb-1">Need to delete your account?</p>
+            <p className="text-brand-dark/40 text-sm">
+              Please{' '}
+              <a href="/creator/support" className="font-semibold underline" style={{ color: '#7c3aed' }}>contact Brandior Support</a>
+              {' '}and our team will assist you.
+            </p>
           </div>
         </div>
       </div>
