@@ -132,8 +132,9 @@ function CustomOffersInbox() {
   )
 }
 
-export default function MyCollabsTab({ completion = 100 }) {
+export default function MyCollabsTab() {
   const navigate = useNavigate()
+  const [completion, setCompletion] = useState(100)
   const [collabs, setCollabs] = useState([])
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState(null)
@@ -149,6 +150,22 @@ export default function MyCollabsTab({ completion = 100 }) {
   const [reviewComment, setReviewComment] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewDone, setReviewDone] = useState(false)
+
+  // Compute profile completion for the welcome banner
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return
+      const m = user.user_metadata || {}
+      const fields = [m.full_name || m.nickname, m.handle, m.location, m.bio, m.website]
+      const filled = fields.filter(Boolean).length
+      const niches = m.niches || []
+      const socials = (m.socials || []).filter(s => s.handle)
+      const hashtags = m.hashtags || []
+      const talentTypes = m.talentTypes || []
+      const score = filled + Math.min(socials.length, 2) + (hashtags.length > 0 ? 1 : 0) + (talentTypes.length > 0 ? 1 : 0) + (niches.length > 0 ? 1 : 0)
+      setCompletion(Math.round((score / 11) * 100))
+    })
+  }, [])
 
   useEffect(() => {
     let realtimeSub = null

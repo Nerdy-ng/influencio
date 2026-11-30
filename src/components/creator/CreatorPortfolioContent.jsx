@@ -6,6 +6,21 @@ const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
 
+function getYouTubeId(url) {
+  if (!url) return null
+  const patterns = [
+    /(?:youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
+    /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/,
+    /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
+    /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
+  ]
+  for (const p of patterns) {
+    const m = url.match(p)
+    if (m) return m[1]
+  }
+  return null
+}
+
 export default function CreatorPortfolioContent() {
   const [portfolio, setPortfolio] = useState([])
   const [featuredVideo, setFeaturedVideoState] = useState('')
@@ -53,21 +68,27 @@ export default function CreatorPortfolioContent() {
   async function addPortfolioItem(e) {
     e.preventDefault()
     if (!newWork.title.trim()) return
+    if (newWork.type === 'video' && !getYouTubeId(newWork.url)) {
+      setPortfolioUploadError('Please enter a valid YouTube URL.'); return
+    }
+    if (newWork.type !== 'video' && !portfolioFile) {
+      setPortfolioUploadError('Please select a photo to upload.'); return
+    }
     setPortfolioUploadError('')
     setUploadingPortfolio(true)
     try {
       let finalUrl = ''
-      if (portfolioFile) {
+      if (newWork.type === 'video') {
+        finalUrl = newWork.url
+      } else if (portfolioFile) {
         const { data: { user } } = await supabase.auth.getUser()
         const path = `${user.id}/${Date.now()}-${portfolioFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
         const { error } = await supabase.storage.from('portfolio').upload(path, portfolioFile)
         if (error) { setPortfolioUploadError('Upload failed: ' + (error.message || 'Please try again.')); return }
         const { data: { publicUrl } } = supabase.storage.from('portfolio').getPublicUrl(path)
         finalUrl = publicUrl
-      } else if (newWork.url && !newWork.url.startsWith('blob:')) {
-        finalUrl = newWork.url
       } else {
-        setPortfolioUploadError('Please select a file or enter a URL.'); return
+        setPortfolioUploadError('Please select a photo to upload.'); return
       }
       const item = {
         id: String(Date.now()), url: finalUrl,
@@ -145,9 +166,17 @@ export default function CreatorPortfolioContent() {
                 style={{ border: isFeatured ? '2px solid #c084fc' : '1px solid #e9d5ff', boxShadow: isFeatured ? '0 4px 20px rgba(192,132,252,0.15)' : '0 1px 6px rgba(124,58,237,0.05)' }}>
                 <div className="h-44 flex items-center justify-center relative" style={{ backgroundColor: item.url ? '#000' : `${darkPurple}12` }}>
                   {item.url ? (
-                    item.type === 'video'
-                      ? <video src={item.url} className="w-full h-full object-cover opacity-85" />
-                      : <img src={item.url} alt={item.title} className="w-full h-full object-cover" />
+                    item.type === 'video' && getYouTubeId(item.url)
+                      ? <iframe
+                          src={`https://www.youtube.com/embed/${getYouTubeId(item.url)}`}
+                          className="w-full h-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          title={item.title}
+                        />
+                      : item.type === 'video'
+                        ? <video src={item.url} className="w-full h-full object-cover opacity-85" />
+                        : <img src={item.url} alt={item.title} className="w-full h-full object-cover" />
                   ) : (
                     <div className="flex flex-col items-center gap-2 opacity-25">
                       {item.type === 'video' ? <FileText className="w-10 h-10" style={{ color: purple }} /> : <ImagePlus className="w-10 h-10" style={{ color: purple }} />}
@@ -202,42 +231,69 @@ export default function CreatorPortfolioContent() {
             </div>
             <form onSubmit={addPortfolioItem} className="px-6 py-5 space-y-4 max-h-[80vh] overflow-y-auto">
               <div>
-                <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2 block">Upload File</label>
-                <input ref={portfolioFileRef} type="file" accept={newWork.type === 'video' ? 'video/*' : 'image/*,video/*'} className="hidden"
-                  onChange={e => handlePortfolioFile(e.target.files?.[0])} />
-                {uploadPreview ? (
-                  <div className="rounded-2xl overflow-hidden relative" style={{ border: '2px solid #c084fc' }}>
-                    {newWork.type === 'video'
-                      ? <video src={uploadPreview.url} className="w-full max-h-48 object-cover bg-black" controls muted playsInline />
-                      : <img src={uploadPreview.url} alt="preview" className="w-full max-h-48 object-cover" />}
-                    <div className="flex items-center justify-between px-3 py-2" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm">{newWork.type === 'video' ? '🎬' : '📷'}</span>
-                        <p className="text-xs font-medium text-brand-dark truncate">{uploadPreview.name}</p>
-                        <p className="text-[10px] text-brand-dark/35 flex-shrink-0">{uploadPreview.size} MB</p>
+                {newWork.type === 'video' ? (
+                  /* Video: YouTube URL input */
+                  <div>
+                    <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2 block">YouTube URL</label>
+                    <input
+                      type="url"
+                      value={newWork.url}
+                      onChange={e => setNewWork(w => ({ ...w, url: e.target.value }))}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none transition-colors"
+                      style={{ border: '1px solid #e9d5ff', backgroundColor: 'rgba(124,58,237,0.03)' }}
+                    />
+                    {getYouTubeId(newWork.url) ? (
+                      <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: '2px solid #c084fc', aspectRatio: '16/9' }}>
+                        <iframe
+                          src={`https://www.youtube.com/embed/${getYouTubeId(newWork.url)}`}
+                          className="w-full h-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          title="YouTube preview"
+                        />
                       </div>
-                      <button type="button" onClick={() => { setUploadPreview(null); setNewWork(w => ({ ...w, url: '' })) }}
-                        className="ml-2 w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fee2e2' }}>
-                        <X className="w-3 h-3 text-red-500" />
-                      </button>
-                    </div>
+                    ) : newWork.url ? (
+                      <p className="mt-2 text-xs" style={{ color: '#dc2626' }}>Please enter a valid YouTube URL</p>
+                    ) : null}
                   </div>
                 ) : (
-                  <div onClick={() => portfolioFileRef.current?.click()}
-                    onDragOver={e => { e.preventDefault(); setDragOver(true) }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={e => { e.preventDefault(); setDragOver(false); handlePortfolioFile(e.dataTransfer.files?.[0]) }}
-                    className="cursor-pointer rounded-2xl flex flex-col items-center justify-center gap-2 py-10 transition-colors"
-                    style={{ border: `2px dashed ${dragOver ? '#c084fc' : '#e9d5ff'}`, backgroundColor: dragOver ? 'rgba(124,58,237,0.08)' : 'rgba(124,58,237,0.04)' }}>
-                    <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ backgroundColor: '#ede9fe' }}>
-                      <Upload className="w-5 h-5" style={{ color: purple }} />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-sm font-semibold text-brand-dark">Click to upload or drag & drop</p>
-                      <p className="text-xs text-brand-dark/35 mt-0.5">
-                        {newWork.type === 'video' ? 'MP4, MOV, WebM — max 15s recommended' : 'JPG, PNG, WebP — up to 10 MB'}
-                      </p>
-                    </div>
+                  /* Photo: file upload */
+                  <div>
+                    <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2 block">Upload File</label>
+                    <input ref={portfolioFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/jpg" className="hidden"
+                      onChange={e => handlePortfolioFile(e.target.files?.[0])} />
+                    {uploadPreview ? (
+                      <div className="rounded-2xl overflow-hidden relative" style={{ border: '2px solid #c084fc' }}>
+                        <img src={uploadPreview.url} alt="preview" className="w-full max-h-48 object-cover" />
+                        <div className="flex items-center justify-between px-3 py-2" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm">📷</span>
+                            <p className="text-xs font-medium text-brand-dark truncate">{uploadPreview.name}</p>
+                            <p className="text-[10px] text-brand-dark/35 flex-shrink-0">{uploadPreview.size} MB</p>
+                          </div>
+                          <button type="button" onClick={() => { setUploadPreview(null); setPortfolioFile(null); setNewWork(w => ({ ...w, url: '' })) }}
+                            className="ml-2 w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fee2e2' }}>
+                            <X className="w-3 h-3 text-red-500" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div onClick={() => portfolioFileRef.current?.click()}
+                        onDragOver={e => { e.preventDefault(); setDragOver(true) }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={e => { e.preventDefault(); setDragOver(false); handlePortfolioFile(e.dataTransfer.files?.[0]) }}
+                        className="cursor-pointer rounded-2xl flex flex-col items-center justify-center gap-2 py-10 transition-colors"
+                        style={{ border: `2px dashed ${dragOver ? '#c084fc' : '#e9d5ff'}`, backgroundColor: dragOver ? 'rgba(124,58,237,0.08)' : 'rgba(124,58,237,0.04)' }}>
+                        <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ backgroundColor: '#ede9fe' }}>
+                          <Upload className="w-5 h-5" style={{ color: purple }} />
+                        </div>
+                        <div className="text-center">
+                          <p className="text-sm font-semibold text-brand-dark">Click to upload or drag & drop</p>
+                          <p className="text-xs text-brand-dark/35 mt-0.5">JPG, PNG, WebP — up to 10 MB</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
