@@ -2,18 +2,23 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 
 const IS_APP = ['app.brandior.africa', 'localhost', '127.0.0.1'].includes(window.location.hostname)
-import { Menu, X, Zap, LayoutDashboard, ImagePlus, TrendingUp, Wallet, Mail, Settings, UserPlus, HelpCircle, Eye, LogOut, Briefcase, Bell, ChevronDown, ArrowLeftRight, CreditCard } from 'lucide-react'
+import { Menu, X, Zap, LayoutDashboard, ImagePlus, TrendingUp, Wallet, Mail, Settings, UserPlus, HelpCircle, Eye, LogOut, Briefcase, Bell, ChevronDown, ArrowLeftRight, CreditCard, Send } from 'lucide-react'
 import { getLogo } from '../lib/brandSettings'
 import { getSetting } from '../lib/siteSettings'
 import { logout } from '../lib/logout'
 import { supabase } from '../lib/supabase'
 
 const TALENT_DROPDOWN = [
+  { type: 'section', label: 'ACCOUNT' },
   { label: 'My Profile',       icon: LayoutDashboard, href: '/creator/profile' },
-  { label: 'Rate Card',        icon: CreditCard,      href: '/creator/rate-card' },
   { label: 'Portfolio',        icon: ImagePlus,       href: '/creator/portfolio' },
+  { label: 'Rate Card',        icon: CreditCard,      href: '/creator/rate-card' },
+  { type: 'divider' },
+  { type: 'section', label: 'FINANCIAL' },
   { label: 'Transactions',     icon: Wallet,          href: '/creator/transactions' },
-  { label: 'Messages',         icon: Mail,            href: '/dashboard?tab=messages' },
+  { label: 'Payout Settings',  icon: CreditCard,      href: '/creator/payout-settings' },
+  { type: 'divider' },
+  { type: 'section', label: 'SETTINGS' },
   { label: 'Profile Settings', icon: Settings,        href: '/creator/settings' },
   { label: 'Invite Brands',    icon: UserPlus,        href: '/creator/invite' },
   { label: 'Support',          icon: HelpCircle,      href: '/creator/support' },
@@ -31,10 +36,7 @@ const BRAND_DROPDOWN = [
 const TALENT_NAV = [
   { label: 'Find Work',   href: '/creator/find-work' },
   { label: 'My Collabs',  href: '/creator/collabs' },
-  { label: 'My Pitches',  href: '/creator/pitches' },
   { label: 'Messages',    href: '/dashboard?tab=messages', notifKey: 'messages' },
-  { label: 'Portfolio',   href: '/creator/portfolio' },
-  { label: 'Rate Card',   href: '/creator/rate-card' },
 ]
 
 const BRAND_NAV = [
@@ -383,15 +385,24 @@ export default function Navbar({ forceRole } = {}) {
 
                   {/* Nav items */}
                   <div className="py-1">
-                    {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map(({ label, icon: Icon, href }) => (
-                      <Link key={label} to={href} onClick={() => setUserOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors"
-                        onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)'}
-                        onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
-                        <Icon className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#a78bfa' }} />
-                        {label}
-                      </Link>
-                    ))}
+                    {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map((item, i) => {
+                      if (item.type === 'section') return (
+                        <p key={i} className="px-4 pt-3 pb-0.5 text-[10px] font-bold tracking-widest uppercase" style={{ color: '#a78bfa' }}>{item.label}</p>
+                      )
+                      if (item.type === 'divider') return (
+                        <div key={i} className="border-t mx-3 my-1" style={{ borderColor: '#f3eeff' }} />
+                      )
+                      const Icon = item.icon
+                      return (
+                        <Link key={item.label} to={item.href} onClick={() => setUserOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-brand-dark/70 font-medium w-full transition-colors"
+                          onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)'}
+                          onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                          <Icon className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#a78bfa' }} />
+                          {item.label}
+                        </Link>
+                      )
+                    })}
                     {role === 'brand' && hasCreatorAccess && (
                       <button
                         onClick={() => switchWorkspace('creator')}
@@ -567,16 +578,25 @@ export default function Navbar({ forceRole } = {}) {
               <div className="h-px my-2" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }} />
 
               {/* Profile dropdown links */}
-              {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map(({ label, icon: Icon, href }) => (
-                <Link key={label} to={href} onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all"
-                  style={{ color: 'rgba(255,255,255,0.75)' }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
-                  <Icon className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }} />
-                  {label}
-                </Link>
-              ))}
+              {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map((item, i) => {
+                if (item.type === 'section') return (
+                  <p key={i} className="px-3 pt-3 pb-0.5 text-[10px] font-bold tracking-widest uppercase" style={{ color: 'rgba(255,255,255,0.4)' }}>{item.label}</p>
+                )
+                if (item.type === 'divider') return (
+                  <div key={i} className="h-px my-1" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
+                )
+                const Icon = item.icon
+                return (
+                  <Link key={item.label} to={item.href} onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all"
+                    style={{ color: 'rgba(255,255,255,0.75)' }}
+                    onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
+                    onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                    <Icon className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }} />
+                    {item.label}
+                  </Link>
+                )
+              })}
 
               {role === 'brand' && hasCreatorAccess && (
                 <button
