@@ -3835,7 +3835,7 @@ export default function TalentDashboard() {
 
           {/* ── SETTINGS TAB ── */}
           {activeTab === 'settings' && (
-            <div className="max-w-6xl mx-auto space-y-5">
+            <div className="space-y-5">
 
               {/* Edit / Save bar */}
               <div className="flex items-center justify-between">
@@ -3863,6 +3863,9 @@ export default function TalentDashboard() {
                   </button>
                 )}
               </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6 items-start">
+              <div className="space-y-5">
 
               {/* Public info */}
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -4100,6 +4103,9 @@ export default function TalentDashboard() {
                   })}
                 </div>
               </div>
+              </div>
+
+              <div className="space-y-5">
 
               {/* Brandior Achievement */}
               {(() => {
@@ -4513,6 +4519,8 @@ export default function TalentDashboard() {
                 <button className="px-5 py-2.5 rounded-full text-sm font-semibold text-red-500 border border-red-200 hover:bg-red-50 transition-colors">
                   Delete Account
                 </button>
+              </div>
+              </div>
               </div>
             </div>
           )}

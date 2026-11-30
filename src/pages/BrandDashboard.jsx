@@ -3013,7 +3013,7 @@ function SettingsTab() {
   const isMaxBrandTier  = currentTierIdx === BRAND_TIER_STEPS.length - 1
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6">
       <h2 className="text-xl font-black" style={{ color: darkPurple }}>Brand Settings</h2>
 
       {/* Brandior Achievement */}
@@ -3081,6 +3081,9 @@ function SettingsTab() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6 items-start">
+      <div className="space-y-6">
+
       <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-6 space-y-5">
         <p className="text-xs font-bold uppercase tracking-wide" style={{ color: 'rgba(15,0,32,0.4)' }}>Brand Info</p>
         {field('Company / Brand name', 'companyName', { placeholder: 'e.g. GlowUp Cosmetics' })}
@@ -3107,6 +3110,9 @@ function SettingsTab() {
         style={{ backgroundColor: saved ? '#16a34a' : darkPurple }}>
         {saving ? 'Saving…' : saved ? 'Saved ✓' : 'Save Changes'}
       </button>
+      </div>
+
+      <div className="space-y-6">
 
       {/* Change Password */}
       <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-6 space-y-4">
@@ -3217,6 +3223,8 @@ function SettingsTab() {
             {downloading ? 'Exporting…' : 'Download Now'}
           </button>
         </div>
+      </div>
+      </div>
       </div>
     </div>
   )
