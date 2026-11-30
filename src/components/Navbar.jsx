@@ -213,13 +213,11 @@ export default function Navbar({ forceRole } = {}) {
   }
 
   return (
-    <nav className={isLoggedIn ? 'fixed top-0 left-0 right-0 z-50' : 'fixed top-4 left-0 right-0 z-50 px-6'}>
+    <nav className="fixed top-0 left-0 right-0 z-50">
       <div
-        className={`flex items-center justify-between gap-8 overflow-visible ${isLoggedIn ? 'w-full px-8 py-3' : 'max-w-6xl mx-auto px-6 py-3 rounded-2xl'}`}
-        style={isLoggedIn
-          ? { backgroundColor: '#4C1D95', borderBottom: '1px solid rgba(255,255,255,0.12)' }
-          : { backgroundColor: 'var(--b-secondary)', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.2)', boxShadow: '0 8px 32px rgba(192,132,252,0.35)' }
-        }>
+        className="flex items-center justify-between gap-8 overflow-visible w-full px-8 py-3"
+        style={{ backgroundColor: '#4C1D95', borderBottom: '1px solid rgba(255,255,255,0.12)' }}
+      >
 
         {/* Logo */}
         <Link
