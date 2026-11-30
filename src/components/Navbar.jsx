@@ -72,6 +72,9 @@ export default function Navbar({ forceRole } = {}) {
   const [inAppNotifs, setInAppNotifs] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [hasCreatorAccess, setHasCreatorAccess] = useState(false)
+  const [hasBrandAccess,   setHasBrandAccess]   = useState(false)
+  const [switchingWorkspace, setSwitchingWorkspace] = useState(false)
+  const [switchError, setSwitchError] = useState('')
 
   const joinRef = useRef(null)
   const userRef = useRef(null)
@@ -124,10 +127,13 @@ export default function Navbar({ forceRole } = {}) {
           await fetchInAppNotifs(user.id)
           const { data: profileRow } = await supabase
             .from('profiles')
-            .select('has_creator_access')
+            .select('has_creator_access, has_brand_access')
             .eq('id', user.id)
             .single()
-          if (profileRow) setHasCreatorAccess(!!profileRow.has_creator_access)
+          if (profileRow) {
+            setHasCreatorAccess(!!profileRow.has_creator_access)
+            setHasBrandAccess(!!profileRow.has_brand_access)
+          }
           realtimeSub = supabase
             .channel(`notifications_${user.id}`)
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
@@ -171,6 +177,23 @@ export default function Navbar({ forceRole } = {}) {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  async function switchWorkspace(workspace) {
+    if (switchingWorkspace) return
+    setSwitchingWorkspace(true)
+    setSwitchError('')
+    try {
+      const { error } = await supabase.functions.invoke('sync-workspace', { body: { workspace } })
+      if (error) throw error
+      localStorage.setItem('brandiór_workspace', workspace)
+      localStorage.setItem('brandiór_role', workspace === 'brand' ? 'brand' : 'talent')
+      navigate(workspace === 'brand' ? '/brand-dashboard' : '/creator/find-work', { replace: true })
+    } catch {
+      setSwitchError('Could not switch workspace. Please try again.')
+      setSwitchingWorkspace(false)
+      setTimeout(() => setSwitchError(''), 3000)
+    }
+  }
 
   async function handleLogout() {
     setIsLoggedIn(false)
@@ -366,13 +389,29 @@ export default function Navbar({ forceRole } = {}) {
                       </Link>
                     ))}
                     {role === 'brand' && hasCreatorAccess && (
-                      <Link to="/workspace-select" onClick={() => setUserOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors"
-                        onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)'}
+                      <button
+                        onClick={() => switchWorkspace('creator')}
+                        disabled={switchingWorkspace}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors text-left disabled:opacity-60"
+                        onMouseEnter={e => { if (!switchingWorkspace) e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)' }}
                         onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
                         <ArrowLeftRight className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#a78bfa' }} />
-                        Switch to Creator Account
-                      </Link>
+                        {switchingWorkspace ? 'Switching…' : 'Switch to Creator Account'}
+                      </button>
+                    )}
+                    {role !== 'brand' && hasBrandAccess && (
+                      <button
+                        onClick={() => switchWorkspace('brand')}
+                        disabled={switchingWorkspace}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors text-left disabled:opacity-60"
+                        onMouseEnter={e => { if (!switchingWorkspace) e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)' }}
+                        onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                        <ArrowLeftRight className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#a78bfa' }} />
+                        {switchingWorkspace ? 'Switching…' : 'Switch to Brand Account'}
+                      </button>
+                    )}
+                    {switchError && (
+                      <p className="px-4 pb-2 text-xs" style={{ color: '#dc2626' }}>{switchError}</p>
                     )}
                   </div>
 
@@ -534,6 +573,34 @@ export default function Navbar({ forceRole } = {}) {
                   {label}
                 </Link>
               ))}
+
+              {role === 'brand' && hasCreatorAccess && (
+                <button
+                  onClick={() => { setMobileOpen(false); switchWorkspace('creator') }}
+                  disabled={switchingWorkspace}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium w-full transition-all disabled:opacity-60"
+                  style={{ color: 'rgba(255,255,255,0.75)' }}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                  <ArrowLeftRight className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }} />
+                  {switchingWorkspace ? 'Switching…' : 'Switch to Creator Account'}
+                </button>
+              )}
+              {role !== 'brand' && hasBrandAccess && (
+                <button
+                  onClick={() => { setMobileOpen(false); switchWorkspace('brand') }}
+                  disabled={switchingWorkspace}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium w-full transition-all disabled:opacity-60"
+                  style={{ color: 'rgba(255,255,255,0.75)' }}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                  <ArrowLeftRight className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }} />
+                  {switchingWorkspace ? 'Switching…' : 'Switch to Brand Account'}
+                </button>
+              )}
+              {switchError && (
+                <p className="px-3 pb-1 text-xs" style={{ color: '#fca5a5' }}>{switchError}</p>
+              )}
 
               <div className="h-px my-2" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }} />
 
