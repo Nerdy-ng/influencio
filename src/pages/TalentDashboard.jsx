@@ -346,17 +346,9 @@ const ROUTED_CREATOR_TABS = {
 function Sidebar({ active, setActive, dashLogo, onSwitchToBrand }) {
   const navigateTo = useNavigate()
   const nav = [
-    { id: 'collabs',      label: 'My Collabs',       icon: Inbox },
-    { id: 'pitches',      label: 'My Pitches',        icon: Send },
-    { id: 'rate-card',    label: 'Rate Card',         icon: CreditCard },
-    { id: 'profile',      label: 'My Profile',       icon: LayoutDashboard },
-    { id: 'portfolio',    label: 'Portfolio',         icon: ImagePlus },
-    { id: 'transactions',    label: 'Transactions',      icon: Wallet },
-    { id: 'payout-settings', label: 'Payout Settings',   icon: Building2 },
-    { id: 'messages',        label: 'Messages',          icon: Mail },
-    { id: 'settings',        label: 'Profile Settings',  icon: Settings },
-    { id: 'invite',          label: 'Invite Brands',     icon: UserPlus },
-    { id: 'support',         label: 'Support',           icon: HelpCircle },
+    { id: 'collabs',  label: 'My Collabs', icon: Inbox },
+    { id: 'pitches',  label: 'My Pitches', icon: Send },
+    { id: 'messages', label: 'Messages',   icon: Mail },
   ]
 
   function switchToBrand() {
