@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { Zap, Star, TrendingUp, Eye, EyeOff, ArrowRight, CheckCircle, Mail, Lock, User, ChevronLeft, MapPin, Briefcase, FileText, Globe, Hash, Building2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getLogo } from '../lib/brandSettings'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
 // Same launch target as LaunchBanner — Nov 30, 2026 00:00 WAT (UTC+1)
 const LAUNCH_TARGET = new Date('2026-11-30T00:00:00+01:00').getTime()
@@ -108,6 +110,9 @@ export default function SignupPage() {
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
   const [authLogo, setAuthLogo] = useState(() => getLogo('auth'))
+  const [captchaToken, setCaptchaToken] = useState('')
+  const turnstileRef = useRef(null)
+  const turnstileWidgetId = useRef(null)
 
   // Profile completion state (for Google OAuth new users)
   const [profile, setProfile] = useState({ displayName: '', bio: '', location: '', niches: [], industry: '' })
@@ -128,6 +133,47 @@ export default function SignupPage() {
     }
   }, [step])
 
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return
+    const scriptId = 'cf-ts'
+    if (!document.getElementById(scriptId)) {
+      const s = document.createElement('script')
+      s.id = scriptId
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      s.async = true
+      document.head.appendChild(s)
+    }
+    let timer
+    function tryRender() {
+      if (window.turnstile && turnstileRef.current && turnstileWidgetId.current == null) {
+        turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+          sitekey: TURNSTILE_SITE_KEY,
+          callback: (t) => setCaptchaToken(t),
+          'expired-callback': () => setCaptchaToken(''),
+          'error-callback': () => setCaptchaToken(''),
+          theme: 'light',
+        })
+      } else {
+        timer = setTimeout(tryRender, 150)
+      }
+    }
+    tryRender()
+    return () => {
+      clearTimeout(timer)
+      if (turnstileWidgetId.current != null && window.turnstile) {
+        try { window.turnstile.remove(turnstileWidgetId.current) } catch {}
+        turnstileWidgetId.current = null
+      }
+    }
+  }, [])
+
+  function resetCaptcha() {
+    if (turnstileWidgetId.current != null && window.turnstile) {
+      try { window.turnstile.reset(turnstileWidgetId.current) } catch {}
+    }
+    setCaptchaToken('')
+  }
+
   function validate() {
     const e = {}
     if (!form.name.trim()) e.name = role === 'brand' ? 'Brand name is required' : 'Full name is required'
@@ -141,24 +187,27 @@ export default function SignupPage() {
     e.preventDefault()
     const errs = validate()
     if (Object.keys(errs).length) { setErrors(errs); return }
+    if (TURNSTILE_SITE_KEY && !captchaToken) { setAuthError('Please complete the security check.'); return }
     setLoading(true)
     setAuthError('')
+    const signUpOptions = {
+      emailRedirectTo: `${window.location.origin}/confirmed`,
+      data: {
+        full_name: form.name,
+        role,
+        talent_types: talentTypes,
+        ...(role === 'talent' && form.handle ? { handle: form.handle } : {}),
+        ...(role === 'brand' ? { industry: form.industry, website: form.website } : {}),
+      },
+    }
+    if (TURNSTILE_SITE_KEY && captchaToken) signUpOptions.captchaToken = captchaToken
     const { error } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/confirmed`,
-        data: {
-          full_name: form.name,
-          role,
-          talent_types: talentTypes,
-          ...(role === 'talent' && form.handle ? { handle: form.handle } : {}),
-          ...(role === 'brand' ? { industry: form.industry, website: form.website } : {}),
-        },
-      },
+      options: signUpOptions,
     })
     setLoading(false)
-    if (error) { setAuthError('Something went wrong. Please try again.'); return }
+    if (error) { resetCaptcha(); setAuthError('Something went wrong. Please try again.'); return }
     setStep('confirm')
   }
 
@@ -476,6 +525,8 @@ export default function SignupPage() {
               </p>
               {authError && <p className="text-xs text-center py-2 px-3 rounded-lg" style={{ color: pink, backgroundColor: '#fff0f5' }}>{authError}</p>}
 
+              {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}
+
               <button type="submit" disabled={loading}
                 className="w-full py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
                 style={{ backgroundColor: darkPurple }}>
@@ -584,6 +635,8 @@ export default function SignupPage() {
                 and <a href="/privacy" className="font-medium" style={{ color: purple }}>Privacy Policy</a>.
               </p>
               {authError && <p className="text-xs text-center py-2 px-3 rounded-lg" style={{ color: pink, backgroundColor: '#fff0f5' }}>{authError}</p>}
+
+              {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}
 
               <button type="submit" disabled={loading}
                 className="w-full py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
