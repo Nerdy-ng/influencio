@@ -87,11 +87,11 @@ export default function Hero() {
               </Link>
             ) : (
               <>
-                <span
-                  className="flex items-center justify-center gap-2 font-bold px-7 py-4 rounded-full text-sm"
-                  style={{ background: 'rgba(240,235,248,0.1)', color: '#F4A942', border: '1px solid rgba(244,169,66,0.3)', cursor: 'default' }}>
-                  Launching November 30
-                </span>
+                <a href="https://app.brandior.africa/signup"
+                  className="group flex items-center justify-center gap-2 bg-white text-brand-dark font-bold px-7 py-4 rounded-full hover:bg-brand-sand transition-colors text-sm">
+                  Get Started
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </a>
                 <a href="https://app.brandior.africa/login"
                   className="group flex items-center justify-center gap-2 font-semibold px-6 py-4 rounded-full text-sm transition-colors"
                   style={{ color: 'rgba(255,255,255,0.6)', background: 'rgba(255,255,255,0.05)' }}
