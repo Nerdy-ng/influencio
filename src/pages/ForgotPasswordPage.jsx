@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Mail, ArrowLeft, ArrowRight } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getLogo } from '../lib/brandSettings'
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
 const purple = '#c084fc'
 const darkPurple = '#4c1d95'
@@ -13,19 +15,64 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const [captchaToken, setCaptchaToken] = useState('')
+  const turnstileRef = useRef(null)
+  const turnstileWidgetId = useRef(null)
   const logo = getLogo('light')
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return
+    const scriptId = 'cf-ts'
+    if (!document.getElementById(scriptId)) {
+      const s = document.createElement('script')
+      s.id = scriptId
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      s.async = true
+      document.head.appendChild(s)
+    }
+    let timer
+    function tryRender() {
+      if (window.turnstile && turnstileRef.current && turnstileWidgetId.current == null) {
+        turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+          sitekey: TURNSTILE_SITE_KEY,
+          callback: (t) => setCaptchaToken(t),
+          'expired-callback': () => setCaptchaToken(''),
+          'error-callback': () => setCaptchaToken(''),
+          theme: 'light',
+        })
+      } else {
+        timer = setTimeout(tryRender, 150)
+      }
+    }
+    tryRender()
+    return () => {
+      clearTimeout(timer)
+      if (turnstileWidgetId.current != null && window.turnstile) {
+        try { window.turnstile.remove(turnstileWidgetId.current) } catch {}
+        turnstileWidgetId.current = null
+      }
+    }
+  }, [])
+
+  function resetCaptcha() {
+    if (turnstileWidgetId.current != null && window.turnstile) {
+      try { window.turnstile.reset(turnstileWidgetId.current) } catch {}
+    }
+    setCaptchaToken('')
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
     const trimmed = email.trim().toLowerCase()
     if (!trimmed.includes('@')) { setError('Enter a valid email address.'); return }
+    if (TURNSTILE_SITE_KEY && !captchaToken) { setError('Please complete the security check.'); return }
     setLoading(true)
-    const { error: err } = await supabase.auth.resetPasswordForEmail(trimmed, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
+    const resetOptions = { redirectTo: `${window.location.origin}/reset-password` }
+    if (TURNSTILE_SITE_KEY && captchaToken) resetOptions.captchaToken = captchaToken
+    const { error: err } = await supabase.auth.resetPasswordForEmail(trimmed, resetOptions)
     setLoading(false)
-    if (err) { setError(err.message); return }
+    if (err) { resetCaptcha(); setError(err.message); return }
     setSent(true)
   }
 
@@ -95,6 +142,8 @@ export default function ForgotPasswordPage() {
                   </div>
                   {error && <p className="text-xs mt-1.5" style={{ color: pink }}>{error}</p>}
                 </div>
+
+                {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}
 
                 <button
                   type="submit"
