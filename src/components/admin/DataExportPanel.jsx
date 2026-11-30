@@ -55,7 +55,7 @@ const DATASETS = [
     async fetch({ from, to }) {
       let q = supabase
         .from("profiles")
-        .select("id, full_name, handle, role, wallet_balance, created_at")
+        .select("id, full_name, handle, email, phone, role, location, wallet_balance, created_at")
         .eq("role", "creator")
         .order("created_at", { ascending: false });
       if (from) q = q.gte("created_at", from);
@@ -73,6 +73,9 @@ const DATASETS = [
         id:             r.id,
         full_name:      r.full_name || "",
         handle:         r.handle    || "",
+        email:          r.email     || "",
+        phone:          r.phone     || "",
+        location:       r.location  || "",
         kyc_verified:   verified.has(r.id) ? "Yes" : "No",
         wallet_balance: r.wallet_balance || 0,
         joined:         r.created_at?.slice(0, 10) || "",
@@ -89,7 +92,7 @@ const DATASETS = [
     async fetch({ from, to }) {
       let q = supabase
         .from("profiles")
-        .select("id, full_name, company_name, handle, wallet_balance, created_at")
+        .select("id, full_name, company_name, handle, email, phone, location, wallet_balance, created_at")
         .eq("role", "brand")
         .order("created_at", { ascending: false });
       if (from) q = q.gte("created_at", from);
@@ -100,6 +103,9 @@ const DATASETS = [
         full_name:      r.full_name    || "",
         company_name:   r.company_name || "",
         handle:         r.handle       || "",
+        email:          r.email        || "",
+        phone:          r.phone        || "",
+        location:       r.location     || "",
         wallet_balance: r.wallet_balance || 0,
         joined:         r.created_at?.slice(0, 10) || "",
       }));

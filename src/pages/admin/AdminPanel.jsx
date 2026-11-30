@@ -781,7 +781,9 @@ export default function AdminPanel() {
         setUsers(profiles.map(p => ({
           id: p.id,
           name: p.full_name || p.handle || 'Unknown',
-          email: p.handle || '',
+          email: p.email || '',
+          phone: p.phone || '',
+          handle: p.handle || '',
           role: p.role || 'Talent',
           tier: p.tier || null,
           location: p.location || '—',
@@ -1862,7 +1864,8 @@ export default function AdminPanel() {
                             {user.name}
                             {user.verified && <CheckCircle className="w-3.5 h-3.5 text-blue-500" />}
                           </p>
-                          <p className="text-xs text-gray-400">{user.email}</p>
+                          {user.email && <p className="text-xs text-gray-500">{user.email}</p>}
+                          <p className="text-xs text-gray-400">{[user.handle && `@${user.handle}`, user.phone].filter(Boolean).join(' · ')}</p>
                         </div>
                       </div>
                     </td>
