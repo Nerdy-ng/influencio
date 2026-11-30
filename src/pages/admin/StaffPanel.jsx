@@ -131,6 +131,15 @@ export default function StaffPanel() {
     verifySession();
   }, [navigate]);
 
+  // Heartbeat — re-validate every 5 min; redirect if session expired or revoked
+  useEffect(() => {
+    const iv = setInterval(async () => {
+      const session = await validateAdminSession();
+      if (!session) { clearAdminSession(); navigate("/admin/login"); }
+    }, 5 * 60 * 1000);
+    return () => clearInterval(iv);
+  }, [navigate]);
+
   async function loadStaffData(user) {
     const [tasksRes, reqRes, ticketsRes] = await Promise.all([
       user.adminUserId
