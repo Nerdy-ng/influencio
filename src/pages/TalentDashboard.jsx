@@ -335,6 +335,7 @@ const ROUTED_CREATOR_TABS = {
   browse:           '/creator/find-work',
   collabs:          '/creator/collabs',
   pitches:          '/creator/pitches',
+  messages:         '/creator/messages',
   'rate-card':      '/creator/rate-card',
   profile:          '/creator/profile',
   portfolio:        '/creator/portfolio',
@@ -347,9 +348,7 @@ const ROUTED_CREATOR_TABS = {
 
 function Sidebar({ active, setActive, dashLogo, onSwitchToBrand }) {
   const navigateTo = useNavigate()
-  const nav = [
-    { id: 'messages', label: 'Messages', icon: Mail },
-  ]
+  const nav = []
 
   function switchToBrand() {
     onSwitchToBrand()
@@ -2330,6 +2329,9 @@ const ROUTED_TAB_PATHS = {
   'settings':        '/creator/settings',
   'invite':          '/creator/invite',
   'support':         '/creator/support',
+  'collabs':         '/creator/collabs',
+  'pitches':         '/creator/pitches',
+  'messages':        '/creator/messages',
 }
 
 export default function TalentDashboard() {
@@ -3120,7 +3122,7 @@ export default function TalentDashboard() {
             <p className="text-brand-dark/40 text-xs">Manage your talent presence on Brandior</p>
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={() => setActiveTab('messages')} className="relative p-2 rounded-xl hover:bg-white transition-colors">
+            <button onClick={() => navigateTo('/creator/messages')} className="relative p-2 rounded-xl hover:bg-white transition-colors">
               <Mail className="w-5 h-5 text-brand-dark/40" />
               {unreadMessages > 0 && <span className="absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ring-white" style={{ backgroundColor: '#F72585' }} />}
             </button>
@@ -4528,11 +4530,6 @@ export default function TalentDashboard() {
               </div>
             </div>
           )}
-          {/* ── MESSAGES TAB ── */}
-          {activeTab === 'messages' && (
-            <MessagingPanel userId={localStorage.getItem('brandiór_user') || ''} userType="talent" initialConvId={initialConvId} onUnreadChange={setUnreadMessages} />
-          )}
-
           {/* ── INVITE TAB ── */}
           {activeTab === 'invite' && (
             <div className="max-w-2xl mx-auto">

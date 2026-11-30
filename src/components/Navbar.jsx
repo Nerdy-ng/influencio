@@ -39,7 +39,7 @@ const BRAND_DROPDOWN = [
 const TALENT_NAV = [
   { label: 'Find Work',   href: '/creator/find-work' },
   { label: 'My Collabs',  href: '/creator/collabs' },
-  { label: 'Messages',    href: '/dashboard?tab=messages', notifKey: 'messages' },
+  { label: 'Messages',    href: '/creator/messages', notifKey: 'messages' },
 ]
 
 const BRAND_NAV = [
