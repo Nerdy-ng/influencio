@@ -32,6 +32,8 @@ const TALENT_NAV = [
   { label: 'Find Work',   href: '/creator/find-work' },
   { label: 'My Collabs',  href: '/dashboard?tab=collabs' },
   { label: 'Messages',    href: '/dashboard?tab=messages', notifKey: 'messages' },
+  { label: 'Portfolio',   href: '/creator/portfolio' },
+  { label: 'Rate Card',   href: '/creator/rate-card' },
 ]
 
 const BRAND_NAV = [
