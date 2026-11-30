@@ -9,13 +9,14 @@ import { logout } from '../lib/logout'
 import { supabase } from '../lib/supabase'
 
 const TALENT_DROPDOWN = [
-  { label: 'My Profile',       icon: LayoutDashboard, href: '/dashboard?tab=profile' },
-  { label: 'Portfolio',        icon: ImagePlus,       href: '/dashboard?tab=portfolio' },
-  { label: 'Transactions',     icon: Wallet,          href: '/dashboard?tab=transactions' },
+  { label: 'My Profile',       icon: LayoutDashboard, href: '/creator/profile' },
+  { label: 'Rate Card',        icon: CreditCard,      href: '/creator/rate-card' },
+  { label: 'Portfolio',        icon: ImagePlus,       href: '/creator/portfolio' },
+  { label: 'Transactions',     icon: Wallet,          href: '/creator/transactions' },
   { label: 'Messages',         icon: Mail,            href: '/dashboard?tab=messages' },
-  { label: 'Profile Settings', icon: Settings,        href: '/dashboard?tab=settings' },
-  { label: 'Invite Brands',    icon: UserPlus,        href: '/dashboard?tab=invite' },
-  { label: 'Support',          icon: HelpCircle,      href: '/dashboard?tab=support' },
+  { label: 'Profile Settings', icon: Settings,        href: '/creator/settings' },
+  { label: 'Invite Brands',    icon: UserPlus,        href: '/creator/invite' },
+  { label: 'Support',          icon: HelpCircle,      href: '/creator/support' },
 ]
 
 const BRAND_DROPDOWN = [
