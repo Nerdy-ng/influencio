@@ -7,17 +7,15 @@ const gold = '#D4AF37'
 export function GooglePlayBadge({ size = 'md' }) {
   const h = size === 'sm' ? 40 : 52
   return (
-    <a href="#" aria-label="Get it on Google Play"
+    <div
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 10,
-        background: 'rgba(255,255,255,0.07)', borderRadius: 12, padding: '10px 20px',
-        border: '1px solid rgba(255,255,255,0.15)',
-        textDecoration: 'none', height: h,
-        transition: 'transform 0.2s, background 0.2s, border-color 0.2s',
+        background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: '10px 20px',
+        border: '1px solid rgba(255,255,255,0.08)',
+        height: h,
         backdropFilter: 'blur(8px)',
+        cursor: 'default', opacity: 0.55,
       }}
-      onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.05)'; e.currentTarget.style.background = 'rgba(255,255,255,0.13)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.35)' }}
-      onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.background = 'rgba(255,255,255,0.07)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.15)' }}
     >
       <svg width="20" height="22" viewBox="0 0 18 20" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M0.428 0.359C0.159 0.644 0 1.083 0 1.655V18.345C0 18.917 0.159 19.356 0.428 19.641L0.5 19.711L9.786 10.425V10.213V10L0.5 0.713L0.428 0.359Z" fill="url(#gp1)"/>
@@ -32,36 +30,34 @@ export function GooglePlayBadge({ size = 'md' }) {
         </defs>
       </svg>
       <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
-        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.6)', letterSpacing: '0.08em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Get it on</span>
-        <span style={{ fontSize: 16, fontWeight: 700, color: '#fff', fontFamily: 'Inter,sans-serif', marginTop: 3 }}>Google Play</span>
+        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Coming Soon</span>
+        <span style={{ fontSize: 16, fontWeight: 700, color: 'rgba(255,255,255,0.6)', fontFamily: 'Inter,sans-serif', marginTop: 3 }}>Google Play</span>
       </div>
-    </a>
+    </div>
   )
 }
 
 export function AppStoreBadge({ size = 'md' }) {
   const h = size === 'sm' ? 40 : 52
   return (
-    <a href="#" aria-label="Download on the App Store"
+    <div
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 10,
-        background: 'rgba(255,255,255,0.07)', borderRadius: 12, padding: '10px 20px',
-        border: '1px solid rgba(255,255,255,0.15)',
-        textDecoration: 'none', height: h,
-        transition: 'transform 0.2s, background 0.2s, border-color 0.2s',
+        background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: '10px 20px',
+        border: '1px solid rgba(255,255,255,0.08)',
+        height: h,
         backdropFilter: 'blur(8px)',
+        cursor: 'default', opacity: 0.55,
       }}
-      onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.05)'; e.currentTarget.style.background = 'rgba(255,255,255,0.13)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.35)' }}
-      onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.background = 'rgba(255,255,255,0.07)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.15)' }}
     >
       <svg width="18" height="22" viewBox="0 0 17 21" fill="white">
         <path d="M8.562 5.148c.908 0 2.043-.614 2.717-1.432.608-.745 1.053-1.786 1.053-2.827 0-.141-.013-.282-.038-.395-.982.037-2.17.655-2.882 1.511-.571.668-1.091 1.696-1.091 2.749 0 .155.025.31.05.373.063.013.127.021.191.021zM5.632 21c1.256 0 1.814-.841 3.384-.841 1.595 0 1.94.814 3.346.814 1.381 0 2.308-1.27 3.183-2.519.982-1.424 1.381-2.821 1.406-2.883-.089-.027-2.745-1.075-2.745-4.023 0-2.52 2.042-3.704 2.156-3.79-1.244-1.79-3.158-1.842-3.714-1.842-1.545 0-2.806.933-3.6.933-.857 0-1.98-.882-3.32-.882C2.666 6.967 0 9.254 0 13.449c0 2.607 1.017 5.364 2.27 7.143C3.363 21.91 4.376 21 5.632 21z"/>
       </svg>
       <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
-        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.6)', letterSpacing: '0.08em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Download on the</span>
-        <span style={{ fontSize: 16, fontWeight: 700, color: '#fff', fontFamily: 'Inter,sans-serif', marginTop: 3 }}>App Store</span>
+        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Coming Soon</span>
+        <span style={{ fontSize: 16, fontWeight: 700, color: 'rgba(255,255,255,0.6)', fontFamily: 'Inter,sans-serif', marginTop: 3 }}>App Store</span>
       </div>
-    </a>
+    </div>
   )
 }
 
@@ -260,7 +256,7 @@ export default function AppShowcase() {
             borderRadius: 100, padding: '6px 16px', marginBottom: 28,
           }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c084fc', display: 'inline-block' }} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: '#c084fc', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Brandior Mobile</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: '#c084fc', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: 'Inter,sans-serif' }}>Brandior on mobile</span>
           </div>
 
           <h2 style={{
@@ -308,9 +304,15 @@ export default function AppShowcase() {
           </div>
 
           {/* badges */}
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
-            <GooglePlayBadge />
-            <AppStoreBadge />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+              <GooglePlayBadge />
+              <AppStoreBadge />
+            </div>
+            <span style={{
+              fontSize: 12, color: 'rgba(255,255,255,0.35)',
+              fontFamily: 'Inter,sans-serif', letterSpacing: '0.04em',
+            }}>iOS &amp; Android — Coming Soon</span>
           </div>
         </div>
 

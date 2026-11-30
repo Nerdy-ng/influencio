@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Zap, Building2 } from 'lucide-react'
-import { GooglePlayBadge, AppStoreBadge } from './AppShowcase'
 
 const pink = '#F72585'
 
@@ -68,13 +67,17 @@ export default function CTA() {
           ))}
         </div>
 
-        {/* app download badges */}
-        <div className="flex flex-col items-center gap-4 pt-10 border-t border-white/5">
-          <p className="text-white/25 text-xs uppercase tracking-widest">Take Brandior everywhere</p>
-          <div className="flex gap-3 flex-wrap justify-center">
-            <GooglePlayBadge />
-            <AppStoreBadge />
-          </div>
+        {/* mobile coming soon */}
+        <div className="flex flex-col items-center gap-3 pt-10 border-t border-white/5">
+          <p className="text-white/25 text-xs uppercase tracking-widest">Brandior on mobile</p>
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 8,
+            background: 'rgba(192,132,252,0.08)', border: '1px solid rgba(192,132,252,0.2)',
+            borderRadius: 100, padding: '6px 18px',
+          }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#c084fc', display: 'inline-block' }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#c084fc', letterSpacing: '0.08em', fontFamily: 'Inter,sans-serif' }}>iOS &amp; Android — Coming Soon</span>
+          </span>
         </div>
       </div>
     </section>
