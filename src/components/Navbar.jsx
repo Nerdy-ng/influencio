@@ -4,7 +4,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 const IS_APP = ['app.brandior.africa', 'localhost', '127.0.0.1'].includes(window.location.hostname)
 import { Menu, X, Zap, LayoutDashboard, ImagePlus, TrendingUp, Wallet, Mail, Settings, UserPlus, HelpCircle, Eye, LogOut, Briefcase, Bell, ChevronDown, ArrowLeftRight, CreditCard, Send } from 'lucide-react'
 import { getLogo } from '../lib/brandSettings'
-import { getSetting } from '../lib/siteSettings'
+import { getSetting, useFeatureEnabled } from '../lib/siteSettings'
 import { logout } from '../lib/logout'
 import { supabase } from '../lib/supabase'
 
@@ -68,6 +68,7 @@ function UserAvatar({ profile, size = 'md' }) {
 
 export default function Navbar({ forceRole } = {}) {
   const navigate = useNavigate()
+  const referralsOn = useFeatureEnabled('featureReferrals')
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
@@ -384,7 +385,7 @@ export default function Navbar({ forceRole } = {}) {
 
                   {/* Nav items */}
                   <div className="py-1">
-                    {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map((item, i) => {
+                    {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).filter(item => referralsOn || item.href !== '/creator/invite').map((item, i) => {
                       if (item.type === 'section') return (
                         <p key={i} className="px-4 pt-3 pb-0.5 text-[10px] font-bold tracking-widest uppercase" style={{ color: '#a78bfa' }}>{item.label}</p>
                       )
@@ -577,7 +578,7 @@ export default function Navbar({ forceRole } = {}) {
               <div className="h-px my-2" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }} />
 
               {/* Profile dropdown links */}
-              {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).map((item, i) => {
+              {(role === 'brand' ? BRAND_DROPDOWN : TALENT_DROPDOWN).filter(item => referralsOn || item.href !== '/creator/invite').map((item, i) => {
                 if (item.type === 'section') return (
                   <p key={i} className="px-3 pt-3 pb-0.5 text-[10px] font-bold tracking-widest uppercase" style={{ color: 'rgba(255,255,255,0.4)' }}>{item.label}</p>
                 )

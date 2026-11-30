@@ -1,6 +1,7 @@
+import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
 
-const KEYS = {
+export const KEYS = {
   platformName:       'setting_platformName',
   tagline:            'setting_tagline',
   maintenanceMode:    'setting_maintenanceMode',
@@ -56,6 +57,19 @@ export function isFeatureEnabled(key, platform = 'web') {
     return raw.platforms?.[platform] !== false
   }
   return DEFAULTS[key] !== false
+}
+
+// Reactive isFeatureEnabled: re-reads when loadSettingsFromDB() / setSetting()
+// fire 'brandior:settings-updated' for this key.
+export function useFeatureEnabled(key, platform = 'web') {
+  const [on, setOn] = useState(() => isFeatureEnabled(key, platform))
+  useEffect(() => {
+    const onUpdate = (e) => { if (e.detail?.key === key) setOn(isFeatureEnabled(key, platform)) }
+    window.addEventListener('brandior:settings-updated', onUpdate)
+    setOn(isFeatureEnabled(key, platform))
+    return () => window.removeEventListener('brandior:settings-updated', onUpdate)
+  }, [key, platform])
+  return on
 }
 
 // Default platform override object for a new feature flag value

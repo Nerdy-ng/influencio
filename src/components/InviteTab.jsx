@@ -6,6 +6,7 @@ import {
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
 import { saveProfile } from '../lib/profile'
+import { useFeatureEnabled } from '../lib/siteSettings'
 
 const purple     = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -26,7 +27,21 @@ const STATUS_CFG = {
   declined: { label: 'Declined', bg: '#fef2f2', color: '#991b1b', icon: null },
 }
 
-export default function InviteTab({ userType }) {
+// Gated by Admin → Feature Switches → "Referral / Invite System" (featureReferrals).
+// Covers /creator/invite (direct access) and the dashboard Invite tabs.
+export default function InviteTab(props) {
+  const referralsOn = useFeatureEnabled('featureReferrals')
+  if (!referralsOn) return (
+    <div className="max-w-2xl rounded-3xl border border-gray-100 bg-white p-10 text-center">
+      <Gift className="w-10 h-10 mx-auto mb-3 text-gray-300" />
+      <h3 className="text-lg font-extrabold text-gray-900">Referrals Unavailable</h3>
+      <p className="text-sm text-gray-500 mt-1">The referral program is temporarily unavailable. Please check back soon.</p>
+    </div>
+  )
+  return <InviteTabContent {...props} />
+}
+
+function InviteTabContent({ userType }) {
   const isTalent = userType === 'talent'
 
   const [referralCode, setReferralCode] = useState('')

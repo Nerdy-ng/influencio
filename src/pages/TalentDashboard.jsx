@@ -19,6 +19,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import { supabase } from '../lib/supabase'
 import InviteTab from '../components/InviteTab'
+import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart as RechartsPieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
@@ -212,6 +213,7 @@ const AVATAR_NAV = [
 ]
 
 function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
+  const referralsOn = useFeatureEnabled('featureReferrals')
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const navigateTo = useNavigate()
@@ -279,7 +281,7 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
 
           {/* Nav items */}
           <div className="py-1">
-            {AVATAR_NAV.map(({ id, label, icon: Icon, href }) => (
+            {AVATAR_NAV.filter(({ id }) => referralsOn || id !== 'invite').map(({ id, label, icon: Icon, href }) => (
               href
                 ? <Link key={id} to={href} onClick={() => setOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium w-full text-left transition-colors"
@@ -460,8 +462,11 @@ function MyPitchesTab({ setActiveTab }) {
   const [extraPitches, setExtraPitches] = useState(0)
   const [walletBal, setWalletBal]       = useState(0)
   const [hasRubies, setHasRubies]       = useState(false)
-  const [kycVerified, setKycVerified]   = useState(false)
-  const [balLoading, setBalLoading]     = useState(true)
+  const [kycVerified, setKycVerified]         = useState(false)
+  const [identifyorgVerified, setIdentifyorgVerified] = useState(null)
+  const [identifyOrgLoading, setIdentifyOrgLoading]   = useState(false)
+  const [identityVerified, setIdentityVerified]       = useState(false)
+  const [balLoading, setBalLoading]                   = useState(true)
 
   // ── Buy modal state ──
   const [buyOpen, setBuyOpen]               = useState(false)
@@ -2410,9 +2415,12 @@ export default function TalentDashboard() {
     if (activeTab === 'settings' && !kycLoaded) {
       supabase.auth.getUser().then(async ({ data: { user } }) => {
         if (!user) return
-        const [{ data: kycData }, { data: profData }] = await Promise.all([
+        // identifyorg_verified is in a separate query so a missing column
+        // (migration not yet applied) cannot break KYC form pre-population.
+        const [{ data: kycData }, { data: profData }, { data: badgeData }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('full_name, phone').eq('id', user.id).maybeSingle(),
+          supabase.from('profiles').select('full_name, phone, identity_verified').eq('id', user.id).maybeSingle(),
+          supabase.from('profiles').select('identifyorg_verified').eq('id', user.id).maybeSingle(),
         ])
         setKycSubmission(kycData || null)
         if (profData?.full_name) {
@@ -2421,6 +2429,8 @@ export default function TalentDashboard() {
           setKycLastName(parts.slice(1).join(' ') || '')
         }
         if (profData?.phone) setKycPhone(profData.phone)
+        setIdentityVerified(!!profData?.identity_verified)
+        setIdentifyorgVerified(badgeData?.identifyorg_verified ?? false)
         setKycLoaded(true)
       })
     }
@@ -2475,6 +2485,22 @@ export default function TalentDashboard() {
       console.error(e)
     }
     setKycSubmitting(false)
+  }
+
+  async function startIdentifyOrgVerification() {
+    setIdentifyOrgLoading(true)
+    try {
+      const { data, error } = await supabase.functions.invoke('identifyorg-kyc', { body: {} })
+      if (error) throw error
+      if (data?.already_verified) { setIdentifyorgVerified(true); return }
+      const url = data?.applicant_url
+      if (!url) throw new Error('No verification link returned. Please try again.')
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      alert(e?.message ?? 'Could not start verification. Please try again.')
+    } finally {
+      setIdentifyOrgLoading(false)
+    }
   }
 
   async function handleChangePassword() {
@@ -4370,6 +4396,63 @@ export default function TalentDashboard() {
                   </div>
                 )}
               </div>
+
+              {/* ── IdentifyOrg Verified Creator Badge ───────────────────── */}
+              {kycLoaded && identifyorgVerified !== null && (
+                <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <p className="font-bold text-brand-dark">Verified Creator Badge</p>
+                      <p className="text-xs text-brand-dark/40 mt-0.5">A second trust layer that unlocks higher brand visibility</p>
+                    </div>
+                    {identifyorgVerified && (
+                      <span className="flex items-center gap-1 text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
+                        <ShieldCheck className="w-3.5 h-3.5" /> Verified
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Already verified */}
+                  {identifyorgVerified && (
+                    <div className="flex items-center gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
+                      <ShieldCheck className="w-8 h-8 text-indigo-500 flex-shrink-0" />
+                      <div>
+                        <p className="font-semibold text-indigo-800">You're a Verified Creator</p>
+                        <p className="text-xs text-indigo-600 mt-0.5">Your Verified Creator badge is live on your profile.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Rubies KYC not yet complete — blocked */}
+                  {!identifyorgVerified && !identityVerified && (
+                    <div className="flex items-start gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                      <ShieldCheck className="w-5 h-5 text-violet-400 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold text-violet-800">Complete Identity Verification first</p>
+                        <p className="text-xs text-violet-600 mt-1">Finish the Identity Verification step above to unlock the Verified Creator badge.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Rubies KYC done — ready to start IdentifyOrg */}
+                  {!identifyorgVerified && identityVerified && (
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-2 p-3 rounded-xl text-sm" style={{ backgroundColor: '#eef2ff', color: '#4f46e5' }}>
+                        <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                        <span>A quick selfie + document check. Takes about 2 minutes in a secure hosted flow.</span>
+                      </div>
+                      <button onClick={startIdentifyOrgVerification} disabled={identifyOrgLoading}
+                        className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50"
+                        style={{ backgroundColor: '#4f46e5' }}>
+                        {identifyOrgLoading
+                          ? <><Loader2 className="w-4 h-4 animate-spin" /> Starting…</>
+                          : <><ShieldCheck className="w-4 h-4" /> Become a Verified Creator</>}
+                      </button>
+                      <p className="text-xs text-brand-dark/30 text-center">Opens a secure identity check in a new tab. Come back once complete.</p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center justify-between mb-4">

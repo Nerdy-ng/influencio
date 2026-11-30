@@ -15,6 +15,7 @@ import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
+import { useFeatureEnabled } from '../lib/siteSettings'
 import { useFavorites } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
@@ -927,6 +928,20 @@ export default function BrandDashboard() {
     hasSetInitialTab.current = true
   }, [loading])
 
+  // Sync activeTab whenever the ?tab= query param changes (Navbar links navigate
+  // without remounting the component, so useState init only fires once)
+  useEffect(() => {
+    const tab = searchParams.get('tab')
+    if (tab) setActiveTab(tab)
+  }, [searchParams])
+
+  // Listen for the brandior:set-tab custom event (dispatched by in-page buttons)
+  useEffect(() => {
+    function onSetTab(e) { if (e.detail) setActiveTab(e.detail) }
+    window.addEventListener('brandior:set-tab', onSetTab)
+    return () => window.removeEventListener('brandior:set-tab', onSetTab)
+  }, [])
+
   useEffect(() => {
     if (newOrderId && !loading) {
       showToast('Order placed successfully! Complete payment to get started.', 'success')
@@ -1267,6 +1282,7 @@ const ROUTED_BRAND_TABS = {
 
 function SidebarContent({ activeTab, setActiveTab, dashLogo, onSwitchToCreator }) {
   const navigate = useNavigate()
+  const referralsOn = useFeatureEnabled('featureReferrals')
   const location = useLocation()
 
   return (
@@ -1284,7 +1300,7 @@ function SidebarContent({ activeTab, setActiveTab, dashLogo, onSwitchToCreator }
         </div>
       </div>
       <nav className="flex-1 p-4 space-y-1">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+        {NAV_ITEMS.filter(({ id }) => referralsOn || id !== 'invite').map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => {

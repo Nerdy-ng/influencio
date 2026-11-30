@@ -168,7 +168,7 @@ export default function RateCardTab() {
       <RCSection label="Platform Posting" hint="For Influencer Post only — flat fee per platform, added on top of production">
         <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #e9d5ff' }}>
           {platforms.map((p, i) => (
-            <div key={p.id} className="flex items-center gap-3 px-4 py-3"
+            <div key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3"
               style={{ borderBottom: i < platforms.length - 1 ? '1px solid #e9d5ff' : 'none' }}>
               <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
                 style={{ backgroundColor: p.color + '18' }}>
@@ -178,36 +178,36 @@ export default function RateCardTab() {
                 <p className="text-sm font-bold" style={{ color: p.enabled ? p.color : 'rgba(15,0,32,0.5)' }}>{p.label}</p>
                 <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>{p.reach}</p>
               </div>
+              <input type="checkbox" checked={p.enabled}
+                onChange={() => setPlatforms(prev => prev.map(r => r.id === p.id ? { ...r, enabled: !r.enabled } : r))}
+                className="w-4 h-4 accent-purple-600 flex-shrink-0" />
               {p.enabled && (
-                <div className="flex items-center gap-2">
-                  <div className="flex flex-col items-end gap-0.5">
+                <div className="w-full flex items-center gap-2 pl-11">
+                  <div className="flex flex-col items-end gap-0.5 flex-1">
                     <span className="text-[10px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Followers</span>
-                    <div className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
+                    <div className="flex items-center gap-1 rounded-lg px-2 py-1 w-full" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
                       <input type="text" inputMode="numeric"
                         value={(p.followers ?? 0) > 0 ? (p.followers ?? 0).toLocaleString() : ''}
                         onChange={e => setPlatforms(prev => prev.map(r => r.id === p.id ? { ...r, followers: parseNum(stripInjection(e.target.value)) } : r))}
-                        className="w-20 text-sm font-bold bg-transparent focus:outline-none text-right"
+                        className="w-full text-sm font-bold bg-transparent focus:outline-none text-right"
                         style={{ color: 'rgba(15,0,32,0.6)' }}
                         placeholder="0" />
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-0.5">
+                  <div className="flex flex-col items-end gap-0.5 flex-1">
                     <span className="text-[10px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Posting fee</span>
-                    <div className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
-                      <span className="text-xs font-bold" style={{ color: p.color }}>+₦</span>
+                    <div className="flex items-center gap-1 rounded-lg px-2 py-1 w-full" style={{ backgroundColor: 'rgba(124,58,237,0.04)' }}>
+                      <span className="text-xs font-bold flex-shrink-0" style={{ color: p.color }}>+₦</span>
                       <input type="text" inputMode="numeric"
                         value={p.fee > 0 ? p.fee.toLocaleString() : ''}
                         onChange={e => setPlatforms(prev => prev.map(r => r.id === p.id ? { ...r, fee: parseNum(stripInjection(e.target.value)) } : r))}
-                        className="w-20 text-sm font-bold bg-transparent focus:outline-none text-right"
+                        className="w-full text-sm font-bold bg-transparent focus:outline-none text-right"
                         style={{ color: p.color }}
                         placeholder="0" />
                     </div>
                   </div>
                 </div>
               )}
-              <input type="checkbox" checked={p.enabled}
-                onChange={() => setPlatforms(prev => prev.map(r => r.id === p.id ? { ...r, enabled: !r.enabled } : r))}
-                className="w-4 h-4 accent-purple-600 flex-shrink-0" />
             </div>
           ))}
         </div>

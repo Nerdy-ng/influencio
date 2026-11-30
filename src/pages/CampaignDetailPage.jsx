@@ -40,10 +40,11 @@ export default function CampaignDetailPage() {
     ;(async () => {
       const { data: { user } } = await supabase.auth.getUser()
 
-      const [{ data: job }, profileResult, rateResult, appResult] = await Promise.all([
+      // Use select('*') — specific column lists fail silently if any column is missing
+      const [jobResult, profileResult, rateResult, appResult] = await Promise.all([
         supabase
           .from('public_jobs')
-          .select('id, campaign_name, niche, collab_type, content_types, brief, budget, timeline, applicants_count, created_at, status, brand_id, brand:profiles!brand_id(company_name)')
+          .select('*')
           .eq('id', id)
           .maybeSingle(),
         user
@@ -57,11 +58,24 @@ export default function CampaignDetailPage() {
           : Promise.resolve({ data: null }),
       ])
 
+      const { data: job, error: jobErr } = jobResult
+      if (jobErr) console.error('[CampaignDetail] query error:', jobErr)
       if (!job) { setNotFound(true); setLoading(false); return }
+
+      // Fetch brand name separately
+      let brandName = 'Brand'
+      if (job.brand_id) {
+        const { data: brandProfile } = await supabase
+          .from('profiles')
+          .select('company_name, full_name')
+          .eq('id', job.brand_id)
+          .maybeSingle()
+        brandName = brandProfile?.company_name || brandProfile?.full_name || 'Brand'
+      }
 
       setCampaign({
         ...job,
-        brandName:   job.brand?.company_name || 'Brand',
+        brandName,
         appCount:    job.applicants_count || 0,
       })
 

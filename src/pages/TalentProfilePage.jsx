@@ -805,11 +805,13 @@ export default function TalentProfilePage() {
       }
 
       try {
-        const { data: p, error: err } = await supabase
-          .from('profiles')
-          .select('*')
-          .or(`handle.eq.${profileId},id.eq.${profileId}`)
-          .maybeSingle()
+        // Detect UUID vs handle to avoid Postgres cast error on the id column
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profileId)
+        const query = supabase.from('profiles').select('*')
+        const { data: p, error: err } = await (isUUID
+          ? query.eq('id', profileId)
+          : query.eq('handle', profileId)
+        ).maybeSingle()
         if (err || !p) throw new Error('Not found')
         if (!cancelled) setTalent({
           _id: p.id,
@@ -830,7 +832,7 @@ export default function TalentProfilePage() {
           portfolio: normalizePortfolio(p.portfolio),
         })
       } catch {
-        if (!cancelled) setTalent(MOCK_CREATOR)
+        if (!cancelled) setError('Profile not found')
       } finally {
         if (!cancelled) setLoading(false)
       }

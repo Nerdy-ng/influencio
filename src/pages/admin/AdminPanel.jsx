@@ -59,7 +59,7 @@ import SystemHealthPanel        from "../../components/admin/SystemHealthPanel";
 import CommissionPanel          from "../../components/admin/CommissionPanel";
 import EmailNotificationsPanel  from "../../components/admin/EmailNotificationsPanel";
 import { LOGO_SLOTS, getLogo, uploadLogoFile, removeLogoFromDB } from "../../lib/brandSettings";
-import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue } from "../../lib/siteSettings";
+import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue, KEYS as SETTING_KEYS } from "../../lib/siteSettings";
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
 import { saveProfile } from "../../lib/profile";
@@ -741,6 +741,36 @@ export default function AdminPanel() {
   useEffect(() => {
     loadSettingsFromDB().then(() => setSettings(getAllSettings()))
   }, [])
+
+  // General Settings save. Direct client upserts to site_settings are blocked
+  // by RLS (admin write policy dropped in 20261105200000), so route through the
+  // service-role Edge Function, same as SystemSettingsPanel / PaymentConfigPanel.
+  // Only the fields this form edits are written — `settings` also holds every
+  // other KEYS entry (incl. feature switches) after the DB sync above, and those
+  // must not be overwritten from here. brandFee/creatorFee have no DB key and
+  // were never persisted by saveAllSettings; unchanged.
+  const GENERAL_SETTING_IDS = ['platformName', 'tagline', 'maintenanceMode', 'emailNotifications', 'countries', 'heroVideo', 'loginIllustration', 'tiktokPixelId']
+  async function saveGeneralSettings() {
+    const rows = GENERAL_SETTING_IDS
+      .filter(id => settings[id] !== undefined)
+      .map(id => ({ key: SETTING_KEYS[id], value: JSON.stringify(settings[id]) }))
+    const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
+      'admin-site-settings-write',
+      {
+        body:    { rows },
+        headers: { 'x-admin-token': getAdminToken() },
+      },
+    )
+    if (invokeErr || !invokeData?.ok) {
+      showToast('Failed to save settings: ' + (invokeErr?.message || invokeData?.error || 'unknown error'), 'error')
+      return
+    }
+    // Refresh cache + form from what is actually persisted (also fires
+    // brandior:settings-updated so Navbar/Footer/etc. update as before).
+    await loadSettingsFromDB()
+    setSettings(getAllSettings())
+    showToast('Settings saved successfully.')
+  }
 
   // ── Fetch real data from Supabase ────────────────────────────────────────────
   useEffect(() => {
@@ -2692,10 +2722,7 @@ export default function AdminPanel() {
       </div>
 
       <button
-        onClick={() => {
-          saveAllSettings({ ...settings, brandFee, creatorFee })
-          showToast("Settings saved successfully.")
-        }}
+        onClick={saveGeneralSettings}
         className="w-full py-3 rounded-xl text-sm font-semibold text-white"
         style={{ backgroundColor: "#4f46e5" }}
       >
@@ -2799,7 +2826,23 @@ export default function AdminPanel() {
 
   async function saveFeatures() {
     setFeatureSaving(true)
-    await Promise.all(FEATURE_DEFS.map(({ id }) => setSetting(id, features[id])))
+    // Direct client upserts to site_settings are blocked by RLS (admin write
+    // policy dropped in 20261105200000). Route through the service-role Edge
+    // Function, same as SystemSettingsPanel / PaymentConfigPanel.
+    const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
+      'admin-site-settings-write',
+      {
+        body:    { rows: FEATURE_DEFS.map(({ id }) => ({ key: SETTING_KEYS[id], value: JSON.stringify(features[id]) })) },
+        headers: { 'x-admin-token': getAdminToken() },
+      },
+    )
+    if (invokeErr || !invokeData?.ok) {
+      setFeatureSaving(false)
+      showToast('Failed to save feature switches: ' + (invokeErr?.message || invokeData?.error || 'unknown error'), 'error')
+      return
+    }
+    // Refresh local cache from what is actually persisted.
+    await loadSettingsFromDB()
     setFeatureSaving(false)
     setFeatureSaved(true)
     setFeatureChanged({})

@@ -350,11 +350,11 @@ export default function SignupPage() {
 
       {/* Logo */}
       <Link to="/" className="flex items-center mb-2">
-        <img src={authLogo} alt="Brandior" className="object-contain rounded-xl" style={{ height: '180px', width: 'auto' }} />
+        <img src={authLogo} alt="Brandior" className="object-contain rounded-xl" style={{ height: 'clamp(80px, 22vw, 180px)', width: 'auto' }} />
       </Link>
 
       {/* Card */}
-      <div className="w-full max-w-md bg-white rounded-3xl p-8 shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
+      <div className="w-full max-w-md bg-white rounded-3xl p-5 sm:p-8 shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
 
         {/* STEP: ROLE SELECTION */}
         {step === 'role' && (
