@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { supabase } from './lib/supabase'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -7,6 +7,7 @@ import { loadLogosFromDB } from './lib/brandSettings'
 import { loadThemeFromDB } from './lib/themeSettings'
 import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
+import Navbar from './components/Navbar'
 
 // Capture at module load time — before Supabase processes/strips the ?code= parameter.
 // This is the only reliable way to detect a password-recovery link click.
@@ -374,54 +375,28 @@ export default function App() {
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="brand"><AppShell><BrandDashboard /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/brand-dashboard`} />} />
-        <Route path="/creator/find-work"
+        {/* ── Creator pages — Navbar persists across all /creator/* navigations ─ */}
+        <Route
+          path="/creator"
           element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorFindWorkPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/find-work`} />} />
-        <Route path="/creator/rate-card"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorRateCardPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/rate-card`} />} />
-        <Route path="/creator/transactions"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorTransactionsPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/transactions`} />} />
-        <Route path="/creator/payout-settings"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPayoutPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/payout-settings`} />} />
-        <Route path="/creator/support"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorSupportPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/support`} />} />
-        <Route path="/creator/invite"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorInvitePage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/invite`} />} />
-        <Route path="/creator/settings"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorSettingsPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/settings`} />} />
-        <Route path="/creator/profile"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorProfilePage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/profile`} />} />
-        <Route path="/creator/portfolio"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPortfolioPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/portfolio`} />} />
-        <Route path="/creator/collabs"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorCollabsPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/collabs`} />} />
-        <Route path="/creator/pitches"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPitchesPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/pitches`} />} />
-        <Route path="/creator/messages"
-          element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorMessagesPage /></AppShell></PrivateRoute>
-            : <CrossDomainRedirect to={`${APP_URL}/creator/messages`} />} />
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator">
+                <><Navbar /><Outlet /><AppFooter /></>
+              </PrivateRoute>
+            : <Outlet />}
+        >
+          <Route path="find-work"       element={IS_APP ? <CreatorFindWorkPage />    : <CrossDomainRedirect to={`${APP_URL}/creator/find-work`} />} />
+          <Route path="rate-card"       element={IS_APP ? <CreatorRateCardPage />    : <CrossDomainRedirect to={`${APP_URL}/creator/rate-card`} />} />
+          <Route path="transactions"    element={IS_APP ? <CreatorTransactionsPage />: <CrossDomainRedirect to={`${APP_URL}/creator/transactions`} />} />
+          <Route path="payout-settings" element={IS_APP ? <CreatorPayoutPage />      : <CrossDomainRedirect to={`${APP_URL}/creator/payout-settings`} />} />
+          <Route path="support"         element={IS_APP ? <CreatorSupportPage />     : <CrossDomainRedirect to={`${APP_URL}/creator/support`} />} />
+          <Route path="invite"          element={IS_APP ? <CreatorInvitePage />      : <CrossDomainRedirect to={`${APP_URL}/creator/invite`} />} />
+          <Route path="settings"        element={IS_APP ? <CreatorSettingsPage />    : <CrossDomainRedirect to={`${APP_URL}/creator/settings`} />} />
+          <Route path="profile"         element={IS_APP ? <CreatorProfilePage />     : <CrossDomainRedirect to={`${APP_URL}/creator/profile`} />} />
+          <Route path="portfolio"       element={IS_APP ? <CreatorPortfolioPage />   : <CrossDomainRedirect to={`${APP_URL}/creator/portfolio`} />} />
+          <Route path="collabs"         element={IS_APP ? <CreatorCollabsPage />     : <CrossDomainRedirect to={`${APP_URL}/creator/collabs`} />} />
+          <Route path="pitches"         element={IS_APP ? <CreatorPitchesPage />     : <CrossDomainRedirect to={`${APP_URL}/creator/pitches`} />} />
+          <Route path="messages"        element={IS_APP ? <CreatorMessagesPage />    : <CrossDomainRedirect to={`${APP_URL}/creator/messages`} />} />
+        </Route>
         <Route path="/campaigns/:id"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession}><AppShell><CampaignDetailPage /></AppShell></PrivateRoute>
