@@ -3835,7 +3835,7 @@ export default function TalentDashboard() {
 
           {/* ── SETTINGS TAB ── */}
           {activeTab === 'settings' && (
-            <div className="max-w-4xl mx-auto space-y-5">
+            <div className="max-w-6xl mx-auto space-y-5">
 
               {/* Edit / Save bar */}
               <div className="flex items-center justify-between">
