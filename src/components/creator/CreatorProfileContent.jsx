@@ -203,8 +203,10 @@ export default function CreatorProfileContent() {
   const completion = calcCompletion(profile)
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="space-y-5">
       <ProfileSetupBanner completion={completion} />
+
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5 items-start">
 
       {/* Header card */}
       <div className="rounded-2xl overflow-hidden shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -371,6 +373,8 @@ export default function CreatorProfileContent() {
           })}
         </div>
       </div>
+
+      </div>{/* end lg:grid */}
     </div>
   )
 }

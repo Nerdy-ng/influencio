@@ -3,7 +3,7 @@ import CreatorPortfolioContent from '../components/creator/CreatorPortfolioConte
 
 export default function CreatorPortfolioPage() {
   return (
-    <CreatorPageLayout maxWidth="max-w-5xl">
+    <CreatorPageLayout maxWidth="max-w-7xl">
       <CreatorPortfolioContent />
     </CreatorPageLayout>
   )

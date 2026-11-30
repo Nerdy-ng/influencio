@@ -3,7 +3,7 @@ import TransactionsTab from '../components/creator/TransactionsTab'
 
 export default function CreatorTransactionsPage() {
   return (
-    <CreatorPageLayout maxWidth="max-w-5xl">
+    <CreatorPageLayout maxWidth="max-w-7xl">
       <TransactionsTab />
     </CreatorPageLayout>
   )

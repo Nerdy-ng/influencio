@@ -100,7 +100,7 @@ export default function CreatorPortfolioContent() {
   if (loading) return <div className="flex justify-center py-20"><div className="w-6 h-6 rounded-full border-2 border-purple-300 border-t-purple-600 animate-spin" /></div>
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5">
+    <div className="space-y-5">
       {/* Header bar */}
       <div className="flex items-center justify-between">
         <div>
