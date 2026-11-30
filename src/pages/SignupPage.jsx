@@ -158,7 +158,7 @@ export default function SignupPage() {
       },
     })
     setLoading(false)
-    if (error) { setAuthError(error.message); return }
+    if (error) { setAuthError('Something went wrong. Please try again.'); return }
     setStep('confirm')
   }
 

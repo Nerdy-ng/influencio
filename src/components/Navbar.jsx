@@ -366,7 +366,7 @@ export default function Navbar({ forceRole } = {}) {
                       </Link>
                     ))}
                     {role === 'brand' && hasCreatorAccess && (
-                      <Link to="/workspace-selector" onClick={() => setUserOpen(false)}
+                      <Link to="/workspace-select" onClick={() => setUserOpen(false)}
                         className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors"
                         onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)'}
                         onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
