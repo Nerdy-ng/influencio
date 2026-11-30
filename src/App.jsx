@@ -49,6 +49,14 @@ const ConfirmedPage           = lazy(() => import('./pages/ConfirmedPage'))
 const ForgotPasswordPage      = lazy(() => import('./pages/ForgotPasswordPage'))
 const ResetPasswordPage       = lazy(() => import('./pages/ResetPasswordPage'))
 const WorkspaceSelectorPage   = lazy(() => import('./pages/WorkspaceSelectorPage'))
+const CreatorRateCardPage     = lazy(() => import('./pages/CreatorRateCardPage'))
+const CreatorTransactionsPage = lazy(() => import('./pages/CreatorTransactionsPage'))
+const CreatorPayoutPage       = lazy(() => import('./pages/CreatorPayoutPage'))
+const CreatorSupportPage      = lazy(() => import('./pages/CreatorSupportPage'))
+const CreatorInvitePage       = lazy(() => import('./pages/CreatorInvitePage'))
+const CreatorSettingsPage     = lazy(() => import('./pages/CreatorSettingsPage'))
+const CreatorProfilePage      = lazy(() => import('./pages/CreatorProfilePage'))
+const CreatorPortfolioPage    = lazy(() => import('./pages/CreatorPortfolioPage'))
 
 function PageLoader() {
   return (
@@ -367,6 +375,38 @@ export default function App() {
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorFindWorkPage /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/creator/find-work`} />} />
+        <Route path="/creator/rate-card"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorRateCardPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/rate-card`} />} />
+        <Route path="/creator/transactions"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorTransactionsPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/transactions`} />} />
+        <Route path="/creator/payout-settings"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPayoutPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/payout-settings`} />} />
+        <Route path="/creator/support"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorSupportPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/support`} />} />
+        <Route path="/creator/invite"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorInvitePage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/invite`} />} />
+        <Route path="/creator/settings"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorSettingsPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/settings`} />} />
+        <Route path="/creator/profile"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorProfilePage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/profile`} />} />
+        <Route path="/creator/portfolio"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPortfolioPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/portfolio`} />} />
         <Route path="/campaigns/:id"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession}><AppShell><CampaignDetailPage /></AppShell></PrivateRoute>

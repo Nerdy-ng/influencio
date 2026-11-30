@@ -200,15 +200,15 @@ const AVATAR_NAV = [
   { id: 'pitches',      label: 'My Pitches',         icon: Send },
   { id: 'analytics',    label: 'Analytics',         icon: TrendingUp },
   { id: 'notifications',label: 'Notifications',     icon: Bell },
-  { id: 'rate-card',    label: 'Rate Card',          icon: CreditCard },
-  { id: 'profile',      label: 'My Profile',        icon: LayoutDashboard },
-  { id: 'portfolio',    label: 'Portfolio',          icon: ImagePlus },
-  { id: 'transactions',    label: 'Transactions',       icon: Wallet },
-  { id: 'payout-settings', label: 'Payout Settings',    icon: Building2 },
+  { id: 'rate-card',    label: 'Rate Card',          icon: CreditCard,     href: '/creator/rate-card' },
+  { id: 'profile',      label: 'My Profile',        icon: LayoutDashboard, href: '/creator/profile' },
+  { id: 'portfolio',    label: 'Portfolio',          icon: ImagePlus,       href: '/creator/portfolio' },
+  { id: 'transactions',    label: 'Transactions',       icon: Wallet,     href: '/creator/transactions' },
+  { id: 'payout-settings', label: 'Payout Settings',    icon: Building2,  href: '/creator/payout-settings' },
   { id: 'messages',        label: 'Messages',           icon: Mail },
-  { id: 'settings',        label: 'Profile Settings',   icon: Settings },
-  { id: 'invite',          label: 'Invite Brands',      icon: UserPlus },
-  { id: 'support',         label: 'Support',            icon: HelpCircle },
+  { id: 'settings',        label: 'Profile Settings',   icon: Settings,   href: '/creator/settings' },
+  { id: 'invite',          label: 'Invite Brands',      icon: UserPlus,   href: '/creator/invite' },
+  { id: 'support',         label: 'Support',            icon: HelpCircle, href: '/creator/support' },
 ]
 
 function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
@@ -331,7 +331,17 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
   )
 }
 
-const ROUTED_CREATOR_TABS = { browse: '/creator/find-work' }
+const ROUTED_CREATOR_TABS = {
+  browse:           '/creator/find-work',
+  'rate-card':      '/creator/rate-card',
+  profile:          '/creator/profile',
+  portfolio:        '/creator/portfolio',
+  transactions:     '/creator/transactions',
+  'payout-settings':'/creator/payout-settings',
+  settings:         '/creator/settings',
+  invite:           '/creator/invite',
+  support:          '/creator/support',
+}
 
 function Sidebar({ active, setActive, dashLogo, onSwitchToBrand }) {
   const navigateTo = useNavigate()
@@ -2319,14 +2329,32 @@ function KYCUploadSlot({ label, file, onChange }) {
   )
 }
 
+const ROUTED_TAB_PATHS = {
+  'rate-card':       '/creator/rate-card',
+  'profile':         '/creator/profile',
+  'portfolio':       '/creator/portfolio',
+  'transactions':    '/creator/transactions',
+  'payout-settings': '/creator/payout-settings',
+  'settings':        '/creator/settings',
+  'invite':          '/creator/invite',
+  'support':         '/creator/support',
+}
+
 export default function TalentDashboard() {
   const [searchParams] = useSearchParams()
+  const navigateTo = useNavigate()
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get('tab')
-    // 'browse' is now a first-class route; treat it as unset
-    if (!t || t === 'browse') return 'collabs'
+    // 'browse' and the 8 moved tabs are now first-class routes; treat them as unset
+    if (!t || t === 'browse' || ROUTED_TAB_PATHS[t]) return 'collabs'
     return t
   })
+
+  // Redirect if ?tab= points to a now-routed page
+  useEffect(() => {
+    const t = searchParams.get('tab')
+    if (t && ROUTED_TAB_PATHS[t]) navigateTo(ROUTED_TAB_PATHS[t], { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const initialConvId = searchParams.get('conv')
   const [profile, setProfile] = useState(emptyProfile)
   const [dashLogo, setDashLogo] = useState(() => getLogo('dashboard'))
@@ -2548,7 +2576,6 @@ export default function TalentDashboard() {
   const [bsIndustry,    setBsIndustry]    = useState('')
   const [bsActivating,  setBsActivating]  = useState(false)
   const [bsError,       setBsError]       = useState('')
-  const navigateTo = useNavigate()
 
   const INDUSTRIES = [
     'Fashion', 'Beauty & Skincare', 'Food & Beverage', 'Technology',
