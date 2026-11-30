@@ -3013,7 +3013,7 @@ function SettingsTab() {
   const isMaxBrandTier  = currentTierIdx === BRAND_TIER_STEPS.length - 1
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="space-y-6 max-w-4xl mx-auto">
       <h2 className="text-xl font-black" style={{ color: darkPurple }}>Brand Settings</h2>
 
       {/* Brandior Achievement */}
