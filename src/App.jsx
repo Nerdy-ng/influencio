@@ -57,6 +57,8 @@ const CreatorInvitePage       = lazy(() => import('./pages/CreatorInvitePage'))
 const CreatorSettingsPage     = lazy(() => import('./pages/CreatorSettingsPage'))
 const CreatorProfilePage      = lazy(() => import('./pages/CreatorProfilePage'))
 const CreatorPortfolioPage    = lazy(() => import('./pages/CreatorPortfolioPage'))
+const CreatorCollabsPage      = lazy(() => import('./pages/CreatorCollabsPage'))
+const CreatorPitchesPage      = lazy(() => import('./pages/CreatorPitchesPage'))
 
 function PageLoader() {
   return (
@@ -407,6 +409,14 @@ export default function App() {
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPortfolioPage /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/creator/portfolio`} />} />
+        <Route path="/creator/collabs"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorCollabsPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/collabs`} />} />
+        <Route path="/creator/pitches"
+          element={IS_APP
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><CreatorPitchesPage /></AppShell></PrivateRoute>
+            : <CrossDomainRedirect to={`${APP_URL}/creator/pitches`} />} />
         <Route path="/campaigns/:id"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession}><AppShell><CampaignDetailPage /></AppShell></PrivateRoute>

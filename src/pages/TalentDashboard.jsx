@@ -333,6 +333,8 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
 
 const ROUTED_CREATOR_TABS = {
   browse:           '/creator/find-work',
+  collabs:          '/creator/collabs',
+  pitches:          '/creator/pitches',
   'rate-card':      '/creator/rate-card',
   profile:          '/creator/profile',
   portfolio:        '/creator/portfolio',
@@ -346,9 +348,7 @@ const ROUTED_CREATOR_TABS = {
 function Sidebar({ active, setActive, dashLogo, onSwitchToBrand }) {
   const navigateTo = useNavigate()
   const nav = [
-    { id: 'collabs',  label: 'My Collabs', icon: Inbox },
-    { id: 'pitches',  label: 'My Pitches', icon: Send },
-    { id: 'messages', label: 'Messages',   icon: Mail },
+    { id: 'messages', label: 'Messages', icon: Mail },
   ]
 
   function switchToBrand() {
@@ -3148,21 +3148,6 @@ export default function TalentDashboard() {
               </button>
             ))}
           </div>
-
-          {/* ── COLLABS TAB ── */}
-          {activeTab === 'collabs' && (
-            <div className="max-w-5xl mx-auto">
-              <OnboardingChecklist role="creator" setActiveTab={setActiveTab} />
-              <MyCollabsTab completion={completion} setActiveTab={setActiveTab} />
-            </div>
-          )}
-
-          {/* ── PITCHES TAB ── */}
-          {activeTab === 'pitches' && (
-            <div className="max-w-5xl mx-auto">
-              <MyPitchesTab setActiveTab={setActiveTab} />
-            </div>
-          )}
 
           {/* ── PROFILE TAB ── */}
           {activeTab === 'profile' && (
