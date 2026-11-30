@@ -106,7 +106,7 @@ export default function SignupPage() {
   const [talentTypes, setTalentTypes] = useState([])
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', password: '', handle: '', website: '', industry: '' })
+  const [form, setForm] = useState({ name: '', ownerName: '', email: '', password: '', handle: '', website: '', industry: '' })
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
   const [authLogo, setAuthLogo] = useState(() => getLogo('auth'))
@@ -177,6 +177,7 @@ export default function SignupPage() {
   function validate() {
     const e = {}
     if (!form.name.trim()) e.name = role === 'brand' ? 'Brand name is required' : 'Full name is required'
+    if (role === 'brand' && !form.ownerName.trim()) e.ownerName = 'Your name is required'
     if (!form.email.includes('@')) e.email = 'Enter a valid email'
     if (form.password.length < 8) e.password = 'Password must be at least 8 characters'
     if (role === 'brand' && !form.industry) e.industry = 'Please select your industry'
@@ -193,11 +194,16 @@ export default function SignupPage() {
     const signUpOptions = {
       emailRedirectTo: `${window.location.origin}/confirmed`,
       data: {
-        full_name: form.name,
+        full_name: role === 'brand' ? form.ownerName : form.name,
         role,
         talent_types: talentTypes,
         ...(role === 'talent' && form.handle ? { handle: form.handle } : {}),
-        ...(role === 'brand' ? { industry: form.industry, website: form.website } : {}),
+        ...(role === 'brand' ? {
+          industry: form.industry,
+          website: form.website,
+          brand_name: form.name,
+          owner_name: form.ownerName,
+        } : {}),
       },
     }
     if (TURNSTILE_SITE_KEY && captchaToken) signUpOptions.captchaToken = captchaToken
@@ -584,6 +590,18 @@ export default function SignupPage() {
                     style={{ border: errors.name ? `1.5px solid ${pink}` : '1.5px solid #e9d5ff' }} />
                 </div>
                 {errors.name && <p className="text-xs mt-1" style={{ color: pink }}>{errors.name}</p>}
+              </div>
+
+              <div>
+                <label className="text-brand-dark/50 text-xs font-medium mb-1.5 block">Owner / Contact Name</label>
+                <div className="relative">
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-dark/25" />
+                  <input type="text" value={form.ownerName} onChange={e => handleChange('ownerName', e.target.value)}
+                    placeholder="Chisom Adeyemi"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl text-sm text-brand-dark placeholder-brand-dark/25 outline-none transition-all"
+                    style={{ border: errors.ownerName ? `1.5px solid ${pink}` : '1.5px solid #e9d5ff' }} />
+                </div>
+                {errors.ownerName && <p className="text-xs mt-1" style={{ color: pink }}>{errors.ownerName}</p>}
               </div>
 
               <div>

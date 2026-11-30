@@ -236,7 +236,11 @@ export default function App() {
           } else if (!localStorage.getItem('brandiór_role')) {
             if (metaRole) {
               const profileComplete = session.user.user_metadata?.profile_complete
-              if (!profileComplete) {
+              // Email signup users filled their profile during registration — bypass step=complete
+              const isEmailSignup = session.user.app_metadata?.provider === 'email' ||
+                                    (session.user.identities?.length === 1 &&
+                                     session.user.identities[0]?.provider === 'email')
+              if (!profileComplete && !isEmailSignup) {
                 localStorage.setItem('brandiór_role', metaRole)
                 navigate(`/signup?step=complete&oauth=1&role=${metaRole}`, { replace: true })
               } else {
@@ -251,7 +255,16 @@ export default function App() {
                 navigate(dest.path, { replace: true })
               }
             } else {
-              navigate('/signup?step=role&oauth=1', { replace: true })
+              // No app_metadata role yet — fall back to user_metadata.role for email signups
+              const userMetaRole = session.user.user_metadata?.role
+              if (userMetaRole) {
+                const dest = resolveWorkspaceDestination(null, userMetaRole)
+                if (dest.workspace) localStorage.setItem('brandiór_workspace', dest.workspace)
+                localStorage.setItem('brandiór_role', dest.role)
+                navigate(dest.path, { replace: true })
+              } else {
+                navigate('/signup?step=role&oauth=1', { replace: true })
+              }
             }
           }
         } else if (event === 'INITIAL_SESSION') {
