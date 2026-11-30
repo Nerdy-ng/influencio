@@ -29,13 +29,6 @@ function timeAgo(dateStr) {
   return `${Math.floor(h / 24)}d ago`
 }
 
-function formatCreatorName(fullName) {
-  if (!fullName) return 'Creator'
-  const parts = fullName.trim().split(/\s+/)
-  if (parts.length === 1) return parts[0]
-  return `${parts[0]} ${parts[parts.length - 1][0]}.`
-}
-
 function Spinner() {
   return <div className="w-6 h-6 rounded-full animate-spin flex-shrink-0" style={{ border: '2px solid rgba(124,58,237,0.2)', borderTopColor: purple }} />
 }
@@ -405,7 +398,7 @@ function CampaignList() {
                                       </div>
                                   }
                                   <div style={{ flex: 1, minWidth: 0 }}>
-                                    <p style={{ fontSize: 13, fontWeight: 700, color: D_TEXT, marginBottom: 3 }}>{formatCreatorName(cr.full_name)}</p>
+                                    <p style={{ fontSize: 13, fontWeight: 700, color: D_TEXT, marginBottom: 3 }}>{cr.full_name || 'Creator'}</p>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                       {cr.niches?.[0] && <span style={{ fontSize: 11, color: D_MUTED }}>{cr.niches[0]}</span>}
                                       {cr.tier && (
@@ -423,7 +416,7 @@ function CampaignList() {
                                       </span>
                                     ) : (
                                       <button
-                                        onClick={() => { setHireTarget({ app, creatorName: formatCreatorName(cr.full_name), campaign: c }); setHireAmount(c.budget ? String(c.budget) : ''); setHireDeadline(''); setHireNote(''); setHireError('') }}
+                                        onClick={() => { setHireTarget({ app, creatorName: cr.full_name || 'Creator', campaign: c }); setHireAmount(c.budget ? String(c.budget) : ''); setHireDeadline(''); setHireNote(''); setHireError('') }}
                                         style={{ fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 10, backgroundColor: purple, color: '#fff', border: 'none', cursor: 'pointer' }}>
                                         Hire
                                       </button>
@@ -813,7 +806,7 @@ function CampaignPitches({ id }) {
                       </div>}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{formatCreatorName(c.full_name)}</span>
+                      <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tc.bg, color: tc.color }}>
                         {(c.tier || 'fast-rising').replace('-', ' ')}
                       </span>
@@ -861,7 +854,7 @@ function CampaignPitches({ id }) {
 
                   {!isHired && (
                     <button
-                      onClick={() => { setHireTarget({ app, creatorName: formatCreatorName(c.full_name) }); setHireAmount(campaign?.budget ? String(campaign.budget) : ''); setHireError('') }}
+                      onClick={() => { setHireTarget({ app, creatorName: c.full_name || 'Creator' }); setHireAmount(campaign?.budget ? String(campaign.budget) : ''); setHireError('') }}
                       className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl text-white ml-auto transition-opacity hover:opacity-90"
                       style={{ backgroundColor: '#22c55e' }}>
                       Hire →
