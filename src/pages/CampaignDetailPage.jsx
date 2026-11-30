@@ -8,6 +8,18 @@ const purple     = '#7c3aed'
 const darkPurple = '#4c1d95'
 const pink       = '#F72585'
 
+function formatTimeline(val) {
+  if (!val) return ''
+  const trimmed = String(val).trim()
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed)
+    if (n === 0) return 'less than 24 hrs'
+    if (n === 1) return '24 hours'
+    return `${n} days`
+  }
+  return trimmed
+}
+
 function timeAgo(dateStr) {
   if (!dateStr) return ''
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -231,7 +243,7 @@ export default function CampaignDetailPage() {
             {campaign.timeline && (
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Timeline</p>
-                <p className="font-black text-sm" style={{ color: '#0e0020' }}>{campaign.timeline}</p>
+                <p className="font-black text-sm" style={{ color: '#0e0020' }}>{formatTimeline(campaign.timeline)}</p>
               </div>
             )}
             <div>

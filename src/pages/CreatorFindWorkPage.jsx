@@ -8,6 +8,18 @@ const purple     = '#7c3aed'
 const darkPurple = '#4c1d95'
 const pink       = '#F72585'
 
+function formatTimeline(val) {
+  if (!val) return ''
+  const trimmed = String(val).trim()
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed)
+    if (n === 0) return 'less than 24 hrs'
+    if (n === 1) return '24 hours'
+    return `${n} days`
+  }
+  return trimmed
+}
+
 const BROWSE_NICHES = ['Fashion','Beauty','Tech','Food','Fitness','Lifestyle','Comedy','Travel','Fintech','Business','Voiceover','Gaming']
 const PREDEFINED_TYPES = ['UGC Content','Paid Campaign','Product Collaboration','Event / Experience']
 
@@ -588,7 +600,7 @@ export default function CreatorFindWorkPage() {
                           <>
                             <span style={{ color: '#e9d5ff', fontSize: 12 }}>·</span>
                             <Calendar style={{ width: 13, height: 13, color: 'rgba(124,58,237,0.4)' }} />
-                            <span style={{ fontSize: 12, color: 'rgba(15,0,32,0.4)' }}>{job.deadline}</span>
+                            <span style={{ fontSize: 12, color: 'rgba(15,0,32,0.4)' }}>{formatTimeline(job.deadline)}</span>
                           </>
                         )}
                         {job.applicants > 0 && (
