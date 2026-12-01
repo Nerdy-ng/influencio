@@ -23,7 +23,6 @@ import { saveProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
-import OnboardingChecklist from '../components/OnboardingChecklist'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 
@@ -2076,9 +2075,6 @@ function OverviewTab({ activeOrders, pendingReview, completedOrders, setActiveTa
           </button>
         </div>
       )}
-
-      {/* Onboarding checklist */}
-      <OnboardingChecklist role="brand" setActiveTab={setActiveTab} />
 
       {/* Stat cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
