@@ -4,8 +4,7 @@
   "description": "Connect with top African creators and brands. Find talent, launch campaigns, and close deals — all in one place.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait",
+  "display": "browser",
   "background_color": "#ffffff",
   "theme_color": "#7c3aed",
   "icons": [
