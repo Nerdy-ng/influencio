@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Gift, RotateCcw, Search, AlertTriangle, Ban, ChevronDown } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -19,12 +20,12 @@ export default function ReferralManagementPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("referrals").select("*").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("referrals").select("*").order("created_at", { ascending: false });
     const list = rows || [];
     const ids = [...new Set(list.map(r => r.referrer_id).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, handle, referral_code, referral_disabled, referral_reward").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, handle, referral_code, referral_disabled, referral_reward").in("id", ids);
       (profs || []).forEach(p => { nameMap[p.id] = p; });
     }
     setReferrals(list);

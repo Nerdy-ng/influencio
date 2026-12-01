@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { Scale, RotateCcw, Search, FileText, Download, CheckCircle, XCircle, RefreshCw, Sparkles, MessageSquare, AlertCircle } from "lucide-react";
 
@@ -43,20 +44,20 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("disputes").select("*").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("disputes").select("*").order("created_at", { ascending: false });
     const list = rows || [];
 
     const userIds = [...new Set(list.flatMap(d => [d.brand_id, d.creator_id]).filter(Boolean))];
     let nameMap = {};
     if (userIds.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, company_name, handle").in("id", userIds);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, company_name, handle").in("id", userIds);
       (profs || []).forEach(p => { nameMap[p.id] = p.company_name || p.full_name || p.handle || "User"; });
     }
 
     const collabIds = [...new Set(list.map(d => d.collab_id).filter(Boolean))];
     let collabMap = {};
     if (collabIds.length) {
-      const { data: collabs } = await supabase.from("collabs").select("id, total_amount, creator_payout, platform_fee, payment_status").in("id", collabIds);
+      const { data: collabs } = await adminDb.from("collabs").select("id, total_amount, creator_payout, platform_fee, payment_status").in("id", collabIds);
       (collabs || []).forEach(c => { collabMap[c.id] = c; });
     }
 
@@ -79,7 +80,7 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
 
   useEffect(() => {
     if (!selected || tab !== "messages") return;
-    supabase.from("messages").select("*").eq("collab_id", selected.collab_id || "").order("created_at").then(({ data }) => setMessages(data || []));
+    adminDb.from("messages").select("*").eq("collab_id", selected.collab_id || "").order("created_at").then(({ data }) => setMessages(data || []));
   }, [selected?.id, tab]);
 
   const filtered = disputes.filter(d => {

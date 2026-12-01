@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   ShieldAlert, RefreshCw, Loader2, ChevronDown, ChevronUp,
   AlertTriangle, CheckCircle, Eye, UserX, Landmark,
@@ -62,7 +63,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
   // ── Detection queries ─────────────────────────────────────────────────────
 
   async function detectSharedBank() {
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("payout_requests")
       .select("account_number, account_name, bank_name, user_id, creator_name, creator_handle, amount, created_at")
       .order("created_at", { ascending: false });
@@ -80,7 +81,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
   }
 
   async function detectSharedKYC() {
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("kyc_submissions")
       .select("doc_number, doc_type, user_id, user_name, user_handle, status, created_at")
       .not("doc_number", "is", null)
@@ -100,7 +101,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
 
   async function detectUnverifiedEarners() {
     // Get all creators and their total collabs earnings
-    const { data: collabData } = await supabase
+    const { data: collabData } = await adminDb
       .from("collabs")
       .select("creator_id, creator_payout, payment_status")
       .in("payment_status", ["paid", "released"]);
@@ -120,7 +121,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
 
     // Get their KYC status
     const ids = highEarners.map(e => e.creator_id);
-    const { data: kycs } = await supabase
+    const { data: kycs } = await adminDb
       .from("kyc_submissions")
       .select("user_id, status")
       .in("user_id", ids)
@@ -132,7 +133,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
     if (!unverified.length) return [];
 
     // Get profile info
-    const { data: profs } = await supabase
+    const { data: profs } = await adminDb
       .from("profiles")
       .select("id, full_name, handle, role")
       .in("id", unverified.map(e => e.creator_id))
@@ -147,7 +148,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
 
   async function detectPayoutVelocity() {
     const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("payout_requests")
       .select("user_id, creator_name, creator_handle, amount, created_at, status")
       .gte("created_at", cutoff)
@@ -170,7 +171,7 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
     setFlagging(item.id);
     const target = item.handle ? `@${item.handle}` : item.name || item.account_number || item.doc_number;
     const desc   = SIGNALS.find(s => s.id === signal)?.label || signal;
-    const { error } = await supabase.from("admin_approvals").insert({
+    const { error } = await adminDb.from("admin_approvals").insert({
       type:           "Fraud Flag",
       description:    `${desc} — ${target}`,
       target:         target,

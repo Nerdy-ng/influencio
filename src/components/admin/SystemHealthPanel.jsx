@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Activity, RefreshCw, Loader2, CheckCircle, XCircle,
   AlertTriangle, Clock, Users, DollarSign, Zap, Database,
@@ -79,18 +80,18 @@ export default function SystemHealthPanel({ showToast }) {
 
     try {
       // ── DB latency ping ───────────────────────────────────────────────────
-      const pingRes = await supabase.from("profiles").select("id").limit(1);
+      const pingRes = await adminDb.from("profiles").select("id").limit(1);
       const latency = Date.now() - t0;
       setDbLatency(latency);
       setDbStatus(pingRes.error ? "error" : latency > 2000 ? "warn" : "ok");
 
       // ── Queue depths ──────────────────────────────────────────────────────
       const [kycRes, payoutRes, disputeRes, fraudRes, refundRes] = await Promise.all([
-        supabase.from("kyc_submissions") .select("id", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("payout_requests") .select("id", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("admin_approvals") .select("id", { count: "exact", head: true }).ilike("type", "%dispute%").eq("status", "pending"),
-        supabase.from("admin_approvals") .select("id", { count: "exact", head: true }).eq("type", "Fraud Flag").eq("status", "pending"),
-        supabase.from("refund_requests") .select("id", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("kyc_submissions") .select("id", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("payout_requests") .select("id", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("admin_approvals") .select("id", { count: "exact", head: true }).ilike("type", "%dispute%").eq("status", "pending"),
+        adminDb.from("admin_approvals") .select("id", { count: "exact", head: true }).eq("type", "Fraud Flag").eq("status", "pending"),
+        adminDb.from("refund_requests") .select("id", { count: "exact", head: true }).eq("status", "pending"),
       ]);
 
       setQueues({
@@ -110,13 +111,13 @@ export default function SystemHealthPanel({ showToast }) {
         payoutVolumeRes, signupsRes,
         sessionsRes,
       ] = await Promise.all([
-        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "creator"),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "brand"),
-        supabase.from("collabs").select("id", { count: "exact", head: true }).eq("status", "active"),
-        supabase.from("collabs").select("id", { count: "exact", head: true }),
-        supabase.from("payout_requests").select("amount").eq("status", "completed"),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", sevenDaysAgo),
-        supabase.from("admin_sessions").select("id", { count: "exact", head: true }).eq("is_active", true).gt("expires_at", new Date().toISOString()),
+        adminDb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "creator"),
+        adminDb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "brand"),
+        adminDb.from("collabs").select("id", { count: "exact", head: true }).eq("status", "active"),
+        adminDb.from("collabs").select("id", { count: "exact", head: true }),
+        adminDb.from("payout_requests").select("amount").eq("status", "completed"),
+        adminDb.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", sevenDaysAgo),
+        adminDb.from("admin_sessions").select("id", { count: "exact", head: true }).eq("is_active", true).gt("expires_at", new Date().toISOString()),
       ]);
 
       const totalPaidOut = (payoutVolumeRes.data || []).reduce((s, r) => s + Number(r.amount || 0), 0);
@@ -133,7 +134,7 @@ export default function SystemHealthPanel({ showToast }) {
       });
 
       // ── Recent security events ────────────────────────────────────────────
-      const { data: evts } = await supabase
+      const { data: evts } = await adminDb
         .from("admin_security_events")
         .select("event_type, admin_name, admin_role, created_at")
         .order("created_at", { ascending: false })

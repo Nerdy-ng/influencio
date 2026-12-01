@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { toSocialList } from '../lib/socials'
 import { supabase } from '../lib/supabase'
 import { calcScore, loadAlgoConfig, ALGO_DEFAULTS } from '../lib/algoRanking'
 import {
@@ -93,7 +94,7 @@ export function useCreatorSearch() {
         gender: p.gender,
         age: p.age,
         featuredVideo: p.featured_video,
-        socials: p.socials || [],
+        socials: toSocialList(p.socials),  // accepts legacy array or manual handle map
       }))
 
       // Client-side filters (not supported as Supabase array operators)

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Save, RotateCcw, AlertCircle, CheckCircle, Users } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { calcScore, parseAlgoConfig, validateWeights, ALGO_DEFAULTS, invalidateAlgoCache } from "../../lib/algoRanking";
 
 const PREVIEW_CREATORS = [
@@ -34,7 +35,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
   async function load() {
     setLoading(true)
     try {
-      const { data } = await supabase.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
+      const { data } = await adminDb.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
       if (data?.value) {
         const parsed = JSON.parse(data.value)
         setCfg(parseAlgoConfig(parsed?.algo))
@@ -56,10 +57,10 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
     if (!weightsValid) return
     setSaving(true)
     try {
-      const { data: existing } = await supabase.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
+      const { data: existing } = await adminDb.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
       const prev = existing?.value ? JSON.parse(existing.value) : {}
       const merged = { ...prev, algo: cfg }
-      await supabase.from('site_settings').upsert(
+      await adminDb.from('site_settings').upsert(
         { key: 'app_config', value: JSON.stringify(merged), updated_at: new Date().toISOString() },
         { onConflict: 'key' }
       )

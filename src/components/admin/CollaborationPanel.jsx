@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Search, RotateCcw, Briefcase, Clock, CheckCircle, AlertTriangle, Scale, RefreshCw, Trash2 } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -52,12 +53,12 @@ export default function CollaborationPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("collabs").select("*").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("collabs").select("*").order("created_at", { ascending: false });
     const list = rows || [];
     const ids = [...new Set(list.flatMap(c => [c.brand_id, c.creator_id]))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profiles } = await supabase.from("profiles").select("id, full_name, company_name, handle").in("id", ids);
+      const { data: profiles } = await adminDb.from("profiles").select("id, full_name, company_name, handle").in("id", ids);
       (profiles || []).forEach(p => { nameMap[p.id] = { name: p.company_name || p.full_name || p.handle || "Unknown", raw: p }; });
     }
     setCollabs(list.map(c => ({
@@ -73,7 +74,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
   useEffect(() => {
     if (!selected || tab !== "messages") return;
     setMsgLoad(true);
-    supabase.from("messages").select("*").or(`collab_id.eq.${selected.id}`).order("created_at").then(({ data }) => {
+    adminDb.from("messages").select("*").or(`collab_id.eq.${selected.id}`).order("created_at").then(({ data }) => {
       setMessages(data || []);
       setMsgLoad(false);
     });
@@ -93,7 +94,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
   async function updateStatus(status) {
     if (!selected) return;
     setBusy(true);
-    await supabase.from("collabs").update({ status }).eq("id", selected.id);
+    await adminDb.from("collabs").update({ status }).eq("id", selected.id);
     auditLog?.(`collab_${status}`, "collab", selected.id, `${selected.brandName} × ${selected.creatorName}`);
     showToast(`Collaboration ${status.replace("_", " ")}`);
     await load();
@@ -103,7 +104,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
   async function handleDelete() {
     if (!selected) return;
     setBusy(true);
-    await supabase.from("collabs").delete().eq("id", selected.id);
+    await adminDb.from("collabs").delete().eq("id", selected.id);
     auditLog?.("collab_deleted", "collab", selected.id, `${selected.brandName} × ${selected.creatorName}`);
     showToast("Collaboration deleted");
     setDeleteModal(false);
@@ -115,7 +116,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
   async function handleTransferDispute() {
     if (!disputeReason.trim()) { showToast("Enter a reason", "error"); return; }
     setBusy(true);
-    await supabase.from("disputes").insert({
+    await adminDb.from("disputes").insert({
       collab_id:   selected.id,
       brand_id:    selected.brand_id,
       creator_id:  selected.creator_id,
@@ -124,7 +125,7 @@ export default function CollaborationPanel({ showToast, auditLog }) {
       raised_by:   "admin",
       amount:      selected.total_amount,
     });
-    await supabase.from("collabs").update({ status: "disputed" }).eq("id", selected.id);
+    await adminDb.from("collabs").update({ status: "disputed" }).eq("id", selected.id);
     auditLog?.("transfer_to_dispute", "collab", selected.id);
     showToast("Transferred to dispute");
     setDisputeModal(false); setDisputeReason("");

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb, attachProfiles } from "../../lib/adminDb";
 import {
   Download, Loader2, Calendar, Filter, FileText,
   Users, Briefcase, Send, BadgeCheck, Mail, Ticket,
@@ -53,7 +54,7 @@ const DATASETS = [
     hasStatus: false,
     hasRole:   false,
     async fetch({ from, to }) {
-      let q = supabase
+      let q = adminDb
         .from("profiles")
         .select("id, full_name, handle, email, phone, role, location, wallet_balance, created_at")
         .eq("role", "creator")
@@ -65,7 +66,7 @@ const DATASETS = [
       // Enrich with KYC status
       const ids = (data || []).map(r => r.id);
       const { data: kycs } = ids.length
-        ? await supabase.from("kyc_submissions").select("user_id, status").in("user_id", ids).eq("status", "approved")
+        ? await adminDb.from("kyc_submissions").select("user_id, status").in("user_id", ids).eq("status", "approved")
         : { data: [] };
       const verified = new Set((kycs || []).map(k => k.user_id));
 
@@ -90,7 +91,7 @@ const DATASETS = [
     desc:    "All brand accounts with company info and wallet data",
     hasStatus: false,
     async fetch({ from, to }) {
-      let q = supabase
+      let q = adminDb
         .from("profiles")
         .select("id, full_name, company_name, handle, email, phone, location, wallet_balance, created_at")
         .eq("role", "brand")
@@ -120,14 +121,15 @@ const DATASETS = [
     hasStatus: true,
     statuses:  ["all", "pending", "active", "in_review", "delivered", "completed", "cancelled", "disputed"],
     async fetch({ from, to, status }) {
-      let q = supabase
+      let q = adminDb
         .from("collabs")
-        .select("id, content_type, total_amount, creator_payout, payment_status, status, created_at, creator:profiles!creator_id(full_name, handle), brand:profiles!brand_id(full_name, company_name)")
+        .select("id, content_type, total_amount, creator_payout, payment_status, status, created_at, creator_id, brand_id")
         .order("created_at", { ascending: false });
       if (from)                  q = q.gte("created_at", from);
       if (to)                    q = q.lte("created_at", to + "T23:59:59Z");
       if (status && status !== "all") q = q.eq("status", status);
-      const { data } = await q;
+      const { data: raw } = await q;
+      const data = await attachProfiles(await attachProfiles(raw || [], "creator_id", "creator", "full_name, handle"), "brand_id", "brand", "full_name, company_name");
       return (data || []).map(r => ({
         id:             r.id,
         content_type:   r.content_type    || "",
@@ -151,7 +153,7 @@ const DATASETS = [
     hasStatus: true,
     statuses:  ["all", "pending", "approved", "rejected"],
     async fetch({ from, to, status }) {
-      let q = supabase
+      let q = adminDb
         .from("payout_requests")
         .select("id, creator_name, creator_handle, amount, bank_name, account_name, status, created_at")
         .order("created_at", { ascending: false });
@@ -180,7 +182,7 @@ const DATASETS = [
     hasStatus: true,
     statuses:  ["all", "pending", "approved", "rejected", "more_info"],
     async fetch({ from, to, status }) {
-      let q = supabase
+      let q = adminDb
         .from("kyc_submissions")
         .select("id, user_name, user_handle, doc_type, status, created_at, reviewed_at")
         .order("created_at", { ascending: false });
@@ -208,7 +210,7 @@ const DATASETS = [
     hasStatus: true,
     statuses:  ["all", "sent", "failed"],
     async fetch({ from, to, status }) {
-      let q = supabase
+      let q = adminDb
         .from("email_logs")
         .select("id, to_email, to_name, subject, type, status, resend_id, triggered_by, created_at")
         .order("created_at", { ascending: false })
@@ -238,7 +240,7 @@ const DATASETS = [
     desc:      "All promo code redemptions with user and credit data",
     hasStatus: false,
     async fetch({ from, to }) {
-      let q = supabase
+      let q = adminDb
         .from("promo_code_uses")
         .select("id, user_name, user_role, discount_applied, context, used_at, code:promo_codes!code_id(code, discount_type)")
         .order("used_at", { ascending: false });
@@ -266,7 +268,7 @@ const DATASETS = [
     hasStatus: true,
     statuses:  ["all", "pending", "approved", "rejected"],
     async fetch({ from, to, status }) {
-      let q = supabase
+      let q = adminDb
         .from("admin_approvals")
         .select("id, type, description, target, requester_name, requester_role, status, reviewed_by, reviewed_at, created_at")
         .order("created_at", { ascending: false })

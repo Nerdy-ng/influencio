@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { filledSocialCount } from '../../lib/socials'
 import { useNavigate } from 'react-router-dom'
 import {
   Inbox, Upload, CheckCircle, AlertCircle, X, Star, Loader2,
@@ -159,10 +160,10 @@ export default function MyCollabsTab() {
       const fields = [m.full_name || m.nickname, m.handle, m.location, m.bio, m.website]
       const filled = fields.filter(Boolean).length
       const niches = m.niches || []
-      const socials = (m.socials || []).filter(s => s.handle)
+      const socialCount = filledSocialCount(m.socials)
       const hashtags = m.hashtags || []
       const talentTypes = m.talentTypes || []
-      const score = filled + Math.min(socials.length, 2) + (hashtags.length > 0 ? 1 : 0) + (talentTypes.length > 0 ? 1 : 0) + (niches.length > 0 ? 1 : 0)
+      const score = filled + Math.min(socialCount, 2) + (hashtags.length > 0 ? 1 : 0) + (talentTypes.length > 0 ? 1 : 0) + (niches.length > 0 ? 1 : 0)
       setCompletion(Math.round((score / 11) * 100))
     })
   }, [])

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { Lock, RotateCcw, Search, Unlock, ArrowDownLeft, Split } from "lucide-react";
 
@@ -24,12 +25,12 @@ export default function EscrowPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("collabs").select("*").eq("payment_status", "paid").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("collabs").select("*").eq("payment_status", "paid").order("created_at", { ascending: false });
     const list = rows || [];
     const ids = [...new Set(list.flatMap(c => [c.brand_id, c.creator_id]).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, company_name, handle, wallet_balance").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, company_name, handle, wallet_balance").in("id", ids);
       (profs || []).forEach(p => { nameMap[p.id] = p; });
     }
     setEscrows(list.map(c => ({
@@ -111,7 +112,7 @@ export default function EscrowPanel({ showToast, auditLog }) {
         setBusy(false); return;
       }
     } else {
-      await supabase.from("collabs").update({ payment_status: "split", status: "completed" }).eq("id", selected.id);
+      await adminDb.from("collabs").update({ payment_status: "split", status: "completed" }).eq("id", selected.id);
     }
 
     // Brand's share — virtual wallet credit

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Megaphone, Plus, Trash2, Edit3, Loader2, CheckCircle,
   AlertTriangle, Info, Zap, Eye, EyeOff, Calendar, X, Save,
@@ -41,7 +42,7 @@ export default function AnnouncementBannerPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("platform_announcements")
       .select("*")
       .order("created_at", { ascending: false });
@@ -63,9 +64,9 @@ export default function AnnouncementBannerPanel({ showToast, auditLog }) {
     };
     let error;
     if (form.id) {
-      ({ error } = await supabase.from("platform_announcements").update(payload).eq("id", form.id));
+      ({ error } = await adminDb.from("platform_announcements").update(payload).eq("id", form.id));
     } else {
-      ({ error } = await supabase.from("platform_announcements").insert(payload));
+      ({ error } = await adminDb.from("platform_announcements").insert(payload));
     }
     if (error) { showToast?.("Failed to save", "error"); }
     else {
@@ -78,7 +79,7 @@ export default function AnnouncementBannerPanel({ showToast, auditLog }) {
   }
 
   async function toggleActive(ann) {
-    await supabase.from("platform_announcements").update({ active: !ann.active }).eq("id", ann.id);
+    await adminDb.from("platform_announcements").update({ active: !ann.active }).eq("id", ann.id);
     auditLog?.("announcement_toggled", { id: ann.id, active: !ann.active });
     setAnnouncements(prev => prev.map(a => a.id === ann.id ? { ...a, active: !a.active } : a));
     showToast?.(!ann.active ? "Banner activated" : "Banner deactivated");
@@ -86,7 +87,7 @@ export default function AnnouncementBannerPanel({ showToast, auditLog }) {
 
   async function deleteAnn(id) {
     setDeleting(id);
-    await supabase.from("platform_announcements").delete().eq("id", id);
+    await adminDb.from("platform_announcements").delete().eq("id", id);
     auditLog?.("announcement_deleted", { id });
     setAnnouncements(prev => prev.filter(a => a.id !== id));
     showToast?.("Announcement deleted");

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { RotateCcw, ChevronDown, ChevronUp, CheckCircle, XCircle, Star } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb, attachProfiles } from "../../lib/adminDb";
 
 function timeAgo(iso) {
   if (!iso) return "—";
@@ -17,29 +18,26 @@ export default function RateCardModerationPanel({ showToast, auditLog }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("rate_cards")
-      .select(`
-        *,
-        creator:profiles!creator_id(id, full_name, role, verified)
-      `)
+      .select("*")
       .order("updated_at", { ascending: false })
       .limit(100);
-    setCards(data ?? []);
+    setCards(await attachProfiles(data ?? [], "creator_id", "creator", "full_name, role, verified"));
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   async function approve(card) {
-    await supabase.from("rate_cards").update({ is_public: true }).eq("id", card.id);
+    await adminDb.from("rate_cards").update({ is_public: true }).eq("id", card.id);
     auditLog?.("approve_rate_card", "rate_card", card.id, card.creator?.full_name ?? "Creator");
     setCards(prev => prev.map(c => c.id === card.id ? { ...c, is_public: true } : c));
     showToast?.("Rate card approved — now visible on marketplace.");
   }
 
   async function reject(card) {
-    await supabase.from("rate_cards").update({ is_public: false }).eq("id", card.id);
+    await adminDb.from("rate_cards").update({ is_public: false }).eq("id", card.id);
     auditLog?.("reject_rate_card", "rate_card", card.id, card.creator?.full_name ?? "Creator");
     setCards(prev => prev.map(c => c.id === card.id ? { ...c, is_public: false } : c));
     showToast?.("Rate card hidden from marketplace.", "info");

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Sliders, Save, RotateCcw, RotateCw } from "lucide-react";
 
 const FACTORS = [
@@ -26,7 +27,7 @@ export default function DiscoveryAlgorithmPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("key, value").like("key", "algo_%");
+    const { data } = await adminDb.from("site_settings").select("key, value").like("key", "algo_%");
     const obj = { ...DEFAULT_WEIGHTS };
     (data || []).forEach(r => {
       const key = r.key.replace("algo_", "");
@@ -41,7 +42,7 @@ export default function DiscoveryAlgorithmPanel({ showToast, auditLog }) {
   async function save() {
     setSaving(true);
     const upserts = Object.entries(weights).map(([key, value]) => ({ key: `algo_${key}`, value: String(value), updated_at: new Date().toISOString() }));
-    await supabase.from("site_settings").upsert(upserts, { onConflict: "key" }).catch(() => {});
+    await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" }).catch(() => {});
     auditLog?.("update_discovery_algo", "algorithm", null, "Discovery Algorithm");
     showToast("Discovery weights saved");
     setSaving(false);

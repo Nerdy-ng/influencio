@@ -587,19 +587,20 @@ export default function CreatorSettingsContent() {
         bio: profile.bio, location: profile.location, niches: profile.niches,
         website: profile.website, hashtags: profile.hashtags, contentStyles: profile.contentStyles,
         availableForHire: profile.availableForHire, talentTypes: profile.talentTypes,
-        pricing: profile.pricing, socials: profile.socials,
+        pricing: profile.pricing,
       }
     })
     const rates = profile.pricing?.rates || []
     const minPrice = rates.map(r => Number(r.amount)).filter(n => n > 0).reduce((min, n) => n < min ? n : min, Infinity)
+    // socials / platforms are NOT written here — they're edited manually on the
+    // Profile page (and in the mobile app). Writing this page's stale copy would wipe them.
     await supabase.from('profiles').upsert({
       id: user.id, handle: profile.handle, full_name: profile.nickname, bio: profile.bio,
       location: profile.location, niches: profile.niches || [],
-      platforms: (profile.socials || []).map(s => s.platform).filter(Boolean),
       content_types: profile.contentStyles || [], talent_types: profile.talentTypes || [],
       hashtags: profile.hashtags || [], website: profile.website,
       available_for_hire: profile.availableForHire, pricing: profile.pricing || {},
-      socials: profile.socials || [], min_price: isFinite(minPrice) ? minPrice : 0,
+      min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'id' })
   }

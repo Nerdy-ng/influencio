@@ -86,6 +86,23 @@ export default function Navbar({ forceRole } = {}) {
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false)
   const [switchError, setSwitchError] = useState('')
 
+  // Close the mobile menu whenever the route changes
+  useEffect(() => { setMobileOpen(false) }, [location.pathname, location.search])
+
+  // Lock page scroll while the mobile menu is open. position:fixed on body is
+  // needed for iOS Safari, which ignores overflow:hidden on body for touch scroll.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const scrollY = window.scrollY
+    const body = document.body
+    const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow }
+    Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', overflow: 'hidden' })
+    return () => {
+      Object.assign(body.style, prev)
+      window.scrollTo(0, scrollY)
+    }
+  }, [mobileOpen])
+
   const joinRef = useRef(null)
   const userRef = useRef(null)
   const bellRef = useRef(null)
@@ -539,8 +556,13 @@ export default function Navbar({ forceRole } = {}) {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="md:hidden px-4 py-4 space-y-1 mt-2 mx-4 rounded-2xl"
-          style={{ backgroundColor: '#4C1D95', border: '1px solid rgba(255,255,255,0.15)', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }}>
+        <div className="md:hidden fixed inset-0 -z-10" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+          onClick={() => setMobileOpen(false)} aria-hidden="true" />
+      )}
+      {mobileOpen && (
+        <div className="md:hidden px-4 py-4 pb-8 space-y-1 mt-2 mx-4 rounded-2xl overflow-y-auto max-h-[calc(100vh-6rem)] supports-[height:100dvh]:max-h-[calc(100dvh-6rem)]"
+          style={{ backgroundColor: '#4C1D95', border: '1px solid rgba(255,255,255,0.15)', boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+                   overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
           {isLoggedIn ? (
             <>
               {/* Profile info */}

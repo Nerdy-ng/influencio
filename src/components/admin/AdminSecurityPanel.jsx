@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Shield, RefreshCw, Loader2, LogIn, LogOut, Clock,
   Monitor, AlertTriangle, CheckCircle, XCircle, Trash2,
@@ -54,11 +55,11 @@ export default function AdminSecurityPanel({ showToast, auditLog }) {
   async function load() {
     setLoading(true);
     const [sessRes, evtRes] = await Promise.all([
-      supabase.from("admin_sessions")
+      adminDb.from("admin_sessions")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(100),
-      supabase.from("admin_security_events")
+      adminDb.from("admin_security_events")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(200),
@@ -83,7 +84,7 @@ export default function AdminSecurityPanel({ showToast, auditLog }) {
 
   async function revokeSession(session) {
     setRevoking(session.id);
-    const { error } = await supabase.from("admin_sessions").update({
+    const { error } = await adminDb.from("admin_sessions").update({
       is_active:  false,
       revoked_at: new Date().toISOString(),
       revoked_by: adminName,
@@ -92,7 +93,7 @@ export default function AdminSecurityPanel({ showToast, auditLog }) {
     if (error) { showToast?.("Failed to revoke session", "error"); }
     else {
       // Log the revocation
-      await supabase.from("admin_security_events").insert({
+      await adminDb.from("admin_security_events").insert({
         event_type:  "session_revoked",
         admin_email: session.admin_email,
         admin_name:  session.admin_name,

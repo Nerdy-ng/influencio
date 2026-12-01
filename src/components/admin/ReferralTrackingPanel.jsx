@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { RotateCcw, TrendingUp, Users, DollarSign } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 
 function timeAgo(iso) {
   if (!iso) return "—";
@@ -18,7 +19,7 @@ export default function ReferralTrackingPanel() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("referrals")
       .select(`
         id, status, amount, created_at,

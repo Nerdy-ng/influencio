@@ -85,7 +85,8 @@ function ConvItem({ conv, active, userType, onClick, isFav, isHidden, onToggleFa
       <div ref={menuRef} className="flex-shrink-0">
         <button
           onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
-          className="opacity-0 group-hover:opacity-100 w-6 h-6 flex items-center justify-center rounded-lg transition-all"
+          aria-label="Conversation options"
+          className="opacity-100 md:opacity-0 md:group-hover:opacity-100 w-9 h-9 md:w-6 md:h-6 flex items-center justify-center rounded-lg transition-all"
           style={{ color: 'rgba(15,0,32,0.4)' }}
           onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}
           onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
@@ -159,8 +160,9 @@ function MessageBubble({ msg, isMine }) {
             </a>
           )
         ) : (
-          <div className="px-4 py-2.5 rounded-2xl text-sm leading-relaxed"
+          <div className="px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap"
             style={{
+              overflowWrap: 'anywhere',
               backgroundColor: isMine ? darkPurple : 'rgba(124,58,237,0.06)',
               color: isMine ? 'white' : '#0F0020',
               borderBottomRightRadius: isMine ? 4 : 16,
@@ -763,9 +765,23 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     onUnreadChange?.(totalUnread)
   }, [totalUnread, onUnreadChange])
 
+  // On phones an open thread takes over the screen below the navbar (like a native chat app),
+  // so lock the page behind it — otherwise iOS scrolls the page instead of the thread.
+  const mobileThreadOpen = mobileView === 'thread'
+  useEffect(() => {
+    if (!mobileThreadOpen || window.matchMedia('(min-width: 768px)').matches) return
+    const scrollY = window.scrollY
+    const body = document.body
+    const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow }
+    Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', overflow: 'hidden' })
+    return () => { Object.assign(body.style, prev); window.scrollTo(0, scrollY) }
+  }, [mobileThreadOpen])
+
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-[calc(100vh-9rem)] min-h-[500px] rounded-2xl overflow-hidden shadow-sm"
+    <div className={`flex overflow-hidden shadow-sm md:rounded-2xl md:min-h-[500px]
+        h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)] min-h-[420px] rounded-2xl
+        ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:rounded-none max-md:supports-[height:100dvh]:h-auto' : ''}`}
       style={{ border: '1px solid #e9d5ff' }}>
 
       {/* ── Conversation list ── */}
@@ -792,7 +808,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 value={search}
                 onChange={e => setSearch(stripInjection(e.target.value))}
                 placeholder="Search conversations…"
-                className="flex-1 text-sm bg-transparent outline-none"
+                className="flex-1 min-w-0 text-base md:text-sm bg-transparent outline-none"
                 style={{ color: '#0F0020' }}
               />
             </div>
@@ -892,17 +908,18 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       </div>
 
       {/* ── Thread panel ── */}
-      <div className={`flex-1 flex flex-col bg-white ${mobileView === 'list' ? 'hidden md:flex' : 'flex'}`}>
+      {/* min-w-0: without it a long subtitle/link forces the panel wider than the phone screen */}
+      <div className={`flex-1 min-w-0 flex flex-col bg-white ${mobileView === 'list' ? 'hidden md:flex' : 'flex'}`}>
         {activeConvId === 'welcome' ? (
           // ── Welcome thread (read-only) ──────────────────────────────
           <div className="flex-1 flex flex-col">
-            <div className="flex items-center gap-3 px-5 py-4" style={{ borderBottom: '1px solid #e9d5ff' }}>
-              <button className="md:hidden p-1.5 -ml-1.5 rounded-lg transition-colors"
+            <div className="flex items-center gap-2 md:gap-3 px-3 md:px-5 py-3 md:py-4" style={{ borderBottom: '1px solid #e9d5ff' }}>
+              <button aria-label="Back to conversations" className="md:hidden p-2 -ml-1 rounded-lg transition-colors"
                 style={{ color: 'rgba(15,0,32,0.4)' }}
                 onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}
                 onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
                 onClick={() => setMobileView('list')}>
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-5 h-5" />
               </button>
               <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0"
                 style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>B</div>
@@ -918,7 +935,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 Dismiss
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-6">
               <div className="flex gap-3 max-w-lg">
                 <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold"
                   style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>B</div>
@@ -948,17 +965,17 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
         ) : (
           <>
             {/* Thread header */}
-            <div className="flex items-center gap-3 px-5 py-4" style={{ borderBottom: '1px solid #e9d5ff' }}>
-              <button className="md:hidden p-1.5 -ml-1.5 rounded-lg transition-colors"
+            <div className="flex items-center gap-2 md:gap-3 px-3 md:px-5 py-3 md:py-4" style={{ borderBottom: '1px solid #e9d5ff' }}>
+              <button aria-label="Back to conversations" className="md:hidden p-2 -ml-1 rounded-lg transition-colors"
                 style={{ color: 'rgba(15,0,32,0.4)' }}
                 onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}
                 onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
                 onClick={() => setMobileView('list')}>
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-5 h-5" />
               </button>
               <Avatar name={otherName} src={otherAvatar} size={40} />
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-sm" style={{ color: '#0F0020' }}>{otherName}</p>
+                <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{otherName}</p>
                 {activeConv?.orderTitle && (
                   <p className="text-xs truncate" style={{ color: purple }}>
                     Re: {activeConv.orderTitle}
@@ -977,7 +994,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-5 py-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-5">
               {messages.length === 0 ? (
                 <EmptyThread otherName={otherName} />
               ) : (
@@ -1022,7 +1039,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     value={offerAmount}
                     onChange={e => setOfferAmount(stripInjection(e.target.value))}
                     placeholder="Proposed budget (optional)"
-                    className="flex-1 text-sm rounded-xl outline-none transition-shadow"
+                    className="flex-1 min-w-0 text-base md:text-sm rounded-xl outline-none transition-shadow"
                     style={{ backgroundColor: '#fff', border: '1.5px solid #e9d5ff', color: '#0F0020', padding: '0.5rem 0.75rem', boxShadow: '0 2px 8px rgba(124,58,237,0.06)' }}
                     onFocus={e => { e.target.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.12), 0 2px 8px rgba(124,58,237,0.06)' }}
                     onBlur={e => { e.target.style.boxShadow = '0 2px 8px rgba(124,58,237,0.06)' }}
@@ -1034,7 +1051,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     onChange={e => setInput(stripInjection(e.target.value))}
                     placeholder="Describe your project, deliverables, timeline…"
                     rows={2}
-                    className="flex-1 text-sm rounded-xl outline-none resize-none transition-shadow"
+                    className="flex-1 min-w-0 text-base md:text-sm rounded-xl outline-none resize-none transition-shadow"
                     style={{ backgroundColor: '#fff', border: '1.5px solid #e9d5ff', color: '#0F0020', padding: '0.5rem 0.75rem', boxShadow: '0 2px 8px rgba(124,58,237,0.06)', maxHeight: 100 }}
                     onFocus={e => { e.target.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.12), 0 2px 8px rgba(124,58,237,0.06)' }}
                     onBlur={e => { e.target.style.boxShadow = '0 2px 8px rgba(124,58,237,0.06)' }}
@@ -1051,7 +1068,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             {/* Input */}
             {!showOfferPanel && (
               <form onSubmit={sendMessage}
-                className="flex items-end gap-2 px-4 py-3"
+                className="flex items-end gap-2 px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 style={{ borderTop: '1px solid #e9d5ff' }}>
                 {/* File attachment */}
                 <label title="Attach file (image or PDF)" className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 cursor-pointer transition-colors"
@@ -1084,7 +1101,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     }}
                     placeholder="Type a message…"
                     rows={1}
-                    className="flex-1 text-sm bg-transparent outline-none resize-none leading-relaxed"
+                    className="flex-1 min-w-0 text-base md:text-sm bg-transparent outline-none resize-none leading-relaxed"
                     style={{ color: '#0F0020', maxHeight: 120 }}
                   />
                 </div>
@@ -1102,7 +1119,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       {/* ── Raise a dispute modal ── */}
       {showDisputeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(15,23,42,0.5)' }}>
-          <div className="w-full max-w-md rounded-2xl bg-white p-6" style={{ border: '1px solid #e9d5ff' }}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 max-h-[90vh] overflow-y-auto" style={{ border: '1px solid #e9d5ff' }}>
             <div className="flex items-center justify-between mb-1">
               <h3 className="font-bold text-base flex items-center gap-2" style={{ color: '#0F0020' }}>
                 <Scale className="w-4 h-4 text-red-500" /> Raise a Dispute
@@ -1128,7 +1145,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     value={disputeReason}
                     onChange={e => setDisputeReason(stripInjection(e.target.value))}
                     placeholder="e.g. Delivered content doesn't match the brief"
-                    className="w-full rounded-xl text-sm outline-none transition-shadow"
+                    className="w-full rounded-xl text-base md:text-sm outline-none transition-shadow"
                     style={{ padding: '0.625rem 0.875rem', border: '1.5px solid #e9d5ff', color: '#0F0020', boxShadow: '0 2px 8px rgba(124,58,237,0.06)' }}
                     onFocus={e => { e.target.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.12), 0 2px 8px rgba(124,58,237,0.06)' }}
                     onBlur={e => { e.target.style.boxShadow = '0 2px 8px rgba(124,58,237,0.06)' }}
@@ -1141,7 +1158,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     onChange={e => setDisputeStatement(stripInjection(e.target.value))}
                     rows={4}
                     placeholder="Explain what happened, with as much detail as possible…"
-                    className="w-full rounded-xl text-sm outline-none resize-none transition-shadow"
+                    className="w-full rounded-xl text-base md:text-sm outline-none resize-none transition-shadow"
                     style={{ padding: '0.625rem 0.875rem', border: '1.5px solid #e9d5ff', color: '#0F0020', boxShadow: '0 2px 8px rgba(124,58,237,0.06)' }}
                     onFocus={e => { e.target.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.12), 0 2px 8px rgba(124,58,237,0.06)' }}
                     onBlur={e => { e.target.style.boxShadow = '0 2px 8px rgba(124,58,237,0.06)' }}

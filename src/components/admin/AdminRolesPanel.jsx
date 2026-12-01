@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Shield, Plus, Loader2, RefreshCw, X, Check, Pencil,
   Save, UserX, UserCheck, ChevronDown, ChevronUp, Search,
@@ -70,7 +71,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data, error } = await supabase
+    const { data, error } = await adminDb
       .from("admin_users")
       .select("*")
       .order("created_at", { ascending: false });
@@ -85,7 +86,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
     }
     setInviting(true);
     const perms = { ...ROLE_DEFAULTS[inviteRole] };
-    const { error } = await supabase.from("admin_users").insert({
+    const { error } = await adminDb.from("admin_users").insert({
       email:       inviteEmail.trim().toLowerCase(),
       name:        inviteName.trim(),
       role:        inviteRole,
@@ -106,7 +107,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
 
   async function savePermissions(admin) {
     setSaving(admin.id);
-    const { error } = await supabase.from("admin_users")
+    const { error } = await adminDb.from("admin_users")
       .update({ permissions: admin.permissions, role: admin.role })
       .eq("id", admin.id);
     if (error) {
@@ -120,7 +121,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
 
   async function toggleActive(admin) {
     const next = !admin.is_active;
-    const { error } = await supabase.from("admin_users")
+    const { error } = await adminDb.from("admin_users")
       .update({ is_active: next })
       .eq("id", admin.id);
     if (error) {

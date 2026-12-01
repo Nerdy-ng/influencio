@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb, attachProfiles } from "../../lib/adminDb";
 import {
   DollarSign, Search, Loader2, ChevronDown, ChevronUp,
   RefreshCw, TrendingUp, Clock, CheckCircle, Wallet,
@@ -48,12 +49,13 @@ export default function CreatorEarningsPanel({ showToast }) {
       ? new Date(Date.now() - RANGES.find(r => r.key === rng).days * 86400000).toISOString()
       : null;
 
-    let q = supabase
+    let q = adminDb
       .from("collabs")
-      .select("creator_id, creator_payout, payment_status, content_type, created_at, creator:profiles!creator_id(full_name, handle, avatar_url)")
+      .select("creator_id, creator_payout, payment_status, content_type, created_at")
       .neq("payment_status", "unpaid");
     if (cutoff) q = q.gte("created_at", cutoff);
-    const { data: collabs } = await q;
+    const { data: rawCollabs } = await q;
+    const collabs = rawCollabs && await attachProfiles(rawCollabs, "creator_id", "creator", "full_name, handle, avatar_url");
 
     if (!collabs) { setLoading(false); return; }
 
@@ -85,7 +87,7 @@ export default function CreatorEarningsPanel({ showToast }) {
     }
 
     // Get pending payouts
-    const { data: payouts } = await supabase
+    const { data: payouts } = await adminDb
       .from("payout_requests")
       .select("user_id, amount, status")
       .eq("status", "pending");
@@ -108,12 +110,13 @@ export default function CreatorEarningsPanel({ showToast }) {
     if (detail[creatorId]) return;
     setLoadingDetail(creatorId);
 
-    const { data: collabs } = await supabase
+    const { data: rawDetail } = await adminDb
       .from("collabs")
-      .select("creator_payout, payment_status, content_type, created_at, brand:profiles!brand_id(full_name, company_name)")
+      .select("creator_payout, payment_status, content_type, created_at, brand_id")
       .eq("creator_id", creatorId)
       .neq("payment_status", "unpaid")
       .order("created_at", { ascending: true });
+    const collabs = rawDetail && await attachProfiles(rawDetail, "brand_id", "brand", "full_name, company_name");
 
     if (!collabs) { setLoadingDetail(null); return; }
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Mail, RefreshCw, Search, CheckCircle, XCircle, Clock,
   ChevronDown, ChevronUp, Loader2, Send,
@@ -43,7 +44,7 @@ export default function EmailDeliveryLogPanel({ showToast }) {
 
   async function load() {
     setLoading(true);
-    let q = supabase
+    let q = adminDb
       .from("email_logs")
       .select("*")
       .order("created_at", { ascending: false })

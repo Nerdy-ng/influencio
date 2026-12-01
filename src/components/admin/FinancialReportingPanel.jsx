@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { TrendingUp, RotateCcw, Download } from "lucide-react";
 
@@ -45,10 +46,10 @@ export default function FinancialReportingPanel({ showToast }) {
       { data: rubiesPayouts },
       { data: cardPayments },
     ] = await Promise.all([
-      supabase.from("collabs").select("total_amount, platform_fee, creator_payout, brand_id, creator_id, created_at").eq("status", "completed").gte("created_at", since.toISOString()),
-      supabase.from("collabs").select("total_amount, platform_fee, created_at").gte("created_at", since.toISOString()),
-      supabase.from("rubies_transactions").select("amount, created_at").eq("type", "payout").eq("status", "completed").gte("created_at", since.toISOString()),
-      supabase.from("wallet_topups").select("amount, created_at").eq("status", "completed").gte("created_at", since.toISOString()),
+      adminDb.from("collabs").select("total_amount, platform_fee, creator_payout, brand_id, creator_id, created_at").eq("status", "completed").gte("created_at", since.toISOString()),
+      adminDb.from("collabs").select("total_amount, platform_fee, created_at").gte("created_at", since.toISOString()),
+      adminDb.from("rubies_transactions").select("amount, created_at").eq("type", "payout").eq("status", "completed").gte("created_at", since.toISOString()),
+      adminDb.from("wallet_topups").select("amount, created_at").eq("status", "completed").gte("created_at", since.toISOString()),
     ]);
 
     const completed = completedCollabs || [];
@@ -69,7 +70,7 @@ export default function FinancialReportingPanel({ showToast }) {
     const brandSpend = {};
     const ids = [...new Set(completed.map(c => c.brand_id).filter(Boolean))];
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, company_name, full_name, handle").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, company_name, full_name, handle").in("id", ids);
       const nm = Object.fromEntries((profs || []).map(p => [p.id, p.company_name || p.full_name || p.handle || "Unknown"]));
       completed.forEach(c => {
         if (!c.brand_id) return;
@@ -78,7 +79,7 @@ export default function FinancialReportingPanel({ showToast }) {
       });
       const creatorEarnings = {};
       const cids = [...new Set(completed.map(c => c.creator_id).filter(Boolean))];
-      const { data: cprofs } = await supabase.from("profiles").select("id, full_name, handle").in("id", cids).catch(() => ({ data: [] }));
+      const { data: cprofs } = await adminDb.from("profiles").select("id, full_name, handle").in("id", cids).catch(() => ({ data: [] }));
       const cnm = Object.fromEntries((cprofs || []).map(p => [p.id, p.full_name || p.handle || "?"]));
       completed.forEach(c => {
         if (!c.creator_id) return;

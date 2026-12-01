@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Wallet, ArrowUpRight, ArrowDownLeft, RotateCcw, CheckCircle, XCircle, Clock } from "lucide-react";
 
 const fmtMoney = (n) => `₦${Number(n || 0).toLocaleString()}`;
@@ -30,10 +31,10 @@ export default function RubiesPanel({ showToast, auditLog }) {
   async function load() {
     setLoading(true);
     const [txRes, topupRes, profileRes, collabRes] = await Promise.all([
-      supabase.from("rubies_transactions").select("*").order("created_at", { ascending: false }).limit(50),
-      supabase.from("wallet_topups").select("*").order("created_at", { ascending: false }).limit(30),
-      supabase.from("profiles").select("id, rubies_account_number, role").in("role", ["creator", "talent", "Creator", "Talent"]),
-      supabase.from("collabs").select("payment_status, creator_payout, total_amount").neq("payment_status", "unpaid"),
+      adminDb.from("rubies_transactions").select("*").order("created_at", { ascending: false }).limit(50),
+      adminDb.from("wallet_topups").select("*").order("created_at", { ascending: false }).limit(30),
+      adminDb.from("profiles").select("id, rubies_account_number, role").in("role", ["creator", "talent", "Creator", "Talent"]),
+      adminDb.from("collabs").select("payment_status, creator_payout, total_amount").neq("payment_status", "unpaid"),
     ]);
 
     setTxns(txRes.data || []);

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Users, TrendingDown, RefreshCw, Loader2, ChevronDown } from "lucide-react";
 
 const fmtPct = (n, of) => of === 0 ? "—" : `${Math.round((n / of) * 100)}%`;
@@ -61,7 +62,7 @@ export default function OnboardingFunnelPanel({ showToast }) {
 
   async function loadCreatorFunnel(cutoff) {
     // Step 1: Signed up
-    let q1 = supabase.from("profiles").select("id, handle, full_name, created_at", { count: "exact" }).eq("role", "creator");
+    let q1 = adminDb.from("profiles").select("id, handle, full_name, created_at", { count: "exact" }).eq("role", "creator");
     if (cutoff) q1 = q1.gte("created_at", cutoff);
     const { count: signedUp, data: creators } = await q1;
     const creatorIds = (creators || []).map(c => c.id);
@@ -72,26 +73,26 @@ export default function OnboardingFunnelPanel({ showToast }) {
     const profileFilled = (creators || []).filter(c => c.handle && c.full_name).length;
 
     // Step 3: Rate card added
-    const { count: rateCard } = await supabase
+    const { count: rateCard } = await adminDb
       .from("rate_cards")
       .select("creator_id", { count: "exact", head: true })
       .in("creator_id", creatorIds);
 
     // Step 4: KYC submitted
-    const { count: kycSubmitted } = await supabase
+    const { count: kycSubmitted } = await adminDb
       .from("kyc_submissions")
       .select("user_id", { count: "exact", head: true })
       .in("user_id", creatorIds);
 
     // Step 5: KYC approved
-    const { count: kycApproved } = await supabase
+    const { count: kycApproved } = await adminDb
       .from("kyc_submissions")
       .select("user_id", { count: "exact", head: true })
       .in("user_id", creatorIds)
       .eq("status", "approved");
 
     // Step 6: First collab as creator
-    const { data: collabData } = await supabase
+    const { data: collabData } = await adminDb
       .from("collabs")
       .select("creator_id")
       .in("creator_id", creatorIds)
@@ -110,7 +111,7 @@ export default function OnboardingFunnelPanel({ showToast }) {
 
   async function loadBrandFunnel(cutoff) {
     // Step 1: Signed up
-    let q1 = supabase.from("profiles").select("id, company_name, full_name, wallet_balance, created_at", { count: "exact" }).eq("role", "brand");
+    let q1 = adminDb.from("profiles").select("id, company_name, full_name, wallet_balance, created_at", { count: "exact" }).eq("role", "brand");
     if (cutoff) q1 = q1.gte("created_at", cutoff);
     const { count: signedUp, data: brands } = await q1;
     const brandIds = (brands || []).map(b => b.id);
@@ -124,14 +125,14 @@ export default function OnboardingFunnelPanel({ showToast }) {
     const walletFunded = (brands || []).filter(b => Number(b.wallet_balance || 0) > 0).length;
 
     // Step 4: First job/campaign posted — check collabs table as brand
-    const { data: jobData } = await supabase
+    const { data: jobData } = await adminDb
       .from("collabs")
       .select("brand_id")
       .in("brand_id", brandIds);
     const uniqueBrandsWithJobs = new Set((jobData || []).map(c => c.brand_id)).size;
 
     // Step 5: First hire (collab not cancelled or pending)
-    const { data: hireData } = await supabase
+    const { data: hireData } = await adminDb
       .from("collabs")
       .select("brand_id")
       .in("brand_id", brandIds)

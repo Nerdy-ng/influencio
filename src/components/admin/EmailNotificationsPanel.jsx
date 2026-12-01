@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Mail, Save, RefreshCw } from "lucide-react";
 
 const EMAIL_TYPES = [
@@ -45,7 +46,7 @@ export default function EmailNotificationsPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("key, value").in("key", ALL_KEYS);
+    const { data } = await adminDb.from("site_settings").select("key, value").in("key", ALL_KEYS);
     const obj = {};
     ALL_KEYS.forEach(k => { obj[k] = true; }); // default all to enabled
     (data || []).forEach(r => { obj[r.key] = r.value !== "false" && r.value !== false; });
@@ -68,7 +69,7 @@ export default function EmailNotificationsPanel({ showToast, auditLog }) {
       value: String(value),
       updated_at: new Date().toISOString(),
     }));
-    await supabase.from("site_settings").upsert(upserts, { onConflict: "key" });
+    await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" });
     auditLog?.("update_email_notifications", "email_settings", null, "Email Notifications");
     showToast?.("Email notification settings saved");
     setDirty(false);

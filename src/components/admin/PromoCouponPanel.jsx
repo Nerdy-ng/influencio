@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Ticket, Plus, Trash2, Edit3, Loader2, X, Save, Copy,
   CheckCircle, Users, TrendingUp, Calendar, RefreshCw,
@@ -43,7 +44,7 @@ export default function PromoCouponPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("promo_codes")
       .select("*")
       .order("created_at", { ascending: false });
@@ -53,7 +54,7 @@ export default function PromoCouponPanel({ showToast, auditLog }) {
 
   async function loadUses(codeId) {
     setLoadingUses(prev => ({ ...prev, [codeId]: true }));
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("promo_code_uses")
       .select("*")
       .eq("code_id", codeId)
@@ -100,9 +101,9 @@ export default function PromoCouponPanel({ showToast, auditLog }) {
     };
     let error;
     if (form.id) {
-      ({ error } = await supabase.from("promo_codes").update(payload).eq("id", form.id));
+      ({ error } = await adminDb.from("promo_codes").update(payload).eq("id", form.id));
     } else {
-      ({ error } = await supabase.from("promo_codes").insert(payload));
+      ({ error } = await adminDb.from("promo_codes").insert(payload));
     }
     if (error) {
       showToast?.(error.code === "23505" ? "That code already exists" : "Failed to save", "error");
@@ -116,14 +117,14 @@ export default function PromoCouponPanel({ showToast, auditLog }) {
   }
 
   async function toggleActive(c) {
-    await supabase.from("promo_codes").update({ active: !c.active }).eq("id", c.id);
+    await adminDb.from("promo_codes").update({ active: !c.active }).eq("id", c.id);
     setCodes(prev => prev.map(x => x.id === c.id ? { ...x, active: !x.active } : x));
     showToast?.(!c.active ? "Code activated" : "Code deactivated");
   }
 
   async function deleteCode(id, code) {
     setDeleting(id);
-    await supabase.from("promo_codes").delete().eq("id", id);
+    await adminDb.from("promo_codes").delete().eq("id", id);
     auditLog?.("promo_deleted", { code });
     setCodes(prev => prev.filter(x => x.id !== id));
     showToast?.(`${code} deleted`);

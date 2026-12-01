@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   CheckCircle, XCircle, Clock, RefreshCw, Loader2,
   ChevronDown, ChevronUp, AlertCircle, DollarSign,
@@ -38,7 +39,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const q = supabase
+    const q = adminDb
       .from("payout_requests")
       .select("*")
       .order("created_at", { ascending: false })
@@ -55,7 +56,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     const now = new Date().toISOString();
 
     // CAS guard: only transitions from 'pending' → 'processing', preventing double-approval
-    const { data: locked, error: lockErr } = await supabase
+    const { data: locked, error: lockErr } = await adminDb
       .from("payout_requests")
       .update({ status: "processing", reviewed_by: adminName, reviewed_at: now, updated_at: now })
       .eq("id", req.id)
@@ -71,7 +72,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
     const adminToken = localStorage.getItem("brandiór_admin_token");
     if (!adminToken) {
-      await supabase.from("payout_requests")
+      await adminDb.from("payout_requests")
         .update({ status: "pending", reviewed_by: null, reviewed_at: null, updated_at: now })
         .eq("id", req.id);
       showToast?.("Session expired. Please log in again.", "error");
@@ -90,7 +91,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     });
 
     if (error || !data?.ok) {
-      await supabase.from("payout_requests")
+      await adminDb.from("payout_requests")
         .update({ status: "pending", reviewed_by: null, reviewed_at: null, updated_at: now })
         .eq("id", req.id);
       const msg = data?.error || error?.message || "Transfer failed";
@@ -101,13 +102,13 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
     // Transfer accepted by Rubies — mark approved
     const approvedAt = new Date().toISOString();
-    await supabase.from("payout_requests").update({
+    await adminDb.from("payout_requests").update({
       status: "approved",
       updated_at: approvedAt,
     }).eq("id", req.id);
 
     // Notify creator
-    await supabase.from("notifications").insert({
+    await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_approved",
       message: `Your withdrawal of ${fmtMoney(req.amount)} has been approved and is being processed to ${req.bank_name} (${req.account_number}). Allow 1–3 business days.`,
@@ -115,7 +116,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
       created_at: approvedAt,
     });
 
-    await supabase.from("email_logs").insert({
+    await adminDb.from("email_logs").insert({
       to_name:      req.creator_name,
       to_email:     req.creator_handle ? `${req.creator_handle}@brandior` : req.creator_name,
       subject:      `Your withdrawal of ${fmtMoney(req.amount)} has been approved`,
@@ -138,7 +139,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     if (!rejectReason.trim()) { showToast?.("Please enter a rejection reason", "error"); return; }
     setProcessing(req.id);
     const now = new Date().toISOString();
-    const { error } = await supabase.from("payout_requests").update({
+    const { error } = await adminDb.from("payout_requests").update({
       status: "rejected",
       rejection_reason: rejectReason.trim(),
       reviewed_by: adminName,
@@ -153,7 +154,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     }
 
     // Notify creator
-    await supabase.from("notifications").insert({
+    await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_rejected",
       message: `Your withdrawal request of ${fmtMoney(req.amount)} was not approved. Reason: ${rejectReason.trim()}. No funds were deducted.`,
@@ -161,7 +162,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
       created_at: now,
     });
 
-    await supabase.from("email_logs").insert({
+    await adminDb.from("email_logs").insert({
       to_name:      req.creator_name,
       to_email:     req.creator_handle ? `${req.creator_handle}@brandior` : req.creator_name,
       subject:      `Your withdrawal request was not approved`,

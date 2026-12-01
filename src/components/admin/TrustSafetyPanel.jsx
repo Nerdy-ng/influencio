@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Shield, RotateCcw, Search, AlertTriangle, Ban, Eye } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -18,12 +19,12 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
   const [loginHistory, setLoginHistory] = useState([]);
 
   async function loadReported() {
-    const { data } = await supabase.from("user_reports").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] }));
+    const { data } = await adminDb.from("user_reports").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] }));
     const list = data || [];
     const ids = [...new Set(list.flatMap(r => [r.reporter_id, r.target_id]).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, handle, company_name").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, handle, company_name").in("id", ids);
       (profs || []).forEach(p => { nameMap[p.id] = p.company_name || p.full_name || p.handle || p.id?.slice(0, 8); });
     }
     return list.map(r => ({
@@ -37,8 +38,8 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
   async function loadSuspicious() {
     // Users with multiple reports or unusual activity
     const [{ data: reports }, { data: highReferrals }] = await Promise.all([
-      supabase.from("user_reports").select("target_id").catch(() => ({ data: [] })),
-      supabase.from("referrals").select("referrer_id").limit(1000).catch(() => ({ data: [] })),
+      adminDb.from("user_reports").select("target_id").catch(() => ({ data: [] })),
+      adminDb.from("referrals").select("referrer_id").limit(1000).catch(() => ({ data: [] })),
     ]);
     const reportCounts = {};
     (reports || []).forEach(r => { reportCounts[r.target_id] = (reportCounts[r.target_id] || 0) + 1; });
@@ -50,7 +51,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
     ];
     const uniqueIds = [...new Set(suspectedIds)];
     if (!uniqueIds.length) return [];
-    const { data: profs } = await supabase.from("profiles").select("id, full_name, handle, company_name, role, status, created_at").in("id", uniqueIds);
+    const { data: profs } = await adminDb.from("profiles").select("id, full_name, handle, company_name, role, status, created_at").in("id", uniqueIds);
     return (profs || []).map(p => ({
       id: p.id,
       name: p.company_name || p.full_name || p.handle || p.id?.slice(0, 8),
@@ -65,7 +66,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
 
   async function loadDuplicates() {
     // Same phone or same device_id
-    const { data } = await supabase.from("profiles").select("id, full_name, handle, company_name, phone, role, created_at").not("phone", "is", null).order("phone");
+    const { data } = await adminDb.from("profiles").select("id, full_name, handle, company_name, phone, role, created_at").not("phone", "is", null).order("phone");
     const list = data || [];
     const phoneMap = {};
     list.forEach(p => {
@@ -81,7 +82,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
   }
 
   async function loadLoginHistory(userId) {
-    const { data } = await supabase.from("login_history").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] }));
+    const { data } = await adminDb.from("login_history").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] }));
     setLoginHistory(data || []);
   }
 
@@ -108,7 +109,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
 
   async function resolveReport(id) {
     setBusy(id);
-    await supabase.from("user_reports").update({ resolved: true }).eq("id", id).catch(() => {});
+    await adminDb.from("user_reports").update({ resolved: true }).eq("id", id).catch(() => {});
     setItems(prev => prev.map(i => i.id === id ? { ...i, resolved: true } : i));
     showToast("Marked as resolved");
     setBusy(null);
@@ -240,7 +241,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
                   className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
                 <button onClick={async () => {
                   setBusy("search");
-                  const { data: p } = await supabase.from("profiles").select("id").or(`id.eq.${search},handle.eq.${search.replace("@", "")}`).single().catch(() => ({ data: null }));
+                  const { data: p } = await adminDb.from("profiles").select("id").or(`id.eq.${search},handle.eq.${search.replace("@", "")}`).single().catch(() => ({ data: null }));
                   if (p) { setSelected(p); await loadLoginHistory(p.id); }
                   else showToast("User not found", "error");
                   setBusy(null);

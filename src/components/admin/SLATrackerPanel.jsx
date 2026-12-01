@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Timer, RefreshCw, Loader2, AlertTriangle, CheckCircle,
   XCircle, ChevronDown, ChevronUp, ArrowRight,
@@ -87,26 +88,26 @@ export default function SLATrackerPanel({ showToast, setActiveTab }) {
     try {
       const [kycRes, payoutRes, disputeRes, fraudRes] = await Promise.all([
         // KYC: pending submissions
-        supabase.from("kyc_submissions")
+        adminDb.from("kyc_submissions")
           .select("id, user_name, user_handle, created_at")
           .eq("status", "pending")
           .order("created_at", { ascending: true }),
 
         // Payout: pending requests
-        supabase.from("payout_requests")
+        adminDb.from("payout_requests")
           .select("id, creator_name, creator_handle, amount, created_at")
           .eq("status", "pending")
           .order("created_at", { ascending: true }),
 
         // Disputes: pending admin_approvals of type Dispute
-        supabase.from("admin_approvals")
+        adminDb.from("admin_approvals")
           .select("id, target, description, created_at")
           .ilike("type", "%dispute%")
           .eq("status", "pending")
           .order("created_at", { ascending: true }),
 
         // Fraud flags: pending admin_approvals of type Fraud Flag
-        supabase.from("admin_approvals")
+        adminDb.from("admin_approvals")
           .select("id, target, description, created_at")
           .eq("type", "Fraud Flag")
           .eq("status", "pending")

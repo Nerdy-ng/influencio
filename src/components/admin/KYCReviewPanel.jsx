@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   CheckCircle, XCircle, Clock, Eye, ChevronDown, ChevronUp,
   User, FileText, AlertCircle, RefreshCw, Loader2,
@@ -41,7 +42,7 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
 
   async function loadSubmissions() {
     setLoading(true);
-    const q = supabase.from("kyc_submissions").select("*").order("created_at", { ascending: false });
+    const q = adminDb.from("kyc_submissions").select("*").order("created_at", { ascending: false });
     if (filter !== "all") q.eq("status", filter);
     const { data, error } = await q;
     if (error) showToast?.("Failed to load KYC submissions", "error");
@@ -52,22 +53,22 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
   async function handleApprove(sub) {
     setProcessing(sub.id);
     const now = new Date().toISOString();
-    const { error: kErr } = await supabase.from("kyc_submissions").update({
+    const { error: kErr } = await adminDb.from("kyc_submissions").update({
       status: "approved",
       reviewed_by: adminName,
       reviewed_at: now,
       updated_at: now,
     }).eq("id", sub.id);
     if (!kErr) {
-      await supabase.from("profiles").update({ verified: true }).eq("id", sub.user_id);
-      await supabase.from("notifications").insert({
+      await adminDb.from("profiles").update({ verified: true }).eq("id", sub.user_id);
+      await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_approved",
         message: "Your identity verification has been approved! Your wallet is now active.",
         read: false,
         created_at: now,
       });
-      await supabase.from("email_logs").insert({
+      await adminDb.from("email_logs").insert({
         to_email:     sub.user_handle ? `${sub.user_handle}@brandior` : sub.user_name,
         to_name:      sub.user_name,
         subject:      "Your Brandior identity has been verified ✅",
@@ -92,7 +93,7 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
     if (!rejectReason.trim()) { showToast?.("Please enter a rejection reason", "error"); return; }
     setProcessing(sub.id);
     const now = new Date().toISOString();
-    const { error: kErr } = await supabase.from("kyc_submissions").update({
+    const { error: kErr } = await adminDb.from("kyc_submissions").update({
       status: "rejected",
       rejection_reason: rejectReason.trim(),
       reviewed_by: adminName,
@@ -100,14 +101,14 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
       updated_at: now,
     }).eq("id", sub.id);
     if (!kErr) {
-      await supabase.from("notifications").insert({
+      await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_rejected",
         message: `Your identity verification was not approved. Reason: ${rejectReason.trim()}`,
         read: false,
         created_at: now,
       });
-      await supabase.from("email_logs").insert({
+      await adminDb.from("email_logs").insert({
         to_email:     sub.user_handle ? `${sub.user_handle}@brandior` : sub.user_name,
         to_name:      sub.user_name,
         subject:      "Action required: KYC verification update",
@@ -134,7 +135,7 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
     if (!moreInfoMsg.trim()) { showToast?.("Please enter a message", "error"); return; }
     setProcessing(sub.id);
     const now = new Date().toISOString();
-    const { error: kErr } = await supabase.from("kyc_submissions").update({
+    const { error: kErr } = await adminDb.from("kyc_submissions").update({
       status: "more_info",
       rejection_reason: moreInfoMsg.trim(),
       reviewed_by: adminName,
@@ -142,7 +143,7 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
       updated_at: now,
     }).eq("id", sub.id);
     if (!kErr) {
-      await supabase.from("notifications").insert({
+      await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_more_info",
         message: `Additional information needed for your KYC: ${moreInfoMsg.trim()}`,

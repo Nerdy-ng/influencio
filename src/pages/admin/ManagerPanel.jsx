@@ -8,6 +8,7 @@ import {
   MessageSquare, Send
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb, attachProfiles } from "../../lib/adminDb";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
@@ -139,7 +140,7 @@ export default function ManagerPanel() {
 
       const [
         { data: profiles },
-        { data: collabs },
+        { data: rawCollabs },
         { data: flags },
         { data: reqData },
         { data: teamData },
@@ -147,21 +148,23 @@ export default function ManagerPanel() {
         { count: reviewedToday },
         { count: openTickets },
         { data: weeklyCollabs },
-        { data: collabsAll },
+        { data: rawCollabsAll },
         { data: flagStats },
       ] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, company_name, handle, role, tier, location, created_at, status, verified').order('created_at', { ascending: false }).limit(100),
-        supabase.from('collabs').select('id, content_type, total_amount, status, created_at, brand_id, creator_id, brand:profiles!brand_id(company_name, full_name)').order('created_at', { ascending: false }).limit(50),
-        supabase.from('admin_approvals').select('*').ilike('type', 'Flag%').order('created_at', { ascending: false }).limit(100),
-        supabase.from('admin_approvals').select('*').eq('requester_role', 'Staff').not('type', 'ilike', 'Flag%').eq('status', 'pending').order('created_at', { ascending: false }).limit(100),
-        supabase.from('admin_users').select('id, name, email, role').ilike('role', 'Staff'),
-        supabase.from('admin_approvals').select('type, target, status, reviewed_at, requester_name').neq('status', 'pending').order('reviewed_at', { ascending: false }).limit(5),
-        supabase.from('admin_approvals').select('*', { count: 'exact', head: true }).neq('status', 'pending').gte('reviewed_at', todayStart.toISOString()),
-        supabase.from('support_tickets').select('*', { count: 'exact', head: true }).eq('status', 'open'),
-        supabase.from('collabs').select('created_at').gte('created_at', sevenDaysAgo),
-        supabase.from('collabs').select('creator_id, brand_id, total_amount, creator:profiles!creator_id(full_name, company_name), brand:profiles!brand_id(full_name, company_name)').limit(500),
-        supabase.from('admin_approvals').select('status').ilike('type', 'Flag%').gte('created_at', sevenDaysAgo),
+        adminDb.from('profiles').select('id, full_name, company_name, handle, role, tier, location, created_at, status, verified').order('created_at', { ascending: false }).limit(100),
+        adminDb.from('collabs').select('id, content_type, total_amount, status, created_at, brand_id, creator_id').order('created_at', { ascending: false }).limit(50),
+        adminDb.from('admin_approvals').select('*').ilike('type', 'Flag%').order('created_at', { ascending: false }).limit(100),
+        adminDb.from('admin_approvals').select('*').eq('requester_role', 'Staff').not('type', 'ilike', 'Flag%').eq('status', 'pending').order('created_at', { ascending: false }).limit(100),
+        adminDb.from('admin_users').select('id, name, email, role').ilike('role', 'Staff'),
+        adminDb.from('admin_approvals').select('type, target, status, reviewed_at, requester_name').neq('status', 'pending').order('reviewed_at', { ascending: false }).limit(5),
+        adminDb.from('admin_approvals').select('*', { count: 'exact', head: true }).neq('status', 'pending').gte('reviewed_at', todayStart.toISOString()),
+        adminDb.from('support_tickets').select('*', { count: 'exact', head: true }).eq('status', 'open'),
+        adminDb.from('collabs').select('created_at').gte('created_at', sevenDaysAgo),
+        adminDb.from('collabs').select('creator_id, brand_id, total_amount').limit(500),
+        adminDb.from('admin_approvals').select('status').ilike('type', 'Flag%').gte('created_at', sevenDaysAgo),
       ]);
+      const collabs = rawCollabs && await attachProfiles(rawCollabs, 'brand_id', 'brand', 'company_name, full_name');
+      const collabsAll = rawCollabsAll && await attachProfiles(await attachProfiles(rawCollabsAll, 'creator_id', 'creator', 'full_name, company_name'), 'brand_id', 'brand', 'full_name, company_name');
 
       if (profiles) {
         setUsers(profiles.map(p => ({
@@ -221,7 +224,7 @@ export default function ManagerPanel() {
       if (teamData) {
         const teamIds = teamData.map(m => m.id);
         const { data: taskCounts } = teamIds.length
-          ? await supabase.from('staff_tasks').select('assigned_to').in('assigned_to', teamIds).neq('status', 'Done')
+          ? await adminDb.from('staff_tasks').select('assigned_to').in('assigned_to', teamIds).neq('status', 'Done')
           : { data: [] };
         setTeamMembers(teamData.map(m => ({
           name: m.name, email: m.email,
@@ -304,7 +307,7 @@ export default function ManagerPanel() {
   const handleContentAction = async (id, action) => {
     const managerName = managerUser?.name || 'Manager';
     setFlaggedContent((prev) => prev.map((f) => f.id === id ? { ...f, status: action } : f));
-    await supabase.from('admin_approvals').update({ status: action, reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id);
+    await adminDb.from('admin_approvals').update({ status: action, reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id);
     if (action === "escalated") showToast("Escalated to admin for review.", "info");
     else showToast(`Content ${action === "approved" ? "approved and kept" : "removed"} successfully.`);
   };
@@ -316,12 +319,12 @@ export default function ManagerPanel() {
     setStaffRequestHistory((prev) => [{ ...req, decision: action, reviewedAt: "Just now" }, ...prev]);
     if (action === "escalated" && req) {
       await Promise.all([
-        supabase.from('admin_approvals').update({ status: 'escalated', reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id),
-        supabase.from('admin_approvals').insert({ requester_name: managerName, requester_role: 'Manager', type: req.type, description: req.description, target: req.target, status: 'pending' }),
+        adminDb.from('admin_approvals').update({ status: 'escalated', reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id),
+        adminDb.from('admin_approvals').insert({ requester_name: managerName, requester_role: 'Manager', type: req.type, description: req.description, target: req.target, status: 'pending' }),
       ]);
       showToast("Escalated to admin approval queue.", "info");
     } else {
-      await supabase.from('admin_approvals').update({ status: action, reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id);
+      await adminDb.from('admin_approvals').update({ status: action, reviewed_by: managerName, reviewed_at: new Date().toISOString() }).eq('id', id);
       showToast(`Request ${action}.`);
     }
   };
@@ -333,7 +336,7 @@ export default function ManagerPanel() {
     const job = jobs.find(j => j.id === jobId);
     setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: action === 'approve' ? 'active' : 'flagged' } : j));
     if (job?.fullId) {
-      await supabase.from('collabs').update({ status: newStatus }).eq('id', job.fullId);
+      await adminDb.from('collabs').update({ status: newStatus }).eq('id', job.fullId);
     }
     showToast(`Collab ${action}d.`);
   };

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { Wallet, Search, RotateCcw, Plus, Minus, Snowflake, ArrowRightLeft } from "lucide-react";
 
@@ -21,7 +22,7 @@ export default function WalletManagementPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("profiles").select("id, full_name, company_name, handle, role, wallet_balance, restrictions").order("wallet_balance", { ascending: false });
+    const { data } = await adminDb.from("profiles").select("id, full_name, company_name, handle, role, wallet_balance, restrictions").order("wallet_balance", { ascending: false });
     setWallets((data || []).map(p => ({
       ...p,
       displayName: p.company_name || p.full_name || p.handle || p.id?.slice(0, 8),
@@ -34,7 +35,7 @@ export default function WalletManagementPanel({ showToast, auditLog }) {
 
   async function loadTxHistory(userId) {
     setTxLoading(true);
-    const { data } = await supabase.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(50);
+    const { data } = await adminDb.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(50);
     setTxHistory(data || []);
     setTxLoading(false);
   }

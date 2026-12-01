@@ -2,9 +2,17 @@ import { useState, useEffect, useRef } from "react";
 import {
   X, CheckCircle, Star, DollarSign, Briefcase, Clock, Ban,
   RefreshCw, LogOut, MessageSquareOff, CreditCard, Send, Trash2,
-  MoreVertical, ChevronRight, ShieldOff, Image, Plus, Loader2,
+  MoreVertical, ChevronRight, ShieldOff, Image, Plus, Loader2, Copy, Check,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
+import { toSocialList } from "../../lib/socials";
+import { getAdminToken } from "../../lib/adminAuth";
+
+function fmtDateTime(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 
 function timeAgo(iso) {
   if (!iso) return "—";
@@ -84,6 +92,7 @@ export default function UserDetailModal({ user, onClose, onAction }) {
   const moreRef = useRef(null);
   const [pitchGrant, setPitchGrant] = useState("");
   const [grantingPitches, setGrantingPitches] = useState(false);
+  const [grantError, setGrantError] = useState("");
 
   useEffect(() => {
     function handleClick(e) {
@@ -99,14 +108,14 @@ export default function UserDetailModal({ user, onClose, onAction }) {
       setLoading(true);
       const idField = isCreator ? "creator_id" : "brand_id";
       const [profileRes, collabRes, referralRes, ratingRes] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", user.id).single(),
-        supabase.from("collabs")
+        adminDb.from("profiles").select("*").eq("id", user.id).single(),
+        adminDb.from("collabs")
           .select("id, content_type, status, total_amount, creator_payout, platform_fee, payment_status, created_at, updated_at")
           .eq(idField, user.id).order("created_at", { ascending: false }).limit(30),
-        supabase.from("referrals")
+        adminDb.from("referrals")
           .select("id, referee_name, status, amount, created_at")
           .eq("referrer_id", user.id).order("created_at", { ascending: false }).limit(20),
-        supabase.from("collab_ratings")
+        adminDb.from("collab_ratings")
           .select("*").eq("reviewer_id", user.id)
           .order("created_at", { ascending: false }).limit(20),
       ]);
@@ -117,8 +126,8 @@ export default function UserDetailModal({ user, onClose, onAction }) {
 
       if (isCreator) {
         const [rateCardRes, pitchRes] = await Promise.all([
-          supabase.from("rate_cards").select("*").eq("creator_id", user.id).single(),
-          supabase.from("job_applications")
+          adminDb.from("rate_cards").select("*").eq("creator_id", user.id).single(),
+          adminDb.from("job_applications")
             .select("id, pitch, rate, status, created_at")
             .eq("creator_id", user.id).order("created_at", { ascending: false }).limit(30),
         ]);
@@ -130,6 +139,17 @@ export default function UserDetailModal({ user, onClose, onAction }) {
     load();
   }, [user.id]);
 
+  const [copied, setCopied] = useState(false);
+  function copyId() {
+    navigator.clipboard?.writeText(user.id).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {});
+  }
+
+  const auth            = user.auth || {};
+  const email           = user.email || auth.email || profile?.email;
+  const phone           = profile?.phone || auth.phone;
   const restrictions    = profile?.restrictions || {};
   const wallet          = profile?.wallet_balance || 0;
   const extraPitches    = profile?.extra_pitches || 0;
@@ -163,14 +183,18 @@ export default function UserDetailModal({ user, onClose, onAction }) {
     const n = parseInt(pitchGrant, 10);
     if (!n || n < 1) return;
     setGrantingPitches(true);
-    const current = profile?.extra_pitches || 0;
-    const { error } = await supabase
-      .from("profiles")
-      .update({ extra_pitches: current + n })
-      .eq("id", user.id);
-    if (!error) {
-      setProfile(p => ({ ...p, extra_pitches: current + n }));
+    // profiles RLS only lets a user update their own row and the admin panel has no
+    // Supabase session — a direct update silently changed nothing. Use the admin function.
+    const { data, error } = await supabase.functions.invoke("admin-pitch-moderate", {
+      body: { action: "grant_pitches", creator_id: user.id, count: n },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (!error && data?.ok) {
+      setProfile(p => ({ ...p, extra_pitches: data.extra_pitches }));
       setPitchGrant("");
+      setGrantError("");
+    } else {
+      setGrantError(data?.error || error?.message || "Could not grant pitches");
     }
     setGrantingPitches(false);
   }
@@ -216,8 +240,12 @@ export default function UserDetailModal({ user, onClose, onAction }) {
                 ))}
               </div>
               <p className="text-xs text-gray-400 mt-0.5 truncate">
-                {profile?.email || "—"} · {isCreator ? "Creator" : "Brand"} · Joined {user.joined}
+                {email || "—"} · {isCreator ? "Creator" : "Brand"} · Joined {user.joined}
               </p>
+              <button onClick={copyId} title="Copy user ID"
+                className="mt-1 flex items-center gap-1 text-xs font-mono text-gray-400 hover:text-gray-600">
+                {user.id} {copied ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
+              </button>
             </div>
           </div>
 
@@ -342,8 +370,8 @@ export default function UserDetailModal({ user, onClose, onAction }) {
           <Grid2>
             <Field label="Full Name"     value={profile?.full_name} />
             <Field label={isCreator ? "Handle" : "Company"} value={profile?.handle || profile?.company_name} />
-            <Field label="Email"         value={profile?.email} />
-            <Field label="Phone"         value={profile?.phone} />
+            <Field label="Email"         value={email} />
+            <Field label="Phone"         value={phone} />
             <Field label="Location"      value={profile?.location} />
             <Field label="Referral Code" value={profile?.referral_code} mono />
             {profile?.bio && <Field label="Bio" value={profile.bio} full />}
@@ -365,7 +393,37 @@ export default function UserDetailModal({ user, onClose, onAction }) {
             <Field label="Verified"     value={user.verified ? "Yes ✓" : "Not verified"} />
             <Field label="Joined"       value={user.joined} />
             <Field label="Restrictions" value={Object.entries(restrictions).filter(([, v]) => v).map(([k]) => k).join(", ") || "None"} />
+            <Field label="Workspaces"   value={[profile?.has_creator_access && "Creator", profile?.has_brand_access && "Brand"].filter(Boolean).join(" + ") || "—"} />
+            <Field label="Active workspace" value={profile?.active_workspace} />
           </Grid2>
+        </Section>
+        <Section title="Sign-in">
+          <Grid2>
+            <Field label="Signed up"       value={fmtDateTime(auth.created_at || profile?.created_at)} />
+            <Field label="Last sign-in"    value={auth.last_sign_in_at ? `${fmtDateTime(auth.last_sign_in_at)} (${timeAgo(auth.last_sign_in_at)})` : "Never"} />
+            <Field label="Email confirmed" value={auth.email_confirmed_at ? fmtDateTime(auth.email_confirmed_at) : (user.auth ? "Not confirmed" : "—")} />
+            <Field label="Sign-in method"  value={(auth.providers || []).join(", ")} />
+            <Field label="Profile last updated" value={fmtDateTime(profile?.updated_at)} />
+            <Field label="Force logout at" value={fmtDateTime(profile?.force_logout_at)} />
+          </Grid2>
+        </Section>
+        <Section title="Verification & Setup">
+          <div className="flex flex-wrap gap-2">
+            {[
+              ["Profile complete",   profile?.profile_complete],
+              ["KYC",                profile?.kyc_verified],
+              ["Identity",           profile?.identity_verified],
+              ["IdentifyOrg",        profile?.identifyorg_verified],
+              ["Phone verified",     !!profile?.phone_verified_at],
+              ["Payout account",     (profile?.payout_accounts || []).length > 0],
+              ...(isCreator ? [["Available for hire", profile?.available_for_hire]] : []),
+            ].map(([label, ok]) => (
+              <span key={label} className="text-xs font-semibold px-2.5 py-1 rounded-full"
+                style={ok ? { backgroundColor: "#dcfce7", color: "#16a34a" } : { backgroundColor: "#f1f5f9", color: "#64748b" }}>
+                {ok ? "✓" : "✗"} {label}
+              </span>
+            ))}
+          </div>
         </Section>
       </div>
     );
@@ -425,7 +483,10 @@ export default function UserDetailModal({ user, onClose, onAction }) {
   function renderSocialNiches() {
     const niches  = profile?.niches || [];
     const skills  = profile?.skills || [];
-    const socials = profile?.socials || profile?.social_accounts || {};
+    // Manual handle map or legacy array → { platform: handle } for filled ones only
+    const socials = Object.fromEntries(
+      toSocialList(profile?.socials || profile?.social_accounts).filter(s => s.handle).map(s => [s.label, s.handle])
+    );
     return (
       <div>
         <Section title="Niches">
@@ -544,6 +605,7 @@ export default function UserDetailModal({ user, onClose, onAction }) {
               Grant pitches
             </button>
           </div>
+          {grantError && <p className="text-xs text-red-500 mt-2">{grantError}</p>}
         </Section>
         {pitches.length > 0 && (
           <Section title={`Recent Pitches (${pitches.length})`}>

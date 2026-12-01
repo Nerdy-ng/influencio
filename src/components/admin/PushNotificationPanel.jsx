@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Send, Users, CheckCircle, AlertTriangle, Bell, Clock, RotateCcw, Briefcase, User } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
@@ -58,7 +59,7 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
 
   const loadHistory = useCallback(async () => {
     setHistLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("notifications")
       .select("id, title, body, created_at, user_id")
       .eq("type", "admin")
@@ -71,7 +72,7 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
   useEffect(() => { loadHistory(); }, [loadHistory]);
 
   async function fetchProfiles() {
-    let query = supabase
+    let query = adminDb
       .from("profiles")
       .select("id, full_name, company_name, push_token, role")
       .not("push_token", "is", null);
@@ -81,7 +82,7 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
     } else if (target === "creator") {
       query = query.in("role", ["creator", "Talent", "talent"]);
     } else if (target === "user") {
-      const { data: profile } = await supabase
+      const { data: profile } = await adminDb
         .from("profiles")
         .select("id, full_name, company_name, push_token, role")
         .ilike("email", email.trim())
@@ -120,7 +121,7 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
       const { sent, errors, errorMessages } = await sendThroughExpo(tokens, title.trim(), body.trim());
 
       // In-app notifications (best-effort)
-      await supabase.from("notifications").insert(
+      await adminDb.from("notifications").insert(
         profiles.map(p => ({
           user_id: p.id,
           title:   title.trim(),

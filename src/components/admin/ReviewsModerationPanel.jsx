@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Star, RotateCcw, Search, Trash2, EyeOff, Eye, Award } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -26,12 +27,12 @@ export default function ReviewsModerationPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("reviews").select("*").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("reviews").select("*").order("created_at", { ascending: false });
     const list = rows || [];
     const ids = [...new Set(list.flatMap(r => [r.reviewer_id, r.creator_id, r.brand_id]).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, company_name, handle").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, company_name, handle").in("id", ids);
       (profs || []).forEach(p => { nameMap[p.id] = p.company_name || p.full_name || p.handle || "User"; });
     }
     setReviews(list.map(r => ({
@@ -47,22 +48,22 @@ export default function ReviewsModerationPanel({ showToast, auditLog }) {
   async function action(type, id) {
     setBusy(id);
     if (type === "delete") {
-      await supabase.from("reviews").delete().eq("id", id);
+      await adminDb.from("reviews").delete().eq("id", id);
       setReviews(prev => prev.filter(r => r.id !== id));
       auditLog?.("delete_review", "review", id);
       showToast("Review deleted");
     } else if (type === "hide") {
-      await supabase.from("reviews").update({ hidden: true }).eq("id", id);
+      await adminDb.from("reviews").update({ hidden: true }).eq("id", id);
       setReviews(prev => prev.map(r => r.id === id ? { ...r, hidden: true } : r));
       auditLog?.("hide_review", "review", id);
       showToast("Review hidden");
     } else if (type === "restore") {
-      await supabase.from("reviews").update({ hidden: false }).eq("id", id);
+      await adminDb.from("reviews").update({ hidden: false }).eq("id", id);
       setReviews(prev => prev.map(r => r.id === id ? { ...r, hidden: false } : r));
       showToast("Review restored");
     } else if (type === "feature") {
       const r = reviews.find(r => r.id === id);
-      await supabase.from("reviews").update({ featured: !r?.featured }).eq("id", id);
+      await adminDb.from("reviews").update({ featured: !r?.featured }).eq("id", id);
       setReviews(prev => prev.map(rv => rv.id === id ? { ...rv, featured: !rv.featured } : rv));
       showToast(r?.featured ? "Removed from featured" : "Added to featured");
     }

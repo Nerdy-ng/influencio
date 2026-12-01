@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Bell, Send, RotateCcw, Clock, Users } from "lucide-react";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 async function deliverPush(audience, userId, title, body) {
-  let query = supabase.from("profiles").select("id, push_token, role").not("push_token", "is", null);
+  let query = adminDb.from("profiles").select("id, push_token, role").not("push_token", "is", null);
   if (audience === "brand")   query = query.in("role", ["brand", "Brand"]);
   if (audience === "creator") query = query.in("role", ["creator", "Talent", "talent"]);
   if (audience === "individual" && userId) query = query.eq("id", userId);
@@ -54,7 +55,7 @@ export default function NotificationsPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("admin_notifications").select("*").order("created_at", { ascending: false }).limit(50).catch(() => ({ data: [] }));
+    const { data } = await adminDb.from("admin_notifications").select("*").order("created_at", { ascending: false }).limit(50).catch(() => ({ data: [] }));
     setSent(data || []);
     setLoading(false);
   }
@@ -77,7 +78,7 @@ export default function NotificationsPanel({ showToast, auditLog }) {
       status:     scheduleAt ? "scheduled" : "sent",
       created_at: new Date().toISOString(),
     };
-    await supabase.from("admin_notifications").insert(payload).catch(() => {});
+    await adminDb.from("admin_notifications").insert(payload).catch(() => {});
     // Deliver immediately via Expo if not scheduled
     if (!scheduleAt) {
       await deliverPush(audience, userId, stripInjection(title), stripInjection(body));

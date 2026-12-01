@@ -19,6 +19,7 @@ import CmsEditor from "../../components/admin/CmsEditor";
 import PushNotificationPanel from "../../components/admin/PushNotificationPanel";
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
+import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
 import CollaborationPanel     from "../../components/admin/CollaborationPanel";
 import MessagingModerationPanel from "../../components/admin/MessagingModerationPanel";
@@ -62,6 +63,7 @@ import { LOGO_SLOTS, getLogo, uploadLogoFile, removeLogoFromDB } from "../../lib
 import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue, KEYS as SETTING_KEYS } from "../../lib/siteSettings";
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { saveProfile } from "../../lib/profile";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
@@ -184,6 +186,7 @@ const NAV_ITEMS = [
   { id: "users",     label: "Users",      Icon: Users },
   { id: "algo-control", label: "Algorithm Control", Icon: SlidersHorizontal },
   { id: "jobs",           label: "Collabs",       Icon: Briefcase },
+  { id: "job-posts",      label: "Job Posts",     Icon: Briefcase },
   { id: "pitches",        label: "Pitches",       Icon: Send },
   { id: "messaging",      label: "Messaging",     Icon: MessageSquare },
   { id: "disputes2",      label: "Disputes",      Icon: Scale, badge: true, badgeColor: "#ef4444" },
@@ -234,7 +237,7 @@ const NAV_ITEMS = [
 
 const NAV_GROUPS = [
   { title: "Dashboard", items: ["overview", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
-  { title: "Community", items: ["users", "rankings", "jobs", "pitches", "messaging"] },
+  { title: "Community", items: ["users", "rankings", "jobs", "job-posts", "pitches", "messaging"] },
   { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "pitch-settings", "payments", "refunds", "commission"] },
   { title: "Trust",     items: ["disputes2", "reviews", "ai-police", "trust-safety", "kyc", "fraud", "marketplace", "referrals2"] },
   { title: "Platform",  items: ["announcements", "promo-codes", "notifications2", "cms2", "push", "ai-controls", "discovery", "categories", "support2", "rate-cards", "email-log", "email-notifs"] },
@@ -246,7 +249,7 @@ const NAV_GROUPS = [
 const NAV_DOMAINS = [
   { id: "overview",     label: "Overview",        items: ["overview", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { id: "users",        label: "Users",           items: ["users", "kyc", "referrals2"] },
-  { id: "collabs",      label: "Collabs",         items: ["jobs", "pitches", "messaging", "disputes2"] },
+  { id: "collabs",      label: "Collabs",         items: ["jobs", "job-posts", "pitches", "messaging", "disputes2"] },
   { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "payments"] },
   { id: "marketplace",  label: "Marketplace",     items: ["marketplace", "rate-cards", "categories", "algo-control", "reviews"] },
   { id: "comms",        label: "Comms",           items: ["announcements", "promo-codes", "notifications2", "push", "email-notifs", "email-log"] },
@@ -386,11 +389,11 @@ export default function AdminPanel() {
   const [activeLegalDoc, setActiveLegalDoc] = useState('terms')
 
   async function loadLegalDocs() {
-    const { data } = await supabase
+    const { data } = await adminDb
       .from('cms_content')
       .select('id, type, content')
       .in('type', ['terms', 'privacy', 'cookies'])
-      .eq('status', 'published')
+      .eq('active', true)
       .order('updated_at', { ascending: false })
     if (!data?.length) return
     const map = {}
@@ -407,10 +410,10 @@ export default function AdminPanel() {
     const saves = Object.entries(legalDocs).map(async ([type, content]) => {
       const id = legalDocIds[type]
       if (id) {
-        return supabase.from('cms_content').update({ content, updated_at: new Date().toISOString() }).eq('id', id)
+        return adminDb.from('cms_content').update({ content, updated_at: new Date().toISOString() }).eq('id', id)
       }
-      const { data } = await supabase.from('cms_content').insert({
-        type, title: TITLES[type], content, status: 'published',
+      const { data } = await adminDb.from('cms_content').insert({
+        type, title: TITLES[type], content, active: true,
       }).select('id').single()
       if (data?.id) setLegalDocIds(p => ({ ...p, [type]: data.id }))
     })
@@ -454,7 +457,7 @@ export default function AdminPanel() {
         r.onerror = rej
         r.readAsDataURL(file)
       })
-      await supabase.from('site_settings').upsert({ key: 'marketplace_banner', value: dataUrl, updated_at: new Date().toISOString() })
+      await adminDb.from('site_settings').upsert({ key: 'marketplace_banner', value: dataUrl, updated_at: new Date().toISOString() })
       setMarketplaceBanner(dataUrl)
       try { localStorage.setItem('brandior_marketplace_banner', dataUrl) } catch {}
       window.dispatchEvent(new CustomEvent('brandior:marketplace-banner-updated'))
@@ -469,7 +472,7 @@ export default function AdminPanel() {
   async function handleBannerRemove() {
     setBannerUploading(true)
     try {
-      await supabase.from('site_settings').delete().eq('key', 'marketplace_banner')
+      await adminDb.from('site_settings').delete().eq('key', 'marketplace_banner')
       setMarketplaceBanner('')
       try { localStorage.removeItem('brandior_marketplace_banner') } catch {}
       window.dispatchEvent(new CustomEvent('brandior:marketplace-banner-updated'))
@@ -506,20 +509,20 @@ export default function AdminPanel() {
 
   useEffect(() => { loadLegalDocs() }, [])        // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    supabase.from('tier_config').select('config').eq('id', 'brand_tiers').single()
+    adminDb.from('tier_config').select('config').eq('id', 'brand_tiers').single()
       .then(({ data }) => { if (data?.config) setBrandTiers(data.config) })
-    supabase.from('tier_config').select('config').eq('id', 'referral_config').single()
+    adminDb.from('tier_config').select('config').eq('id', 'referral_config').single()
       .then(({ data }) => { if (data?.config) setReferralConfig(data.config) })
   }, [])
 
   async function saveBrandTiers() {
-    await supabase.from('tier_config').upsert({ id: 'brand_tiers', config: brandTiers, updated_at: new Date().toISOString() })
+    await adminDb.from('tier_config').upsert({ id: 'brand_tiers', config: brandTiers, updated_at: new Date().toISOString() })
     setTierSaved(true)
     setTimeout(() => setTierSaved(false), 2000)
   }
 
   async function saveReferralConfig() {
-    await supabase.from('tier_config').upsert({ id: 'referral_config', config: referralConfig, updated_at: new Date().toISOString() })
+    await adminDb.from('tier_config').upsert({ id: 'referral_config', config: referralConfig, updated_at: new Date().toISOString() })
     setReferralSaved(true)
     setTimeout(() => setReferralSaved(false), 2000)
   }
@@ -593,7 +596,7 @@ export default function AdminPanel() {
 
   async function saveRubiesConfig() {
     setRubiesSaving(true)
-    await supabase.from('site_settings').upsert([
+    await adminDb.from('site_settings').upsert([
       { key: 'rubies_escrow_account',  value: rubiesStatus.escrowAccount,  updated_at: new Date().toISOString() },
       { key: 'rubies_revenue_account', value: rubiesStatus.revenueAccount, updated_at: new Date().toISOString() },
       { key: 'rubies_env',             value: rubiesStatus.env,            updated_at: new Date().toISOString() },
@@ -605,9 +608,9 @@ export default function AdminPanel() {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('site_settings').select('value').eq('key', 'rubies_escrow_account').single(),
-      supabase.from('site_settings').select('value').eq('key', 'rubies_revenue_account').single(),
-      supabase.from('site_settings').select('value').eq('key', 'rubies_env').single(),
+      adminDb.from('site_settings').select('value').eq('key', 'rubies_escrow_account').single(),
+      adminDb.from('site_settings').select('value').eq('key', 'rubies_revenue_account').single(),
+      adminDb.from('site_settings').select('value').eq('key', 'rubies_env').single(),
     ]).then(([e, r, env]) => {
       setRubiesStatus({
         escrowAccount:  e.data?.value  || '',
@@ -635,7 +638,7 @@ export default function AdminPanel() {
   const [appConfigNewItem, setAppConfigNewItem] = useState({ niche_categories: '', content_types: '' })
 
   useEffect(() => {
-    supabase.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
+    adminDb.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
       .then(({ data }) => {
         if (data?.value) {
           try {
@@ -691,7 +694,7 @@ export default function AdminPanel() {
 
   useEffect(() => {
     async function loadOpenDisputeCount() {
-      const { count } = await supabase
+      const { count } = await adminDb
         .from('disputes')
         .select('id', { count: 'exact', head: true })
         .in('status', ['open', 'awaiting_response', 'under_review', 'ai_analyzed']);
@@ -776,11 +779,11 @@ export default function AdminPanel() {
   useEffect(() => {
     async function fetchRealData() {
       // Users from profiles table
-      const { data: profiles } = await supabase.from('profiles').select('*').order('created_at', { ascending: false })
+      const { data: profiles } = await adminDb.from('profiles').select('*').order('created_at', { ascending: false })
       if (profiles && profiles.length > 0) {
         setUsers(profiles.map(p => ({
           id: p.id,
-          name: p.full_name || p.handle || 'Unknown',
+          name: p.full_name || p.company_name || p.handle || 'Unnamed user',
           email: p.email || '',
           phone: p.phone || '',
           handle: p.handle || '',
@@ -793,6 +796,20 @@ export default function AdminPanel() {
           verified: p.verified || false,
           _raw: p,
         })))
+
+        // profiles has no email column and auth.users isn't browser-readable —
+        // pull emails / sign-in info through the admin edge function and merge.
+        supabase.functions.invoke('admin-user-auth-info', {
+          body: {},
+          headers: { 'x-admin-token': getAdminToken() },
+        }).then(({ data, error }) => {
+          if (error || !data?.ok) { console.error('[admin] auth info load failed', error || data); return }
+          setUsers(prev => prev.map(u => {
+            const a = data.users?.[u.id]
+            if (!a) return u
+            return { ...u, email: u.email || a.email || '', phone: u.phone || a.phone || '', auth: a }
+          }))
+        })
       }
 
       // Overview stats — all 21 metrics fetched in parallel
@@ -818,23 +835,23 @@ export default function AdminPanel() {
         { data: escrowData },
         { data: pendingWithdrawData },
       ] = await Promise.all([
-        supabase.from('profiles').select('*', { count: 'exact', head: true }),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).in('role', ['creator', 'talent']).eq('status', 'active'),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'brand').eq('status', 'active'),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).in('role', ['creator', 'talent']).eq('verified', true),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'brand').eq('verified', true),
-        supabase.from('admin_approvals').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-        supabase.from('collabs').select('*', { count: 'exact', head: true }).in('status', ['in_progress', 'delivered', 'revision_requested']),
-        supabase.from('collabs').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-        supabase.from('collabs').select('*', { count: 'exact', head: true }).eq('status', 'completed'),
-        supabase.from('collabs').select('total_amount, platform_fee, creator_payout, payment_status, status'),
-        supabase.from('disputes').select('*', { count: 'exact', head: true }).in('status', ['open', 'pending', 'under_review']),
-        supabase.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()),
-        supabase.from('referrals').select('*', { count: 'exact', head: true }).gte('created_at', monthStart.toISOString()),
-        supabase.from('job_applications').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()),
-        supabase.from('profiles').select('wallet_balance'),
-        supabase.from('collabs').select('creator_payout, payment_status'),
-        supabase.from('payout_requests').select('amount, status').eq('status', 'pending'),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }).in('role', ['creator', 'talent']).eq('status', 'active'),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'brand').eq('status', 'active'),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }).in('role', ['creator', 'talent']).eq('verified', true),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'brand').eq('verified', true),
+        adminDb.from('admin_approvals').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        adminDb.from('collabs').select('*', { count: 'exact', head: true }).in('status', ['in_progress', 'delivered', 'revision_requested']),
+        adminDb.from('collabs').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        adminDb.from('collabs').select('*', { count: 'exact', head: true }).eq('status', 'completed'),
+        adminDb.from('collabs').select('total_amount, platform_fee, creator_payout, payment_status, status'),
+        adminDb.from('disputes').select('*', { count: 'exact', head: true }).in('status', ['open', 'pending', 'under_review']),
+        adminDb.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()),
+        adminDb.from('referrals').select('*', { count: 'exact', head: true }).gte('created_at', monthStart.toISOString()),
+        adminDb.from('job_applications').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()),
+        adminDb.from('profiles').select('wallet_balance'),
+        adminDb.from('collabs').select('creator_payout, payment_status'),
+        adminDb.from('payout_requests').select('amount, status').eq('status', 'pending'),
       ])
 
       const totalGMV = (gmvData || []).filter(r => r.payment_status !== 'unpaid').reduce((s, r) => s + (r.total_amount || 0), 0)
@@ -889,12 +906,12 @@ export default function AdminPanel() {
         { data: recentDeposits },
         { data: recentWithdrawals },
       ] = await Promise.all([
-        supabase.from('profiles').select('created_at').gte('created_at', since.toISOString()),
-        supabase.from('collabs').select('created_at').gte('created_at', since.toISOString()),
-        supabase.from('collabs').select('updated_at').eq('status', 'completed').gte('updated_at', since.toISOString()),
-        supabase.from('collabs').select('created_at, platform_fee').eq('payment_status', 'released').gte('created_at', since.toISOString()),
-        supabase.from('wallet_topups').select('created_at, amount').eq('status', 'completed').gte('created_at', since.toISOString()),
-        supabase.from('payout_requests').select('created_at, amount').gte('created_at', since.toISOString()),
+        adminDb.from('profiles').select('created_at').gte('created_at', since.toISOString()),
+        adminDb.from('collabs').select('created_at').gte('created_at', since.toISOString()),
+        adminDb.from('collabs').select('updated_at').eq('status', 'completed').gte('updated_at', since.toISOString()),
+        adminDb.from('collabs').select('created_at, platform_fee').eq('payment_status', 'released').gte('created_at', since.toISOString()),
+        adminDb.from('wallet_topups').select('created_at, amount').eq('status', 'completed').gte('created_at', since.toISOString()),
+        adminDb.from('payout_requests').select('created_at, amount').gte('created_at', since.toISOString()),
       ])
       setAdminCharts({
         dailySignups:    buildDailyCount(recentProfiles, 'created_at'),
@@ -906,7 +923,7 @@ export default function AdminPanel() {
       })
 
       // Team members
-      const { data: teamRows } = await supabase.from('admin_users').select('*').order('created_at')
+      const { data: teamRows } = await adminDb.from('admin_users').select('*').order('created_at')
       if (teamRows) {
         const mkAvatar = name => (name || 'U').split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase()
         const mkLastLogin = ts => ts ? new Date(ts).toLocaleString('en', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Never'
@@ -917,7 +934,7 @@ export default function AdminPanel() {
       }
 
       // Approvals queue
-      const { data: approvalRows } = await supabase.from('admin_approvals').select('*').eq('status', 'pending').order('created_at', { ascending: false })
+      const { data: approvalRows } = await adminDb.from('admin_approvals').select('*').eq('status', 'pending').order('created_at', { ascending: false })
       if (approvalRows) {
         setApprovals(approvalRows.map(r => ({
           id: r.id, requester: r.requester_name, requesterRole: r.requester_role,
@@ -930,8 +947,8 @@ export default function AdminPanel() {
       // Activity feed from recent platform events
       const actSince = new Date(); actSince.setHours(actSince.getHours() - 72)
       const [{ data: recentUsers }, { data: recentCollabsAct }] = await Promise.all([
-        supabase.from('profiles').select('full_name, company_name, role, created_at').gte('created_at', actSince.toISOString()).order('created_at', { ascending: false }).limit(10),
-        supabase.from('collabs').select('content_type, status, created_at, updated_at').gte('updated_at', actSince.toISOString()).order('updated_at', { ascending: false }).limit(10),
+        adminDb.from('profiles').select('full_name, company_name, role, created_at').gte('created_at', actSince.toISOString()).order('created_at', { ascending: false }).limit(10),
+        adminDb.from('collabs').select('content_type, status, created_at, updated_at').gte('updated_at', actSince.toISOString()).order('updated_at', { ascending: false }).limit(10),
       ])
       const toRelative = ts => {
         const diff = Date.now() - new Date(ts).getTime()
@@ -981,11 +998,11 @@ export default function AdminPanel() {
     setFinLoading(true)
     try {
       const [collabsRes, walletsRes] = await Promise.all([
-        supabase.from('collabs')
+        adminDb.from('collabs')
           .select('id, content_type, total_amount, platform_fee, creator_payout, payment_status, status, created_at, brand_id, creator_id')
           .order('created_at', { ascending: false })
           .limit(200),
-        supabase.from('profiles')
+        adminDb.from('profiles')
           .select('id, full_name, company_name, owner_name, role, wallet_balance, extra_pitches, payout_accounts')
           .order('wallet_balance', { ascending: false })
           .limit(50),
@@ -1098,7 +1115,7 @@ export default function AdminPanel() {
     const current = profile.extra_pitches || 0
     const newTotal = Math.max(0, current + Number(amount))
     await saveProfile(profile.id, { extra_pitches: newTotal })
-    await supabase.from('notifications').insert({
+    await adminDb.from('notifications').insert({
       user_id: profile.id,
       title:   'Pitches added to your account',
       body:    `${Number(amount)} extra pitches have been added by the Brandior team. You now have ${newTotal} extra pitches available.${reason ? ` (${reason})` : ''}`,
@@ -1174,7 +1191,7 @@ export default function AdminPanel() {
 
   const auditLog = (action, targetType, targetId, targetLabel, detail = {}) => {
     const admin = JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}');
-    supabase.from('admin_audit_log').insert({
+    adminDb.from('admin_audit_log').insert({
       admin_name:   admin.name  || 'Admin',
       admin_role:   admin.role  || 'admin',
       action,
@@ -1206,7 +1223,7 @@ export default function AdminPanel() {
       }
     }
     const adminUser = JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}')
-    await supabase.from('admin_approvals').update({ status: action, reviewed_by: adminUser.name || 'Admin', reviewed_at: new Date().toISOString() }).eq('id', id)
+    await adminDb.from('admin_approvals').update({ status: action, reviewed_by: adminUser.name || 'Admin', reviewed_at: new Date().toISOString() }).eq('id', id)
     setApprovals((prev) => prev.filter((a) => a.id !== id));
     setApprovalHistory((prev) => [{ ...item, status: action, reviewedAt: "Just now" }, ...prev]);
     showToast(`Request ${action === "approved" ? "approved" : "rejected"} successfully.`);
@@ -1312,7 +1329,7 @@ export default function AdminPanel() {
   const handleAddTeamMember = async () => {
     if (!newMember.name || !newMember.email || !newMember.role) return;
     const role = newMember.role;
-    const { data: inserted, error } = await supabase.from('admin_users').insert({
+    const { data: inserted, error } = await adminDb.from('admin_users').insert({
       name: newMember.name.trim(), email: newMember.email.trim().toLowerCase(), role, status: 'Active',
     }).select().single()
     if (error) { showToast(error.message || 'Failed to add team member', 'error'); return; }
@@ -1353,7 +1370,7 @@ export default function AdminPanel() {
 
   const handleRemoveTeamMember = async (member) => {
     if (!window.confirm(`Remove ${member.name} (${member.role}) from the team?`)) return;
-    const { error } = await supabase.from('admin_users').delete().eq('id', member.id);
+    const { error } = await adminDb.from('admin_users').delete().eq('id', member.id);
     if (error) { showToast(error.message || 'Failed to remove member', 'error'); return; }
     const role = (member.role || '').toLowerCase();
     if (['admin','super admin','superadmin'].includes(role)) setAdminsList(p => p.filter(m => m.id !== member.id));
@@ -1367,13 +1384,15 @@ export default function AdminPanel() {
     const p   = u._raw || {};
     const term = userSearch.toLowerCase().trim();
     const matchSearch = !term || (() => {
-      if (searchField === 'email')         return (p.email         || '').toLowerCase().includes(term);
-      if (searchField === 'phone')         return (p.phone         || '').toLowerCase().includes(term);
+      if (searchField === 'id')            return u.id.toLowerCase().startsWith(term);
+      if (searchField === 'email')         return (u.email || p.email || '').toLowerCase().includes(term);
+      if (searchField === 'phone')         return (u.phone || p.phone || '').toLowerCase().includes(term);
       if (searchField === 'company_name')  return (p.company_name  || '').toLowerCase().includes(term);
       if (searchField === 'full_name')     return (p.full_name     || '').toLowerCase().includes(term);
       if (searchField === 'referral_code') return (p.referral_code || '').toLowerCase().includes(term);
       if (searchField === 'handle')        return (p.handle        || '').toLowerCase().includes(term);
-      return [p.full_name, p.email, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
+      if (u.id.toLowerCase().startsWith(term)) return true;
+      return [p.full_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
         .some(f => (f || '').toLowerCase().includes(term));
     })();
     const matchRole = userFilter === "Suspended" || userFilter === "Banned"
@@ -1762,8 +1781,8 @@ export default function AdminPanel() {
   }
 
   const renderUsers = () => {
-    const talentCount    = users.filter(u => u.role === "Talent").length;
-    const brandCount     = users.filter(u => u.role === "Brand").length;
+    const talentCount    = users.filter(u => ['Talent', 'talent', 'creator'].includes(u.role)).length;
+    const brandCount     = users.filter(u => ['Brand', 'brand'].includes(u.role)).length;
     const suspendedCount = users.filter(u => u.status === "suspended").length;
     const bannedCount    = users.filter(u => u.status === "banned").length;
 
@@ -1817,6 +1836,7 @@ export default function AdminPanel() {
               className="px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 outline-none bg-gray-50 flex-shrink-0"
               style={{ color: accentColor }}>
               <option value="all">All fields</option>
+              <option value="id">User ID</option>
               <option value="full_name">Name</option>
               <option value="email">Email</option>
               <option value="phone">Phone</option>
@@ -3036,6 +3056,7 @@ export default function AdminPanel() {
     users:            renderUsers,
     jobs:             () => <CollaborationPanel showToast={showToast} auditLog={auditLog} />,
     pitches:          () => <PitchesPanel showToast={showToast} auditLog={auditLog} />,
+    "job-posts":      () => <JobPostsPanel showToast={showToast} />,
     messaging:        () => <MessagingModerationPanel showToast={showToast} auditLog={auditLog} />,
     disputes2:        () => <DisputeCenterPanel showToast={showToast} auditLog={auditLog} />,
     wallets:          () => <WalletManagementPanel showToast={showToast} auditLog={auditLog} />,
@@ -3602,6 +3623,17 @@ const PITCH_FILTERS = [
   { key: 'flagged',   label: 'Flagged',   color: '#7c3aed' },
 ]
 
+// Was referenced by PitchesPanel but never defined — selecting a pitch crashed the panel.
+function ActionBtn({ label, color, onClick, busy, danger }) {
+  return (
+    <button type="button" onClick={onClick} disabled={busy}
+      className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity disabled:opacity-50"
+      style={danger ? { backgroundColor: color, color: '#fff' } : { backgroundColor: `${color}15`, color }}>
+      {label}
+    </button>
+  )
+}
+
 function PitchesPanel({ showToast, auditLog }) {
   const [pitches,  setPitches]  = useState([])
   const [loading,  setLoading]  = useState(true)
@@ -3610,43 +3642,31 @@ function PitchesPanel({ showToast, auditLog }) {
   const [selected, setSelected] = useState(null)
   const [busy,     setBusy]     = useState(false)
 
+  // job_applications is RLS-locked to creator/brand and the admin panel has no Supabase
+  // session — all reads/writes go through the admin-pitch-moderate edge function.
+  async function callPitchFn(body) {
+    const { data, error } = await supabase.functions.invoke('admin-pitch-moderate', {
+      body, headers: { 'x-admin-token': getAdminToken() },
+    })
+    if (error || !data?.ok) throw new Error(data?.error || error?.message || 'Request failed')
+    return data
+  }
+
   async function load() {
     setLoading(true)
-    const { data: rows, error } = await supabase
-      .from('job_applications')
-      .select('id, job_id, creator_id, pitch, rate, status, admin_flags, created_at')
-      .order('created_at', { ascending: false })
-    if (error) { showToast(error.message, 'error'); setLoading(false); return }
-    const list = rows || []
-
-    // Fetch creator names
-    const creatorIds = [...new Set(list.map(r => r.creator_id).filter(Boolean))]
-    let creatorMap = {}
-    if (creatorIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, full_name, handle, extra_pitches')
-        .in('id', creatorIds)
-      ;(profiles || []).forEach(p => { creatorMap[p.id] = p })
+    try {
+      const { pitches: rows } = await callPitchFn({ action: 'list' })
+      const list = (rows || []).map(r => ({
+        ...r,
+        creatorName:    r.creator_name,
+        creatorProfile: { id: r.creator_id, extra_pitches: r.extra_pitches },
+        campaignTitle:  r.brand_name ? `${r.campaign_title} · ${r.brand_name}` : r.campaign_title,
+      }))
+      setPitches(list)
+      setSelected(sel => sel ? (list.find(p => p.id === sel.id) || null) : null)
+    } catch (e) {
+      showToast(`Could not load pitches: ${e.message}`, 'error')
     }
-
-    // Fetch collab/job titles
-    const jobIds = [...new Set(list.map(r => r.job_id).filter(Boolean))]
-    let jobMap = {}
-    if (jobIds.length > 0) {
-      const { data: jobs } = await supabase
-        .from('collabs')
-        .select('id, content_type')
-        .in('id', jobIds)
-      ;(jobs || []).forEach(j => { jobMap[j.id] = j.content_type || 'Campaign' })
-    }
-
-    setPitches(list.map(r => ({
-      ...r,
-      creatorName:    creatorMap[r.creator_id]?.full_name || creatorMap[r.creator_id]?.handle || 'Unknown',
-      creatorProfile: creatorMap[r.creator_id] || null,
-      campaignTitle:  jobMap[r.job_id] || '—',
-    })))
     setLoading(false)
   }
 
@@ -3672,51 +3692,34 @@ function PitchesPanel({ showToast, auditLog }) {
     ])
   )
 
-  async function updatePitch(id, patch) {
+  async function run(body, success) {
     setBusy(true)
-    const { error } = await supabase.from('job_applications').update(patch).eq('id', id)
-    if (error) { showToast(error.message, 'error'); setBusy(false); return }
-    await load()
+    try {
+      await callPitchFn(body)
+      if (success) showToast(success)
+      await load()
+    } catch (e) {
+      showToast(e.message, 'error')
+    }
     setBusy(false)
   }
 
   async function handleDelete(p) {
     if (!window.confirm(`Delete this pitch from ${p.creatorName}? This cannot be undone.`)) return
-    setBusy(true)
-    await supabase.from('job_applications').delete().eq('id', p.id)
-    auditLog?.('delete_pitch', 'pitch', p.id, p.creatorName)
-    showToast('Pitch deleted')
+    await run({ action: 'delete', pitch_id: p.id }, 'Pitch deleted')
     setSelected(null)
-    await load()
-    setBusy(false)
   }
 
-  async function handleFlagAbuse(p) {
-    const current = p.admin_flags || {}
-    const nowFlagged = !current.abuse
-    await updatePitch(p.id, { admin_flags: { ...current, abuse: nowFlagged } })
-    auditLog?.('flag_pitch_abuse', 'pitch', p.id, p.creatorName)
-    showToast(nowFlagged ? 'Pitch flagged for abuse' : 'Abuse flag removed')
+  function handleFlagAbuse(p) {
+    return run({ action: 'toggle_flag', pitch_id: p.id }, p.admin_flags?.abuse ? 'Abuse flag removed' : 'Pitch flagged for abuse')
   }
 
-  async function handleRestore(p) {
-    await updatePitch(p.id, { status: 'pending', admin_flags: { ...(p.admin_flags || {}), restored: true } })
-    auditLog?.('restore_pitch', 'pitch', p.id, p.creatorName)
-    showToast('Pitch restored to pending')
+  function handleRestore(p) {
+    return run({ action: 'restore', pitch_id: p.id }, 'Pitch restored to pending')
   }
 
-  async function handleCreditBack(p) {
-    if (!p.creatorProfile) { showToast('Creator profile not found', 'error'); return }
-    const current = p.creatorProfile.extra_pitches || 0
-    setBusy(true)
-    const { error } = await supabase.from('profiles')
-      .update({ extra_pitches: current + 1 })
-      .eq('id', p.creator_id)
-    if (error) { showToast(error.message, 'error'); setBusy(false); return }
-    auditLog?.('credit_pitch_back', 'pitch', p.id, p.creatorName)
-    showToast(`1 pitch credited back to ${p.creatorName}`)
-    await load()
-    setBusy(false)
+  function handleCreditBack(p) {
+    return run({ action: 'grant_pitches', creator_id: p.creator_id, count: 1, pitch_id: p.id }, `1 pitch credited back to ${p.creatorName}`)
   }
 
   const fmtDate = d => d ? new Date(d).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
@@ -3775,10 +3778,10 @@ function PitchesPanel({ showToast, auditLog }) {
       </div>
 
       {/* List + Detail */}
-      <div className="flex gap-4" style={{ minHeight: 500 }}>
+      <div className="flex flex-col lg:flex-row gap-4" style={{ minHeight: 500 }}>
 
         {/* List */}
-        <div className="w-80 flex-shrink-0 space-y-2 overflow-y-auto" style={{ maxHeight: 700 }}>
+        <div className={`w-full lg:w-80 flex-shrink-0 space-y-2 overflow-y-auto max-h-[60vh] lg:max-h-[700px] ${selected ? 'hidden lg:block' : ''}`}>
           {loading ? (
             <p className="text-sm text-gray-400 text-center py-10">Loading…</p>
           ) : filtered.length === 0 ? (
@@ -3796,7 +3799,7 @@ function PitchesPanel({ showToast, auditLog }) {
                   <p className="text-sm font-semibold text-gray-900 truncate">{p.creatorName}</p>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {p.admin_flags?.abuse && <span className="text-xs px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">Flagged</span>}
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full capitalize" style={ss}>{p.status}</span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full capitalize" style={{ backgroundColor: ss.bg, color: ss.color }}>{p.status}</span>
                   </div>
                 </div>
                 <p className="text-xs text-gray-500 truncate">{p.campaignTitle}</p>
@@ -3809,7 +3812,8 @@ function PitchesPanel({ showToast, auditLog }) {
 
         {/* Detail */}
         {selected ? (
-          <div className="flex-1 rounded-2xl bg-white overflow-y-auto" style={{ border: '1px solid #e2e8f0', maxHeight: 700 }}>
+          <div className="flex-1 min-w-0 rounded-2xl bg-white overflow-y-auto lg:max-h-[700px]" style={{ border: '1px solid #e2e8f0' }}>
+            <button onClick={() => setSelected(null)} className="lg:hidden px-6 pt-4 text-xs font-semibold text-indigo-600">← All pitches</button>
 
             {/* Detail header */}
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
@@ -3826,7 +3830,7 @@ function PitchesPanel({ showToast, auditLog }) {
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-600">Restored</span>
                   )}
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full capitalize"
-                    style={STATUS_STYLE[selected.status] || { bg: '#f1f5f9', color: '#64748b' }}>
+                    style={{ backgroundColor: (STATUS_STYLE[selected.status] || { bg: '#f1f5f9' }).bg, color: (STATUS_STYLE[selected.status] || { color: '#64748b' }).color }}>
                     {selected.status}
                   </span>
                 </div>
@@ -3845,7 +3849,7 @@ function PitchesPanel({ showToast, auditLog }) {
             {/* Detail body */}
             <div className="p-6 space-y-5">
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="bg-gray-50 rounded-xl p-3">
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Proposed Rate</p>
                   <p className="text-base font-black text-gray-800 tabular-nums">₦{Number(selected.rate || 0).toLocaleString()}</p>
@@ -3882,7 +3886,7 @@ function PitchesPanel({ showToast, auditLog }) {
             </div>
           </div>
         ) : (
-          <div className="flex-1 rounded-2xl bg-white flex items-center justify-center" style={{ border: '1px solid #e2e8f0' }}>
+          <div className="hidden lg:flex flex-1 rounded-2xl bg-white items-center justify-center" style={{ border: '1px solid #e2e8f0' }}>
             <div className="text-center">
               <Send className="w-10 h-10 mx-auto mb-2 text-gray-200" />
               <p className="text-sm text-gray-400">Select a pitch to view details</p>

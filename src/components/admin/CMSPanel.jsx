@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { FileText, Plus, Trash2, Save, RotateCcw, ChevronRight } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -24,7 +25,7 @@ export default function CMSPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("cms_content").select("*").eq("type", contentType).order("sort_order", { ascending: true }).catch(() => ({ data: [] }));
+    const { data } = await adminDb.from("cms_content").select("*").eq("type", contentType).order("sort_order", { ascending: true }).catch(() => ({ data: [] }));
     setItems(data || []);
     setSelected(null);
     setIsNew(false);
@@ -57,12 +58,12 @@ export default function CMSPanel({ showToast, auditLog }) {
       updated_at: new Date().toISOString(),
     };
     if (isNew) {
-      const { data } = await supabase.from("cms_content").insert({ ...payload, created_at: new Date().toISOString(), sort_order: items.length }).select().single().catch(() => ({ data: null }));
+      const { data } = await adminDb.from("cms_content").insert({ ...payload, created_at: new Date().toISOString(), sort_order: items.length }).select().single().catch(() => ({ data: null }));
       if (data) setItems(prev => [...prev, data]);
       auditLog?.("cms_create", contentType, null, editing.title);
       showToast("Content created");
     } else {
-      await supabase.from("cms_content").update(payload).eq("id", selected.id).catch(() => {});
+      await adminDb.from("cms_content").update(payload).eq("id", selected.id).catch(() => {});
       setItems(prev => prev.map(i => i.id === selected.id ? { ...i, ...payload } : i));
       auditLog?.("cms_update", contentType, selected.id, editing.title);
       showToast("Saved");
@@ -73,7 +74,7 @@ export default function CMSPanel({ showToast, auditLog }) {
 
   async function deleteItem(id, title) {
     if (!window.confirm(`Delete "${title}"?`)) return;
-    await supabase.from("cms_content").delete().eq("id", id).catch(() => {});
+    await adminDb.from("cms_content").delete().eq("id", id).catch(() => {});
     setItems(prev => prev.filter(i => i.id !== id));
     if (selected?.id === id) { setSelected(null); setIsNew(false); }
     auditLog?.("cms_delete", contentType, id, title);
@@ -81,7 +82,7 @@ export default function CMSPanel({ showToast, auditLog }) {
   }
 
   async function toggleActive(item) {
-    await supabase.from("cms_content").update({ active: !item.active }).eq("id", item.id).catch(() => {});
+    await adminDb.from("cms_content").update({ active: !item.active }).eq("id", item.id).catch(() => {});
     setItems(prev => prev.map(i => i.id === item.id ? { ...i, active: !item.active } : i));
     if (selected?.id === item.id) setEditing(e => ({ ...e, active: !item.active }));
   }

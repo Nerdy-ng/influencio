@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 import { TrendingUp, RotateCcw } from "lucide-react";
 
@@ -45,10 +46,10 @@ export default function AnalyticsPanel() {
       { data: collabs },
       { data: referrals },
     ] = await Promise.all([
-      supabase.from("profiles").select("id, created_at").eq("role", "creator").gte("created_at", since.toISOString()),
-      supabase.from("profiles").select("id, created_at").eq("role", "brand").gte("created_at", since.toISOString()),
-      supabase.from("collabs").select("id, status, created_at, total_amount").gte("created_at", since.toISOString()),
-      supabase.from("referrals").select("id, created_at").gte("created_at", since.toISOString()).catch(() => ({ data: [] })),
+      adminDb.from("profiles").select("id, created_at").eq("role", "creator").gte("created_at", since.toISOString()),
+      adminDb.from("profiles").select("id, created_at").eq("role", "brand").gte("created_at", since.toISOString()),
+      adminDb.from("collabs").select("id, status, created_at, total_amount").gte("created_at", since.toISOString()),
+      adminDb.from("referrals").select("id, created_at").gte("created_at", since.toISOString()).catch(() => ({ data: [] })),
     ]);
 
     const c = creators || [];
@@ -79,7 +80,7 @@ export default function AnalyticsPanel() {
     setReferralData(buildMonthlyCount(r));
 
     // Niche distribution
-    const { data: nicheProfiles } = await supabase.from("profiles").select("niches").eq("role", "creator").not("niches", "is", null);
+    const { data: nicheProfiles } = await adminDb.from("profiles").select("niches").eq("role", "creator").not("niches", "is", null);
     const nicheCount = {};
     (nicheProfiles || []).forEach(p => {
       const niches = Array.isArray(p.niches) ? p.niches : Object.keys(p.niches || {});

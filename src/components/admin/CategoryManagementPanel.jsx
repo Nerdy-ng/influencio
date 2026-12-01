@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { Tag, Plus, Trash2, Save, RotateCcw } from "lucide-react";
 
@@ -24,7 +25,7 @@ export default function CategoryManagementPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("key, value").in("key", CATEGORY_TYPES.map(t => `cat_${t.key}`));
+    const { data } = await adminDb.from("site_settings").select("key, value").in("key", CATEGORY_TYPES.map(t => `cat_${t.key}`));
     const obj = {};
     CATEGORY_TYPES.forEach(t => { obj[t.key] = []; });
     (data || []).forEach(r => {
@@ -60,7 +61,7 @@ export default function CategoryManagementPanel({ showToast, auditLog }) {
     }));
     // Read existing app_config to merge niche_categories and content_types
     // (SELECT is allowed by existing public policy — only write goes through EF)
-    const { data: configRow } = await supabase
+    const { data: configRow } = await adminDb
       .from("site_settings").select("value").eq("key", "app_config").single();
     const existing = configRow?.value ? JSON.parse(configRow.value) : {};
     const mergedConfig = {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { Settings, Save, RotateCcw, AlertTriangle, Server } from "lucide-react";
 
@@ -36,8 +37,8 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
     setLoading(true);
     const allKeys = [...BOOL_SETTINGS.map(s => `sys_${s.key}`), ...TEXT_SETTINGS.map(s => `sys_${s.key}`)];
     const [{ data: sData }, { data: logs }] = await Promise.all([
-      supabase.from("site_settings").select("key, value").in("key", allKeys),
-      supabase.from("webhook_logs").select("*").order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] })),
+      adminDb.from("site_settings").select("key, value").in("key", allKeys),
+      adminDb.from("webhook_logs").select("*").order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] })),
     ]);
     const obj = {};
     BOOL_SETTINGS.forEach(s => { obj[s.key] = false; });

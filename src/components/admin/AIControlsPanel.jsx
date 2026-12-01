@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Bot, Save, RotateCcw } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -27,7 +28,7 @@ export default function AIControlsPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("key, value").in("key", [...AI_TOGGLES.map(t => t.key), "dispute_prompt_version", "recommendation_prompt_version", "spam_sensitivity"]);
+    const { data } = await adminDb.from("site_settings").select("key, value").in("key", [...AI_TOGGLES.map(t => t.key), "dispute_prompt_version", "recommendation_prompt_version", "spam_sensitivity"]);
     const obj = { ...DEFAULT_SETTINGS };
     (data || []).forEach(r => {
       if (AI_TOGGLES.find(t => t.key === r.key)) obj[r.key] = r.value === true || r.value === "true";
@@ -42,7 +43,7 @@ export default function AIControlsPanel({ showToast, auditLog }) {
   async function save() {
     setSaving(true);
     const upserts = Object.entries(settings).map(([key, value]) => ({ key, value: String(value), updated_at: new Date().toISOString() }));
-    await supabase.from("site_settings").upsert(upserts, { onConflict: "key" }).catch(() => {});
+    await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" }).catch(() => {});
     auditLog?.("update_ai_settings", "ai_controls", null, "AI Controls");
     showToast("AI settings saved");
     setSaving(false);

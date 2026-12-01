@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
+import { adminDb, attachProfiles } from "../../lib/adminDb";
 import { Store, RotateCcw, Search, EyeOff, Eye, Flag, Trash2, CheckSquare } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -21,7 +22,8 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
   const [busy, setBusy]         = useState(null);
 
   async function loadRateCards() {
-    const { data } = await supabase.from("rate_cards").select("*, profiles(id, full_name, handle, status)").order("updated_at", { ascending: false });
+    const { data: raw } = await adminDb.from("rate_cards").select("*").order("updated_at", { ascending: false });
+    const data = await attachProfiles(raw || [], "creator_id", "profiles", "full_name, handle, status");
     setItems((data || []).map(rc => ({
       id: rc.id,
       userId: rc.creator_id,
@@ -36,7 +38,7 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
   }
 
   async function loadPortfolios() {
-    const { data } = await supabase.from("profiles").select("id, full_name, handle, status, portfolio, portfolio_hidden").eq("role", "creator").not("portfolio", "is", null).limit(100);
+    const { data } = await adminDb.from("profiles").select("id, full_name, handle, status, portfolio, portfolio_hidden").eq("role", "creator").not("portfolio", "is", null).limit(100);
     setItems((data || []).map(p => ({
       id: p.id,
       userId: p.id,
@@ -51,7 +53,7 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
   }
 
   async function loadBios() {
-    const { data } = await supabase.from("profiles").select("id, full_name, company_name, handle, role, status, bio, bio_hidden").limit(200);
+    const { data } = await adminDb.from("profiles").select("id, full_name, company_name, handle, role, status, bio, bio_hidden").limit(200);
     setItems((data || []).filter(p => p.bio).map(p => ({
       id: p.id,
       userId: p.id,
@@ -66,7 +68,7 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
   }
 
   async function loadReported() {
-    const { data } = await supabase.from("reported_content").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] }));
+    const { data } = await adminDb.from("reported_content").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] }));
     setItems((data || []).map(r => ({
       id: r.id,
       name: r.reporter_name || "Anonymous",
@@ -93,7 +95,7 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
   async function toggleHide(item) {
     setBusy(item.id);
     if (item._type === "rate_card") {
-      await supabase.from("rate_cards").update({ hidden: !item.hidden }).eq("id", item.id);
+      await adminDb.from("rate_cards").update({ hidden: !item.hidden }).eq("id", item.id);
     } else if (item._type === "portfolio") {
       saveProfile(item.userId, { portfolio_hidden: !item.hidden });
     } else if (item._type === "bio") {
@@ -107,7 +109,7 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
 
   async function resolveReport(id) {
     setBusy(id);
-    await supabase.from("reported_content").update({ resolved: true }).eq("id", id).catch(() => {});
+    await adminDb.from("reported_content").update({ resolved: true }).eq("id", id).catch(() => {});
     setItems(prev => prev.map(i => i.id === id ? { ...i, resolved: true } : i));
     showToast("Marked as resolved");
     setBusy(null);

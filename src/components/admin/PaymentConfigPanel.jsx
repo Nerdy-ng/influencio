@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { CreditCard, Save, RotateCcw, Info, Globe } from "lucide-react";
 
@@ -39,7 +40,7 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("value").eq("key", "app_config").single();
+    const { data } = await adminDb.from("site_settings").select("value").eq("key", "app_config").single();
     const cfg = data?.value ? JSON.parse(data.value) : {};
     setConfig({
       commission_pct:           Number(cfg.platform_commission_pct   ?? DEFAULT_CONFIG.commission_pct),
@@ -66,7 +67,7 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
   async function save() {
     setSaving(true);
     // Load full blob so we never destroy other fields (pitch config etc.)
-    const { data: existing } = await supabase.from("site_settings").select("value").eq("key", "app_config").single();
+    const { data: existing } = await adminDb.from("site_settings").select("value").eq("key", "app_config").single();
     const current = existing?.value ? JSON.parse(existing.value) : {};
     const merged = {
       ...current,

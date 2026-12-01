@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { ArrowUpCircle, RotateCcw, Search, CheckCircle, XCircle, Clock, Info, AlertTriangle } from "lucide-react";
 
@@ -33,7 +34,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase
+    const { data: rows } = await adminDb
       .from("rubies_transactions")
       .select("*")
       .eq("type", "payout")
@@ -44,7 +45,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
     const ids  = [...new Set(list.map(r => r.user_id).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase
+      const { data: profs } = await adminDb
         .from("profiles")
         .select("id, full_name, handle, payout_accounts")
         .in("id", ids);
@@ -64,7 +65,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
   async function handleMarkComplete() {
     if (!selected) return;
     setBusy(true);
-    const { error } = await supabase.from("rubies_transactions")
+    const { error } = await adminDb.from("rubies_transactions")
       .update({ status: "completed", note: adminNote || selected.note || "Marked completed by admin" })
       .eq("id", selected.id);
     if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }
@@ -78,7 +79,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
   async function handleMarkFailed() {
     if (!selected) return;
     setBusy(true);
-    const { error } = await supabase.from("rubies_transactions")
+    const { error } = await adminDb.from("rubies_transactions")
       .update({ status: "failed", note: adminNote || "Marked failed by admin" })
       .eq("id", selected.id);
     if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }

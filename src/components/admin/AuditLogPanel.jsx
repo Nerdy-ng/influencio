@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { RotateCcw, Search, Shield, User, DollarSign, Bell, Star, AlertTriangle } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 
 const ACTION_META = {
   ban_user:        { label: "Banned user",           icon: AlertTriangle, color: "#dc2626" },
@@ -35,7 +36,7 @@ export default function AuditLogPanel() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("admin_audit_log")
       .select("*")
       .order("created_at", { ascending: false })

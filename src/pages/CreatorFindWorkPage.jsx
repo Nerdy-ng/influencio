@@ -178,6 +178,16 @@ export default function CreatorFindWorkPage() {
     })()
   }, [])
 
+  // Lock page scroll behind the mobile filter drawer (position:fixed for iOS Safari)
+  useEffect(() => {
+    if (!filtersOpen) return
+    const scrollY = window.scrollY
+    const body = document.body
+    const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow }
+    Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', overflow: 'hidden' })
+    return () => { Object.assign(body.style, prev); window.scrollTo(0, scrollY) }
+  }, [filtersOpen])
+
   function handleCardClick(job) {
     navigate(`/campaigns/${job.id}`)
   }
@@ -343,18 +353,20 @@ export default function CreatorFindWorkPage() {
             border: '1.5px solid #e9d5ff',
             borderRadius: 999,
             boxShadow: '0 2px 12px rgba(124,58,237,0.07)',
-            padding: '4px 4px 4px 20px',
+            padding: '4px 4px 4px 16px',
           }}
         >
           <Search style={{ width: 18, height: 18, color: 'rgba(124,58,237,0.4)', flexShrink: 0 }} />
+          {/* 16px font: iOS Safari auto-zooms on focus for inputs under 16px */}
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search campaigns by brand or keyword…"
+            placeholder="Search brand or keyword…"
+            enterKeyHint="search"
             style={{
-              flex: 1, border: 'none', outline: 'none', fontSize: 14,
+              flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 16,
               color: '#0e0020', backgroundColor: 'transparent',
-              padding: '10px 12px',
+              padding: '10px 10px',
             }}
           />
           {search && (
@@ -366,9 +378,10 @@ export default function CreatorFindWorkPage() {
             </button>
           )}
           <button
+            className="px-4 sm:px-6"
             style={{
               backgroundColor: purple, color: '#fff', border: 'none', borderRadius: 999,
-              padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+              paddingTop: 10, paddingBottom: 10, fontSize: 14, fontWeight: 700, cursor: 'pointer', flexShrink: 0,
             }}
           >
             Search
@@ -434,7 +447,7 @@ export default function CreatorFindWorkPage() {
 
           {/* Results count + sort */}
           {!loading && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 12px', marginBottom: 16 }}>
               <p style={{ fontSize: 14, color: 'rgba(15,0,32,0.5)' }}>
                 <span style={{ fontWeight: 700, color: '#0e0020' }}>{visible.length}</span>{' '}
                 {visible.length === 1 ? 'opportunity' : 'opportunities'} found
@@ -447,6 +460,9 @@ export default function CreatorFindWorkPage() {
                   Sort by: <strong style={{ color: '#0e0020', marginLeft: 2 }}>{sortLabel}</strong>
                   <ChevronDown style={{ width: 13, height: 13, marginLeft: 2, color: 'rgba(15,0,32,0.4)' }} />
                 </button>
+                {sortOpen && (
+                  <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setSortOpen(false)} />
+                )}
                 {sortOpen && (
                   <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 20, backgroundColor: '#fff', border: '1px solid #e9d5ff', borderRadius: 10, overflow: 'hidden', minWidth: 160, boxShadow: '0 4px 16px rgba(124,58,237,0.1)' }}>
                     {SORT_OPTIONS.map(opt => (
@@ -509,9 +525,9 @@ export default function CreatorFindWorkPage() {
                   <button
                     onClick={e => { e.stopPropagation(); toggleFav(job) }}
                     style={{
-                      position: 'absolute', top: 16, right: 16,
+                      position: 'absolute', top: 8, right: 8,
                       background: 'none', border: 'none', cursor: 'pointer',
-                      padding: 4, lineHeight: 0,
+                      padding: 10, lineHeight: 0,
                     }}
                     aria-label={isFaved ? 'Remove from favourites' : 'Save to favourites'}
                   >
@@ -526,12 +542,13 @@ export default function CreatorFindWorkPage() {
                   </button>
 
                   {/* Card body */}
-                  <div style={{ display: 'flex', gap: 16, padding: '20px 52px 20px 20px' }}>
+                  <div className="flex gap-3 p-4 pr-11 sm:gap-4 sm:p-5 sm:pr-[52px]">
 
                     {/* Brand icon */}
                     <div
+                      className="w-11 h-11 sm:w-[52px] sm:h-[52px]"
                       style={{
-                        width: 52, height: 52, borderRadius: 12, flexShrink: 0,
+                        borderRadius: 12, flexShrink: 0,
                         backgroundColor: bgColor,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         fontWeight: 900, fontSize: 16, color: '#fff',
@@ -546,7 +563,7 @@ export default function CreatorFindWorkPage() {
 
                       {/* Title + type badge */}
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-                        <h3 style={{ fontSize: 16, fontWeight: 800, color: '#0e0020', lineHeight: 1.2, margin: 0 }}>
+                        <h3 style={{ fontSize: 16, fontWeight: 800, color: '#0e0020', lineHeight: 1.2, margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
                           {job.title}
                         </h3>
                         {job.type && (
@@ -575,7 +592,7 @@ export default function CreatorFindWorkPage() {
 
                       {/* Brand name + verified */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8 }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: darkPurple }}>{job.brand}</span>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: darkPurple, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{job.brand}</span>
                         <span style={{ width: 16, height: 16, borderRadius: '50%', backgroundColor: purple, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <CheckCircle style={{ width: 10, height: 10, color: '#fff' }} strokeWidth={3} />
                         </span>
@@ -593,22 +610,23 @@ export default function CreatorFindWorkPage() {
                       )}
 
                       {/* Budget */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <BagIcon />
-                        <span style={{ fontSize: 14, fontWeight: 800, color: '#0e0020' }}>{job.budget}</span>
+                      {/* Each meta item is its own group so they wrap cleanly on narrow screens */}
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 14px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <BagIcon />
+                          <span style={{ fontSize: 14, fontWeight: 800, color: '#0e0020' }}>{job.budget}</span>
+                        </span>
                         {job.deadline && (
-                          <>
-                            <span style={{ color: '#e9d5ff', fontSize: 12 }}>·</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                             <Calendar style={{ width: 13, height: 13, color: 'rgba(124,58,237,0.4)' }} />
                             <span style={{ fontSize: 12, color: 'rgba(15,0,32,0.4)' }}>{formatTimeline(job.deadline)}</span>
-                          </>
+                          </span>
                         )}
                         {job.applicants > 0 && (
-                          <>
-                            <span style={{ color: '#e9d5ff', fontSize: 12 }}>·</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                             <Users style={{ width: 13, height: 13, color: 'rgba(124,58,237,0.4)' }} />
                             <span style={{ fontSize: 12, color: 'rgba(15,0,32,0.4)' }}>{job.applicants} applied</span>
-                          </>
+                          </span>
                         )}
                       </div>
 
@@ -629,7 +647,7 @@ export default function CreatorFindWorkPage() {
           onClick={() => setFiltersOpen(false)}
         >
           <div
-            style={{ height: '100%', width: 300, backgroundColor: '#fff', overflowY: 'auto', animation: 'slideInLeft 0.25s ease-out', display: 'flex', flexDirection: 'column' }}
+            style={{ height: '100%', width: 'min(320px, 88vw)', backgroundColor: '#fff', animation: 'slideInLeft 0.25s ease-out', display: 'flex', flexDirection: 'column' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #e9d5ff' }}>
@@ -645,7 +663,18 @@ export default function CreatorFindWorkPage() {
                 </button>
               </div>
             </div>
-            {FilterPanelContent({ onApply: () => setFiltersOpen(false) })}
+            {/* Scrollable filters — stays open so several filters can be picked */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+              {FilterPanelContent({})}
+            </div>
+            <div style={{ padding: '12px 20px calc(12px + env(safe-area-inset-bottom))', borderTop: '1px solid #e9d5ff' }}>
+              <button
+                onClick={() => setFiltersOpen(false)}
+                style={{ width: '100%', backgroundColor: purple, color: '#fff', border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Show {visible.length} {visible.length === 1 ? 'result' : 'results'}
+              </button>
+            </div>
           </div>
         </div>
       )}

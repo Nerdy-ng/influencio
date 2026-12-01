@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import {
   RotateCcw, RefreshCw, Loader2, Search, ChevronDown, ChevronUp,
@@ -61,7 +62,7 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("refund_requests")
       .select("*")
       .order("created_at", { ascending: false })
@@ -71,7 +72,7 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
   }
 
   async function claimReview(r) {
-    const { error } = await supabase.from("refund_requests").update({
+    const { error } = await adminDb.from("refund_requests").update({
       status:      "under_review",
       assigned_to: adminName,
       claimed_at:  new Date().toISOString(),
@@ -97,7 +98,7 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
       resolution_note: resolveNote.trim() || null,
     };
 
-    const { error } = await supabase.from("refund_requests").update(patch).eq("id", r.id);
+    const { error } = await adminDb.from("refund_requests").update(patch).eq("id", r.id);
     if (error) { showToast?.("Failed to resolve", "error"); setActionLoading(false); return; }
 
     if (approved && r.user_id && r.amount) {
@@ -126,7 +127,7 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
       return;
     }
     setCreating(true);
-    const { error } = await supabase.from("refund_requests").insert({
+    const { error } = await adminDb.from("refund_requests").insert({
       requester_name:  form.requester_name.trim(),
       requester_email: form.requester_email.trim() || null,
       amount:          Number(form.amount),

@@ -9,6 +9,7 @@ import {
   Instagram, Youtube, Twitter, Flag, FileText
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
 
@@ -143,10 +144,10 @@ export default function StaffPanel() {
   async function loadStaffData(user) {
     const [tasksRes, reqRes, ticketsRes] = await Promise.all([
       user.adminUserId
-        ? supabase.from('staff_tasks').select('*').eq('assigned_to', user.adminUserId).order('created_at', { ascending: false })
+        ? adminDb.from('staff_tasks').select('*').eq('assigned_to', user.adminUserId).order('created_at', { ascending: false })
         : Promise.resolve({ data: [] }),
-      supabase.from('admin_approvals').select('*').eq('requester_name', user.name).order('created_at', { ascending: false }).limit(100),
-      supabase.from('support_tickets').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50),
+      adminDb.from('admin_approvals').select('*').eq('requester_name', user.name).order('created_at', { ascending: false }).limit(100),
+      adminDb.from('support_tickets').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50),
     ]);
 
     if (tasksRes.data) {
@@ -199,7 +200,7 @@ export default function StaffPanel() {
 
   const handleTaskStatus = async (id, status) => {
     setTasks((prev) => prev.map((t) => t.id === id ? { ...t, status } : t));
-    await supabase.from('staff_tasks').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    await adminDb.from('staff_tasks').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
     showToast("Task status updated.");
   };
 
@@ -207,7 +208,7 @@ export default function StaffPanel() {
     e.preventDefault();
     const q = lookupQuery.toLowerCase().trim();
     if (!q) return;
-    const { data } = await supabase.from('profiles')
+    const { data } = await adminDb.from('profiles')
       .select('id, full_name, company_name, handle, role, tier, location, created_at, verified')
       .or(`full_name.ilike.%${q}%,handle.ilike.%${q}%,company_name.ilike.%${q}%`)
       .limit(1)
@@ -233,7 +234,7 @@ export default function StaffPanel() {
   const handleFlagUser = async () => {
     if (!flagUserReason) return;
     const su = staffUser || JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}');
-    const { data: newRow } = await supabase.from('admin_approvals').insert({
+    const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
       requester_email: su.email || '',
@@ -259,7 +260,7 @@ export default function StaffPanel() {
   const handleAddNote = async () => {
     if (!addNoteText.trim() || !lookupResult) return;
     const su = staffUser || JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}');
-    const { data: newRow } = await supabase.from('admin_approvals').insert({
+    const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
       requester_email: su.email || '',
@@ -286,7 +287,7 @@ export default function StaffPanel() {
     if (!flagForm.type || !flagForm.id || !flagForm.reason) return;
     const su = staffUser || JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}');
     const target = `${flagForm.type} #${flagForm.id}`;
-    const { data: newRow } = await supabase.from('admin_approvals').insert({
+    const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
       requester_email: su.email || '',
@@ -311,7 +312,7 @@ export default function StaffPanel() {
   const handleOpenTicket = async (ticket) => {
     setActiveTicket(ticket);
     if (ticketThreads[ticket.id]) return;
-    const { data: msgs } = await supabase.from('ticket_messages')
+    const { data: msgs } = await adminDb.from('ticket_messages')
       .select('*').eq('ticket_id', ticket.id).order('created_at', { ascending: true });
     setTicketThreads(prev => ({
       ...prev,
@@ -328,7 +329,7 @@ export default function StaffPanel() {
     if (!replyText.trim()) return;
     const senderName = staffUser?.name || 'Staff';
     const text = stripInjection(replyText);
-    const { data: msg } = await supabase.from('ticket_messages').insert({
+    const { data: msg } = await adminDb.from('ticket_messages').insert({
       ticket_id: ticketId,
       sender_name: senderName,
       sender_type: 'staff',

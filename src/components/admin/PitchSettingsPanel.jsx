@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { Send, Save, RotateCcw } from "lucide-react";
 
 const DEFAULTS = {
@@ -29,7 +30,7 @@ export default function PitchSettingsPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data } = await supabase.from("site_settings").select("value").eq("key", "app_config").single();
+    const { data } = await adminDb.from("site_settings").select("value").eq("key", "app_config").single();
     const cfg = data?.value ? JSON.parse(data.value) : {};
     setConfig({
       max_pitches_per_month: Number(cfg.max_pitches_per_month ?? DEFAULTS.max_pitches_per_month),
@@ -47,7 +48,7 @@ export default function PitchSettingsPanel({ showToast, auditLog }) {
   async function save() {
     setSaving(true);
     // Merge into the full app_config blob — never overwrite other fields
-    const { data: existing } = await supabase.from("site_settings").select("value").eq("key", "app_config").single();
+    const { data: existing } = await adminDb.from("site_settings").select("value").eq("key", "app_config").single();
     const current = existing?.value ? JSON.parse(existing.value) : {};
     const merged = {
       ...current,
@@ -58,7 +59,7 @@ export default function PitchSettingsPanel({ showToast, auditLog }) {
       refund_on_rejection:   config.refund_on_rejection,
       refund_on_expiry:      config.refund_on_expiry,
     };
-    await supabase.from("site_settings").upsert(
+    await adminDb.from("site_settings").upsert(
       { key: "app_config", value: JSON.stringify(merged), updated_at: new Date().toISOString() },
       { onConflict: "key" },
     );

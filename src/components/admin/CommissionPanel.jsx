@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import {
   Percent, DollarSign, RefreshCw, Loader2, Save, Search,
   Check, X, User, Building2, ChevronDown, ChevronUp, Info,
@@ -72,7 +73,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
   // ── Load platform defaults ─────────────────────────────────────────────────
   async function loadDefaults() {
     setLoadingDefaults(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("commission_settings")
       .select("*")
       .eq("id", "default")
@@ -90,7 +91,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
 
   async function saveDefaults() {
     setSavingDefaults(true);
-    const { error } = await supabase.from("commission_settings").upsert({
+    const { error } = await adminDb.from("commission_settings").upsert({
       id:            "default",
       brand_type:    defaults.brand_type,
       brand_value:   Number(defaults.brand_value),
@@ -109,7 +110,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
   // ── Load existing overrides ────────────────────────────────────────────────
   async function loadOverrides() {
     setLoadingOverrides(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("commission_overrides")
       .select("*, profiles(id, full_name, role, avatar_url)")
       .order("created_at", { ascending: false })
@@ -122,7 +123,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
   async function searchUsers() {
     if (!search.trim()) return;
     setSearching(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("profiles")
       .select("id, full_name, role, avatar_url, email")
       .or(`full_name.ilike.%${search}%,email.ilike.%${search}%`)
@@ -135,7 +136,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
   // ── Save per-user override ─────────────────────────────────────────────────
   async function saveOverride(userId, state) {
     setSavingOverride(userId);
-    const { error } = await supabase.from("commission_overrides").upsert({
+    const { error } = await adminDb.from("commission_overrides").upsert({
       user_id:      userId,
       commission_type:  state.type,
       commission_value: Number(state.value),
@@ -154,7 +155,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
   }
 
   async function removeOverride(userId) {
-    const { error } = await supabase.from("commission_overrides").delete().eq("user_id", userId);
+    const { error } = await adminDb.from("commission_overrides").delete().eq("user_id", userId);
     if (error) { showToast?.("Failed to remove override", "error"); }
     else {
       auditLog?.("commission_override_removed", userId, null, "Commission");

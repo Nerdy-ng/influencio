@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { LifeBuoy, RotateCcw, Search, MessageSquare, CheckCircle, Clock, StickyNote } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -36,12 +37,12 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const { data: rows } = await supabase.from("support_tickets").select("*").order("created_at", { ascending: false });
+    const { data: rows } = await adminDb.from("support_tickets").select("*").order("created_at", { ascending: false });
     const list = rows || [];
     const ids = [...new Set(list.map(t => t.user_id).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("id, full_name, company_name, handle, role, wallet_balance").in("id", ids);
+      const { data: profs } = await adminDb.from("profiles").select("id, full_name, company_name, handle, role, wallet_balance").in("id", ids);
       (profs || []).forEach(p => { nameMap[p.id] = p; });
     }
     setTickets(list.map(t => ({
@@ -55,7 +56,7 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
   useEffect(() => { load(); }, []);
 
   async function loadMessages(ticketId) {
-    const { data } = await supabase.from("ticket_messages").select("*").eq("ticket_id", ticketId).order("created_at");
+    const { data } = await adminDb.from("ticket_messages").select("*").eq("ticket_id", ticketId).order("created_at");
     setMsgHistory(data || []);
   }
 
@@ -66,8 +67,8 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
   async function sendReply() {
     if (!reply.trim() || !selected) return;
     setBusy(true);
-    await supabase.from("ticket_messages").insert({ ticket_id: selected.id, sender: "admin", content: reply.trim(), created_at: new Date().toISOString() }).catch(() => {});
-    await supabase.from("support_tickets").update({ status: "in_progress", last_reply_at: new Date().toISOString() }).eq("id", selected.id);
+    await adminDb.from("ticket_messages").insert({ ticket_id: selected.id, sender: "admin", content: reply.trim(), created_at: new Date().toISOString() }).catch(() => {});
+    await adminDb.from("support_tickets").update({ status: "in_progress", last_reply_at: new Date().toISOString() }).eq("id", selected.id);
     auditLog?.("ticket_reply", "support_ticket", selected.id, selected.userName);
     showToast("Reply sent");
     setReply("");
@@ -78,7 +79,7 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
   async function addInternalNote() {
     if (!note.trim() || !selected) return;
     setBusy(true);
-    await supabase.from("ticket_messages").insert({ ticket_id: selected.id, sender: "admin_note", content: note.trim(), created_at: new Date().toISOString() }).catch(() => {});
+    await adminDb.from("ticket_messages").insert({ ticket_id: selected.id, sender: "admin_note", content: note.trim(), created_at: new Date().toISOString() }).catch(() => {});
     showToast("Note added");
     setNote("");
     loadMessages(selected.id);
@@ -87,7 +88,7 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
 
   async function updateStatus(status) {
     if (!selected) return;
-    await supabase.from("support_tickets").update({ status, resolved_at: status === "resolved" ? new Date().toISOString() : undefined }).eq("id", selected.id);
+    await adminDb.from("support_tickets").update({ status, resolved_at: status === "resolved" ? new Date().toISOString() : undefined }).eq("id", selected.id);
     setTickets(prev => prev.map(t => t.id === selected.id ? { ...t, status } : t));
     setSelected(prev => ({ ...prev, status }));
     auditLog?.(`ticket_${status}`, "support_ticket", selected.id, selected.userName);

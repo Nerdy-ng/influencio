@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase } from "../../lib/supabase";
+import { adminDb } from "../../lib/adminDb";
 import { saveProfile } from "../../lib/profile";
 import {
   MessageSquare, Search, RotateCcw, Flag, ShieldOff, ShieldCheck,
@@ -34,7 +34,6 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
   const [compose, setCompose]       = useState("");
   const [sending, setSending]       = useState(false);
   const scrollRef                   = useRef(null);
-  const realtimeCh                  = useRef(null);
 
   // Grab current admin user id from admin_users table via localStorage email
   useEffect(() => {
@@ -43,7 +42,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
       if (!stored) return;
       const { email } = JSON.parse(stored);
       if (!email) return;
-      supabase.from('admin_users').select('id').eq('email', email).single()
+      adminDb.from('admin_users').select('id').eq('email', email).single()
         .then(({ data }) => { if (data?.id) setAdminId(data.id); });
     } catch {}
   }, []);
@@ -53,21 +52,26 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
-  // Real-time subscription when a thread is selected
+  // Live updates for the open thread. Realtime can't be used here: the admin panel has no
+  // Supabase session, and RLS hides `messages` from anon — so poll through adminDb instead.
   useEffect(() => {
-    if (realtimeCh.current) { supabase.removeChannel(realtimeCh.current); realtimeCh.current = null; }
     if (!selected) return;
-    const ch = supabase
-      .channel(`admin-messages:${selected.id}`)
-      .on('postgres_changes', {
-        event: 'INSERT', schema: 'public', table: 'messages',
-        filter: `collab_id=eq.${selected.id}`,
-      }, payload => {
-        setMessages(prev => [...prev, payload.new]);
-      })
-      .subscribe();
-    realtimeCh.current = ch;
-    return () => { supabase.removeChannel(ch); realtimeCh.current = null; };
+    const collabId = selected.id;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      const { data } = await adminDb
+        .from("messages")
+        .select("*")
+        .eq("collab_id", collabId)
+        .order("created_at", { ascending: true })
+        .limit(200);
+      if (!data) return;
+      setMessages(prev => {
+        const last = a => a[a.length - 1]?.id;
+        return prev.length === data.length && last(prev) === last(data) ? prev : data;
+      });
+    }, 5000);
+    return () => clearInterval(timer);
   }, [selected?.id]);
 
   async function load() {
@@ -75,13 +79,13 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
     // Load collabs that have at least one message (active threads)
     const [{ data: collabs }, { data: msgReported }] = await Promise.all([
-      supabase
+      adminDb
         .from("collabs")
         .select("id, brand_id, creator_id, content_type, status, payment_status, created_at, updated_at, locked")
         .neq("status", "cancelled")
         .order("updated_at", { ascending: false })
         .limit(300),
-      supabase
+      adminDb
         .from("messages")
         .select("*")
         .eq("reported", true)
@@ -95,7 +99,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     const ids = [...new Set(collabList.flatMap(c => [c.brand_id, c.creator_id]).filter(Boolean))];
     let nameMap = {};
     if (ids.length) {
-      const { data: profs } = await supabase
+      const { data: profs } = await adminDb
         .from("profiles")
         .select("id, full_name, company_name, handle")
         .in("id", ids);
@@ -116,7 +120,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     let reportedNames = { ...nameMap };
     if (reportedIds.some(id => !reportedNames[id])) {
       const newIds = reportedIds.filter(id => !reportedNames[id]);
-      const { data: rp } = await supabase.from("profiles").select("id, full_name, company_name, handle").in("id", newIds);
+      const { data: rp } = await adminDb.from("profiles").select("id, full_name, company_name, handle").in("id", newIds);
       (rp || []).forEach(p => { reportedNames[p.id] = { label: p.company_name || p.full_name || p.handle || p.id?.slice(0, 8) }; });
     }
     setReported((msgReported || []).map(m => ({
@@ -125,7 +129,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     })));
 
     // Blocked users
-    const { data: pr } = await supabase
+    const { data: pr } = await adminDb
       .from("profiles")
       .select("id, full_name, company_name, handle, restrictions")
       .not("restrictions", "is", null);
@@ -143,7 +147,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     setSelected(thread);
     setCompose("");
     setMsgLoading(true);
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("messages")
       .select("*")
       .eq("collab_id", thread.id)
@@ -157,7 +161,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     if (!compose.trim() || !selected || !adminId) return;
     setSending(true);
     const text = stripInjection(compose.trim());
-    const { error } = await supabase.from("messages").insert({
+    const { error } = await adminDb.from("messages").insert({
       collab_id:   selected.id,
       sender_id:   adminId,
       sender_role: "admin",
@@ -177,7 +181,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
   async function deleteMessage(msgId) {
     setBusy(msgId);
-    await supabase.from("messages").delete().eq("id", msgId);
+    await adminDb.from("messages").delete().eq("id", msgId);
     setMessages(prev => prev.filter(m => m.id !== msgId));
     auditLog?.("delete_message", "message", msgId);
     showToast("Message deleted");
@@ -186,7 +190,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
   async function lockThread(collabId) {
     setBusy(collabId);
-    await supabase.from("collabs").update({ locked: true }).eq("id", collabId);
+    await adminDb.from("collabs").update({ locked: true }).eq("id", collabId);
     setThreads(prev => prev.map(t => t.id === collabId ? { ...t, locked: true } : t));
     setSelected(prev => prev?.id === collabId ? { ...prev, locked: true } : prev);
     auditLog?.("lock_conversation", "collab", collabId);
@@ -196,7 +200,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
   async function unlockThread(collabId) {
     setBusy(collabId);
-    await supabase.from("collabs").update({ locked: false }).eq("id", collabId);
+    await adminDb.from("collabs").update({ locked: false }).eq("id", collabId);
     setThreads(prev => prev.map(t => t.id === collabId ? { ...t, locked: false } : t));
     setSelected(prev => prev?.id === collabId ? { ...prev, locked: false } : prev);
     auditLog?.("unlock_conversation", "collab", collabId);
@@ -206,7 +210,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
   async function unreportMessage(msgId) {
     setBusy(msgId);
-    await supabase.from("messages").update({ reported: false }).eq("id", msgId);
+    await adminDb.from("messages").update({ reported: false }).eq("id", msgId);
     setReported(prev => prev.filter(m => m.id !== msgId));
     showToast("Report cleared");
     setBusy(null);
@@ -214,7 +218,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
 
   async function toggleMessagingBlock(userId, displayName, isCurrentlyBlocked) {
     setBusy(userId);
-    const { data: p } = await supabase.from("profiles").select("restrictions").eq("id", userId).single();
+    const { data: p } = await adminDb.from("profiles").select("restrictions").eq("id", userId).single();
     const r = p?.restrictions || {};
     r.messaging = !isCurrentlyBlocked;
     saveProfile(userId, { restrictions: r });
