@@ -27,6 +27,9 @@ import OnboardingChecklist from '../components/OnboardingChecklist'
 import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, PHYLLO_PLATFORMS } from '../lib/phyllo'
 import { toSocialList, filledSocialCount } from '../lib/socials'
 
+// 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
+const SHOW_TWO_FACTOR = false
+
 const pink = '#F72585'
 const gold = '#D4AF37'
 const purple = '#7c3aed'
@@ -2272,30 +2275,6 @@ function SecurityCard() {
             {pinSaved ? <><ShieldCheck className="w-4 h-4" /> PIN Saved!</> : <><Lock className="w-4 h-4" /> Save PIN</>}
           </button>
         </div>
-
-        <div style={{ borderTop: '1px solid #e9d5ff' }} />
-
-        {/* ── Safety tips ── */}
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <ShieldCheck className="w-4 h-4" style={{ color: '#22c55e' }} />
-            <p className="font-semibold text-brand-dark text-sm">Stay Safe on Brandior</p>
-          </div>
-          <ul className="space-y-2.5">
-            {[
-              { icon: '🔐', text: 'Never share your password or PIN with anyone — Brandior staff will never ask for them.' },
-              { icon: '💸', text: 'Always receive payment through the platform. Off-platform payments are not protected.' },
-              { icon: '🚨', text: 'Report any brand asking to pay you directly outside Brandior. Your account may be at risk.' },
-              { icon: '📧', text: 'Beware of phishing emails. Brandior only emails from @brandior.africa.' },
-              { icon: '🔑', text: 'Use a strong, unique password and update your security questions regularly.' },
-            ].map(({ icon, text }) => (
-              <li key={text} className="flex items-start gap-3 text-xs text-brand-dark/60 leading-relaxed">
-                <span className="flex-shrink-0 text-base">{icon}</span>
-                {text}
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
     </div>
   )
@@ -4278,7 +4257,8 @@ export default function TalentDashboard() {
                 </button>
               </div>
 
-              {/* Two-Factor Authentication */}
+              {/* Two-Factor Authentication — hidden until TOTP MFA is enabled in Supabase Auth (enrolling fails with "MFA enroll is disabled for TOTP") */}
+              {SHOW_TWO_FACTOR && (
               <div className="rounded-2xl p-6 shadow-sm space-y-4" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center gap-2 mb-1">
                   <Shield className="w-4 h-4" style={{ color: darkPurple }} />
@@ -4349,6 +4329,7 @@ export default function TalentDashboard() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* Privacy & Data */}
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>

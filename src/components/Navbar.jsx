@@ -360,7 +360,7 @@ export default function Navbar({ forceRole } = {}) {
                         <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
                           style={{ backgroundColor: n.type === 'application_accepted' ? '#d1fae5' : n.type === 'application_rejected' ? '#fee2e2' : '#ede9fe' }}>
                           <span className="text-sm">
-                            {n.type === 'application_accepted' ? '✓' : n.type === 'application_rejected' ? '✕' : '📩'}
+                            {n.type === 'application_accepted' ? '✓' : n.type === 'application_rejected' ? '✕' : n.type === 'safety_tip' ? '🔐' : '📩'}
                           </span>
                         </div>
                         <div className="min-w-0 flex-1">

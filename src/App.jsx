@@ -8,6 +8,7 @@ import { loadThemeFromDB } from './lib/themeSettings'
 import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
 import CreatorBottomNav from './components/CreatorBottomNav'
+import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
 const Navbar = lazy(() => import('./components/Navbar'))
 
 // Capture at module load time — before Supabase processes/strips the ?code= parameter.
@@ -383,7 +384,7 @@ export default function App() {
             : <CrossDomainRedirect to={`${APP_URL}/workspace-select`} />} />
         <Route path="/dashboard"
           element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /><CreatorBottomNav /></AppShell></PrivateRoute>
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /><CreatorBottomNav /><SafetyTipNotifier /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/dashboard`} />} />
         <Route path="/brand-dashboard"
           element={IS_APP
@@ -394,7 +395,7 @@ export default function App() {
           path="/creator"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator">
-                <><Navbar /><Outlet /><AppFooter /><CreatorBottomNav /></>
+                <><Navbar /><Outlet /><AppFooter /><CreatorBottomNav /><SafetyTipNotifier /></>
               </PrivateRoute>
             : <Outlet />}
         >

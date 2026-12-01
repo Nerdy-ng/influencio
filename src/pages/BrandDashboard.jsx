@@ -27,6 +27,9 @@ import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 
+// 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
+const SHOW_TWO_FACTOR = false
+
 const pink = '#F72585'
 const darkPurple = '#4c1d95'
 const purple = '#7c3aed'
@@ -3129,7 +3132,8 @@ function SettingsTab() {
         </button>
       </div>
 
-      {/* Two-Factor Authentication */}
+      {/* Two-Factor Authentication — hidden until TOTP MFA is enabled in Supabase Auth (enrolling fails with "MFA enroll is disabled for TOTP") */}
+      {SHOW_TWO_FACTOR && (
       <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-6 space-y-4">
         <div className="flex items-center gap-2 mb-1">
           <Shield className="w-4 h-4" style={{ color: darkPurple }} />
@@ -3199,6 +3203,7 @@ function SettingsTab() {
           </div>
         )}
       </div>
+      )}
 
       {/* Privacy & Data */}
       <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-6">
