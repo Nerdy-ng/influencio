@@ -72,7 +72,7 @@ CREATE POLICY "payout_requests_insert"
       SELECT 1
       FROM payout_account_registrations par
       WHERE par.user_id        = auth.uid()
-        AND par.account_number = account_number
+        AND par.account_number = payout_requests.account_number
         AND (
           par.grandfathered = true
           OR par.registered_at <= NOW() - INTERVAL '24 hours'
