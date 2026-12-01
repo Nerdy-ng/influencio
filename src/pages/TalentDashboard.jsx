@@ -5071,12 +5071,31 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
           </div>
           <button
             onClick={() => setShowWithdraw(true)}
-            disabled={availableTotal < 5000 || !identityVerified || !hasRubies}
+            disabled={availableTotal < 5000 || !identityVerified || rubiesBalance === null}
             className="flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-40"
             style={{ backgroundColor: '#22c55e' }}>
             <ArrowUpRight className="w-4 h-4" /> Withdraw
           </button>
         </div>
+        {!rubiesLoading && (!identityVerified || rubiesBalance === null) && (
+          <div className="mt-4 flex items-start gap-3 p-4 rounded-2xl"
+            style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
+            <ShieldCheck className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: '#d97706' }} />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold" style={{ color: '#92400e' }}>Identity verification required to withdraw</p>
+              <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
+                Complete BVN/NIN verification to activate your Brandior wallet.
+              </p>
+              <button
+                onClick={() => setActiveTab?.('settings')}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
+                style={{ backgroundColor: '#d97706' }}>
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Settings → Identity Verification
+              </button>
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 mt-4">
           {['Bank Transfer', 'All Major Nigerian Banks'].map(m => (
             <span key={m} className="flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full"
