@@ -79,30 +79,45 @@ const emptyProfile = {
   ],
 }
 
-function EditableField({ label, value, onChange, placeholder, multiline, isEditing }) {
+// Tap/click a value to edit it — switches the page into edit mode and focuses that field
+// (no need to press "Edit Profile" first). Save / Cancel work as before.
+function TapToEdit({ onActivate, label, children }) {
+  if (!onActivate) return children
+  return (
+    <div role="button" tabIndex={0} title="Tap to edit" aria-label={`Edit ${label}`} onClick={onActivate}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate() } }}
+      className="group -mx-2 px-2 py-1 rounded-lg cursor-text flex items-center gap-2 transition-colors hover:bg-[rgba(124,58,237,0.05)] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
+      <div className="flex-1 min-w-0">{children}</div>
+      <Edit3 className="w-3.5 h-3.5 flex-shrink-0 opacity-30 group-hover:opacity-70" style={{ color: '#7c3aed' }} />
+    </div>
+  )
+}
+
+function EditableField({ label, value, onChange, placeholder, multiline, isEditing, onActivate, autoFocus }) {
+  const inputCls = 'w-full px-3 py-2.5 rounded-xl text-base md:text-sm text-brand-dark outline-none'
+  const inputStyle = { border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }
   return (
     <div>
       <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">{label}</label>
       {isEditing ? (
-        multiline ? (
-          <textarea value={value} onChange={e => onChange(stripInjection(e.target.value))} rows={3}
-            className="w-full px-3 py-2.5 rounded-xl text-sm text-brand-dark outline-none resize-none"
-            style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }} placeholder={placeholder} />
-        ) : (
-          <input type="text" value={value} onChange={e => onChange(stripInjection(e.target.value))}
-            className="w-full px-3 py-2.5 rounded-xl text-sm text-brand-dark outline-none"
-            style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }} placeholder={placeholder} />
-        )
+        multiline
+          ? <textarea value={value} onChange={e => onChange(stripInjection(e.target.value))} rows={3} autoFocus={autoFocus}
+              className={`${inputCls} resize-none`} style={inputStyle} placeholder={placeholder} />
+          : <input type="text" value={value} onChange={e => onChange(stripInjection(e.target.value))} autoFocus={autoFocus}
+              className={inputCls} style={inputStyle} placeholder={placeholder} />
       ) : (
-        <p className={`text-sm py-1 ${value ? 'text-brand-dark' : 'text-brand-dark/25 italic'}`}>
-          {value || placeholder}
-        </p>
+        <TapToEdit onActivate={onActivate} label={label}>
+          <p className={`text-sm py-1 ${value ? 'text-brand-dark' : 'text-brand-dark/25 italic'}`}
+            style={{ overflowWrap: 'anywhere', whiteSpace: multiline ? 'pre-wrap' : undefined }}>
+            {value || placeholder}
+          </p>
+        </TapToEdit>
       )}
     </div>
   )
 }
 
-function AccountSettingsCard({ settingsEditMode, realEmail }) {
+function AccountSettingsCard({ settingsEditMode, realEmail, onActivate, focusField }) {
   const [newEmail, setNewEmail] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -133,21 +148,21 @@ function AccountSettingsCard({ settingsEditMode, realEmail }) {
         <div>
           <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Email Address</label>
           {settingsEditMode ? (
-            <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="your@email.com"
+            <input type="email" autoFocus={focusField === 'email'} value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="your@email.com"
               className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none"
               style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }} />
           ) : (
-            <p className="text-sm py-1" style={{ color: realEmail ? '#0a0a0a' : 'rgba(10,0,32,0.25)' }}>{realEmail || 'your@email.com'}</p>
+            <TapToEdit label="Email Address" onActivate={onActivate && (() => onActivate('email'))}><p className="text-sm py-1" style={{ color: realEmail ? '#0a0a0a' : 'rgba(10,0,32,0.25)' }}>{realEmail || 'your@email.com'}</p></TapToEdit>
           )}
         </div>
         <div>
           <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Change Password</label>
           {settingsEditMode ? (
-            <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8 chars)"
+            <input type="password" value={newPassword} autoFocus={focusField === 'password'} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8 chars)"
               className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none"
               style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }} />
           ) : (
-            <p className="text-sm text-brand-dark/25 italic py-1">••••••••</p>
+            <TapToEdit label="Password" onActivate={onActivate && (() => onActivate('password'))}><p className="text-sm text-brand-dark/25 italic py-1">••••••••</p></TapToEdit>
           )}
         </div>
         {error && <p className="text-xs" style={{ color: '#ef4444' }}>{error}</p>}
@@ -333,6 +348,7 @@ function SecurityCard() {
 export default function CreatorSettingsContent() {
   const [profile, setProfile] = useState(emptyProfile)
   const [settingsEditMode, setSettingsEditMode] = useState(false)
+  const [focusField, setFocusField] = useState(null) // field focused by tap-to-edit
   const [profileSnapshot, setProfileSnapshot] = useState(null)
   const [hashInput, setHashInput] = useState('')
   const [saved, setSaved] = useState(false)
@@ -478,6 +494,12 @@ export default function CreatorSettingsContent() {
     setMfaEnrolling(false)
   }
 
+  // Tap any field to start editing — no need to press Edit Profile first.
+  function editAt(key) {
+    if (!settingsEditMode) startEditSettings()
+    setFocusField(key)
+  }
+
   function startEditSettings() {
     setProfileSnapshot(JSON.parse(JSON.stringify(profile)))
     setSettingsEditMode(true)
@@ -487,11 +509,13 @@ export default function CreatorSettingsContent() {
     setProfile(profileSnapshot)
     setProfileSnapshot(null)
     setSettingsEditMode(false)
+    setFocusField(null)
   }
 
   async function saveSettings() {
     setProfileSnapshot(null)
     setSettingsEditMode(false)
+    setFocusField(null)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
     const { data: { user } } = await supabase.auth.getUser()
@@ -565,7 +589,7 @@ export default function CreatorSettingsContent() {
       {/* Edit / Save bar */}
       <div className="flex items-center justify-between">
         <p className="text-xs text-brand-dark/40">
-          {settingsEditMode ? 'Editing profile — changes are live' : 'Click Edit to update your profile'}
+          {settingsEditMode ? 'Editing profile — changes are live' : 'Tap any field to edit'}
         </p>
         {settingsEditMode ? (
           <div className="flex items-center gap-2">
@@ -627,8 +651,8 @@ export default function CreatorSettingsContent() {
             </div>
 
             <div className="grid sm:grid-cols-2 gap-5 mb-5">
-              <EditableField label="Nickname / Talent Name" value={profile.nickname} onChange={v => updateField('nickname', v)} placeholder="e.g. BeautyByAmaka" isEditing={settingsEditMode} />
-              <EditableField label="Brandior Username" value={profile.handle} onChange={v => updateField('handle', v)} placeholder="@yourhandle" isEditing={settingsEditMode} />
+              <EditableField label="Nickname / Talent Name" value={profile.nickname} onChange={v => updateField('nickname', v)} placeholder="e.g. BeautyByAmaka" isEditing={settingsEditMode} onActivate={() => editAt('Nickname / Talent Name')} autoFocus={focusField === 'Nickname / Talent Name'} />
+              <EditableField label="Brandior Username" value={profile.handle} onChange={v => updateField('handle', v)} placeholder="@yourhandle" isEditing={settingsEditMode} onActivate={() => editAt('Brandior Username')} autoFocus={focusField === 'Brandior Username'} />
               {/* Location */}
               <div>
                 <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5">Location</label>
@@ -638,7 +662,7 @@ export default function CreatorSettingsContent() {
                   const selectedState = parts[0] || ''
                   return (
                     <div className="flex gap-2">
-                      <select value={selectedCountry}
+                      <select autoFocus={focusField === 'location'} value={selectedCountry}
                         onChange={e => updateField('location', e.target.value ? `, ${e.target.value}` : '')}
                         className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
                         style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }}>
@@ -656,7 +680,7 @@ export default function CreatorSettingsContent() {
                     </div>
                   )
                 })() : (
-                  <p className="text-sm font-medium text-brand-dark py-2">{profile.location || <span className="text-brand-dark/30 italic">Not set</span>}</p>
+                  <TapToEdit label="Location" onActivate={() => editAt('location')}><p className="text-sm font-medium text-brand-dark py-2">{profile.location || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
                 )}
               </div>
               {/* Niche */}
@@ -669,7 +693,7 @@ export default function CreatorSettingsContent() {
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('niches')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
                   {settingsEditMode ? NICHES.map(n => {
                     const selected = profile.niches.includes(n)
                     const maxed = profile.niches.length >= 3 && !selected
@@ -689,10 +713,10 @@ export default function CreatorSettingsContent() {
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <EditableField label="Website / Portfolio URL" value={profile.website} onChange={v => updateField('website', v)} placeholder="https://yourportfolio.com" isEditing={settingsEditMode} />
+                <EditableField label="Website / Portfolio URL" value={profile.website} onChange={v => updateField('website', v)} placeholder="https://yourportfolio.com" isEditing={settingsEditMode} onActivate={() => editAt('Website / Portfolio URL')} autoFocus={focusField === 'Website / Portfolio URL'} />
               </div>
               <div className="sm:col-span-2">
-                <EditableField label="Bio" value={profile.bio} onChange={v => updateField('bio', v)} placeholder="Tell brands about yourself…" multiline isEditing={settingsEditMode} />
+                <EditableField label="Bio" value={profile.bio} onChange={v => updateField('bio', v)} placeholder="Tell brands about yourself…" multiline isEditing={settingsEditMode} onActivate={() => editAt('Bio')} autoFocus={focusField === 'Bio'} />
               </div>
             </div>
 
@@ -724,7 +748,7 @@ export default function CreatorSettingsContent() {
               <p className="font-bold text-brand-dark">Hashtags</p>
               <span className="text-[10px] text-brand-dark/30 ml-1">— helps brands discover you</span>
             </div>
-            <div className="flex flex-wrap gap-2 mb-3">
+            <div className="flex flex-wrap gap-2 mb-3" onClick={settingsEditMode ? undefined : () => editAt('hashtags')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
               {profile.hashtags.map(t => (
                 <span key={t} className="flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full"
                   style={{ backgroundColor: `${purple}12`, color: darkPurple, border: `1px solid ${purple}30` }}>
@@ -742,7 +766,7 @@ export default function CreatorSettingsContent() {
               <div className="flex gap-2">
                 <div className="flex-1 flex items-center rounded-xl overflow-hidden" style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }}>
                   <span className="pl-3 text-sm font-bold" style={{ color: purple }}>#</span>
-                  <input value={hashInput} onChange={e => setHashInput(stripInjection(e.target.value))} onKeyDown={e => e.key === 'Enter' && addHashtag()} placeholder="fashion, beauty, lagos…"
+                  <input value={hashInput} onChange={e => setHashInput(stripInjection(e.target.value))} onKeyDown={e => e.key === 'Enter' && addHashtag()} autoFocus={focusField === 'hashtags'} placeholder="fashion, beauty, lagos…"
                     className="flex-1 px-2 py-2 text-xs text-brand-dark outline-none bg-transparent" />
                 </div>
                 <button onClick={addHashtag} className="px-4 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1" style={{ backgroundColor: darkPurple }}>
@@ -762,10 +786,10 @@ export default function CreatorSettingsContent() {
               {CONTENT_STYLES.map(({ id, emoji }) => {
                 const selected = profile.contentStyles.includes(id)
                 return (
-                  <button key={id} disabled={!settingsEditMode}
-                    onClick={() => setProfile(p => ({ ...p, contentStyles: p.contentStyles.includes(id) ? p.contentStyles.filter(s => s !== id) : [...p.contentStyles, id] }))}
+                  <button key={id} 
+                    onClick={() => { if (!settingsEditMode) startEditSettings(); setProfile(p => ({ ...p, contentStyles: p.contentStyles.includes(id) ? p.contentStyles.filter(s => s !== id) : [...p.contentStyles, id] })) }}
                     className="flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl text-center transition-all relative"
-                    style={{ backgroundColor: selected ? `${purple}15` : 'rgba(124,58,237,0.04)', border: selected ? `2px solid ${purple}` : '2px solid #e9d5ff', cursor: settingsEditMode ? 'pointer' : 'default', opacity: !settingsEditMode && !selected ? 0.5 : 1 }}>
+                    style={{ backgroundColor: selected ? `${purple}15` : 'rgba(124,58,237,0.04)', border: selected ? `2px solid ${purple}` : '2px solid #e9d5ff', cursor: 'pointer', opacity: !settingsEditMode && !selected ? 0.5 : 1 }}>
                     {selected && <CheckCircle className="absolute top-1.5 right-1.5 w-3 h-3" style={{ color: purple }} />}
                     <span className="text-xl">{emoji}</span>
                     <span className="text-[11px] font-semibold text-brand-dark leading-tight">{id}</span>
@@ -855,10 +879,10 @@ export default function CreatorSettingsContent() {
                 <EyeOff className="w-3 h-3" /> Not shown to brands
               </span>
             </div>
-            <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} />
+            <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
           </div>
 
-          <AccountSettingsCard settingsEditMode={settingsEditMode} realEmail={profile.email} />
+          <AccountSettingsCard settingsEditMode={settingsEditMode} realEmail={profile.email} onActivate={editAt} focusField={focusField} />
           <SecurityCard />
 
 
@@ -877,10 +901,10 @@ export default function CreatorSettingsContent() {
               ].map(({ id, emoji }) => {
                 const selected = profile.talentTypes.includes(id)
                 return (
-                  <button key={id} disabled={!settingsEditMode}
-                    onClick={() => setProfile(p => ({ ...p, talentTypes: p.talentTypes.includes(id) ? p.talentTypes.filter(t => t !== id) : [...p.talentTypes, id] }))}
+                  <button key={id} 
+                    onClick={() => { if (!settingsEditMode) startEditSettings(); setProfile(p => ({ ...p, talentTypes: p.talentTypes.includes(id) ? p.talentTypes.filter(t => t !== id) : [...p.talentTypes, id] })) }}
                     className="flex flex-col items-center gap-2 py-4 px-3 rounded-2xl text-center transition-all relative"
-                    style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', border: selected ? `2px solid ${purple}` : '2px solid #e9d5ff', color: selected ? 'white' : '#0a0a0a', cursor: settingsEditMode ? 'pointer' : 'default', opacity: !settingsEditMode && !selected ? 0.5 : 1 }}>
+                    style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', border: selected ? `2px solid ${purple}` : '2px solid #e9d5ff', color: selected ? 'white' : '#0a0a0a', cursor: 'pointer', opacity: !settingsEditMode && !selected ? 0.5 : 1 }}>
                     {selected && <CheckCircle className="absolute top-2 right-2 w-3.5 h-3.5" style={{ color: purple }} />}
                     <span className="text-2xl">{emoji}</span>
                     <span className="text-xs font-semibold leading-tight">{id}</span>
