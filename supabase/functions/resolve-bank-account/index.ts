@@ -1,41 +1,10 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { nameEnquiry } from '../_shared/rubies.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
-
-async function resolvePaystack(accountNumber: string, bankCode: string): Promise<string> {
-  const secret = Deno.env.get('PAYSTACK_SECRET_KEY')!
-  const res    = await fetch(
-    `https://api.paystack.co/bank/resolve?account_number=${accountNumber}&bank_code=${bankCode}`,
-    { headers: { Authorization: `Bearer ${secret}` } }
-  )
-  const json = await res.json()
-  if (!json.status) throw new Error(json.message ?? 'Paystack: could not verify account')
-  return json.data.account_name
-}
-
-async function resolveMonnify(accountNumber: string, bankCode: string): Promise<string> {
-  const apiKey    = Deno.env.get('MONNIFY_API_KEY')!
-  const secretKey = Deno.env.get('MONNIFY_SECRET_KEY')!
-  const base      = Deno.env.get('MONNIFY_BASE_URL') ?? 'https://api.monnify.com'
-
-  const authRes  = await fetch(`${base}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { Authorization: `Basic ${btoa(`${apiKey}:${secretKey}`)}`, 'Content-Type': 'application/json' },
-  })
-  const authJson = await authRes.json()
-  if (!authJson.requestSuccessful) throw new Error('Monnify auth failed')
-
-  const res  = await fetch(
-    `${base}/api/v1/disbursements/account/validate?accountNumber=${accountNumber}&bankCode=${bankCode}&currencyCode=NGN`,
-    { headers: { Authorization: `Bearer ${authJson.responseBody.accessToken}` } }
-  )
-  const json = await res.json()
-  if (!json.requestSuccessful) throw new Error(json.responseMessage ?? 'Monnify: could not verify account')
-  return json.responseBody.accountName
 }
 
 serve(async (req) => {
@@ -62,17 +31,22 @@ serve(async (req) => {
       })
     }
 
-    const { account_number, bank_code, bank_name = '', provider = 'paystack' } = await req.json()
+    const { account_number, bank_code, bank_name = '' } = await req.json()
     if (!account_number || !bank_code) {
       return new Response(JSON.stringify({ error: 'account_number and bank_code are required' }), {
         status: 400, headers: { ...CORS, 'Content-Type': 'application/json' },
       })
     }
 
-    // Perform name enquiry (unchanged logic, unchanged response)
-    const account_name = provider === 'monnify'
-      ? await resolveMonnify(account_number, bank_code)
-      : await resolvePaystack(account_number, bank_code)
+    // Perform Rubies name enquiry — the same path used by rubies-payout before transfer.
+    // responseCode '00' = success; anything else = Rubies declined the lookup.
+    const enquiry = await nameEnquiry(account_number, bank_code)
+    if (enquiry?.responseCode !== '00') {
+      return new Response(JSON.stringify({ error: 'Could not verify bank account. Please check the details and try again.' }), {
+        status: 422, headers: { ...CORS, 'Content-Type': 'application/json' },
+      })
+    }
+    const account_name: string = enquiry.accountName
 
     // After successful name enquiry, create the authoritative registration record via
     // service role. registered_at is set by the database (DEFAULT NOW()) — not supplied
