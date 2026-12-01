@@ -26,8 +26,30 @@ export default function BrandBottomNav({ active, onSelectTab }) {
     return () => document.body.classList.remove('has-brand-bottom-nav')
   }, [])
 
+  // Hide the bar while the user is typing. On phones the keyboard pushes fixed bars up on top
+  // of the focused text box (Android) — same behaviour as native apps, which drop the tab bar
+  // when the keyboard opens. Also hidden while a chat thread is open (MessagingPanel).
+  useEffect(() => {
+    const isTextField = el => el && (
+      el.tagName === 'TEXTAREA' || el.isContentEditable || el.tagName === 'SELECT' ||
+      (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(el.type))
+    )
+    let timer
+    const onFocusIn = e => { if (isTextField(e.target)) { clearTimeout(timer); document.body.classList.add('typing-in-field') } }
+    // Delay so moving between fields doesn't make the bar flash back in.
+    const onFocusOut = () => { clearTimeout(timer); timer = setTimeout(() => { if (!isTextField(document.activeElement)) document.body.classList.remove('typing-in-field') }, 150) }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+      document.body.classList.remove('typing-in-field')
+    }
+  }, [])
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 md:hidden z-40 flex" aria-label="Brand navigation"
+    <nav className="brand-bottom-nav fixed bottom-0 left-0 right-0 md:hidden z-40 flex" aria-label="Brand navigation"
       style={{
         backgroundColor: 'var(--b-brandDashBg, #0e0020)',
         borderTop: '1px solid rgba(196,181,253,0.15)',

@@ -101,4 +101,7 @@ input, textarea, select {
    keep the end of every page — including the footer — clear of it. */
 @media (max-width: 767px) {
   body.has-brand-bottom-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  /* Out of the way while typing (keyboard open) or inside a chat thread, like native apps. */
+  body.typing-in-field .brand-bottom-nav,
+  body.chat-thread-open .brand-bottom-nav { display: none; }
 }

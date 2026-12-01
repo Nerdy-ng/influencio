@@ -1,10 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, DollarSign, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
+import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
 const pink = '#F72585'
+
+// Offers are in naira — use ₦ instead of lucide's DollarSign icon. Sized by the w-/h-/text-
+// classes passed in, coloured by currentColor like the other icons.
+function NairaIcon({ className = '', style }) {
+  return <span aria-hidden="true" className={`inline-flex items-center justify-center font-black leading-none ${className}`} style={style}>₦</span>
+}
 
 function timeAgo(dateStr) {
   if (!dateStr) return ''
@@ -199,7 +205,7 @@ function OfferBubble({ msg, isMine, onRespond }) {
         <div className="rounded-2xl overflow-hidden shadow-sm" style={{ border: `1px solid ${sc.border}`, backgroundColor: sc.bg }}>
           {/* Header */}
           <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: darkPurple }}>
-            <DollarSign className="w-4 h-4 text-orange-300 flex-shrink-0" />
+            <NairaIcon className="w-4 h-4 text-[13px] text-orange-300 flex-shrink-0" />
             <span className="text-sm font-bold text-white">Custom Offer</span>
             {status !== 'pending' && (
               <span className="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full text-white"
@@ -774,7 +780,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     const body = document.body
     const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow }
     Object.assign(body.style, { position: 'fixed', top: `-${scrollY}px`, left: '0', right: '0', overflow: 'hidden' })
-    return () => { Object.assign(body.style, prev); window.scrollTo(0, scrollY) }
+    body.classList.add('chat-thread-open') // hides the brand bottom tab bar (index.css) so it can't cover the message box
+    return () => { Object.assign(body.style, prev); body.classList.remove('chat-thread-open'); window.scrollTo(0, scrollY) }
   }, [mobileThreadOpen])
 
   // ── Render ────────────────────────────────────────────────────────────────────
@@ -1025,7 +1032,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 style={{ borderTop: '1px solid #e9d5ff', backgroundColor: 'rgba(124,58,237,0.04)' }}>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>
-                    <DollarSign className="w-3.5 h-3.5" style={{ color: purple }} />
+                    <NairaIcon className="w-3.5 h-3.5 text-[12px]" style={{ color: purple }} />
                     Make an Offer
                   </p>
                   <button type="button" onClick={() => setShowOfferPanel(false)}
@@ -1088,7 +1095,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 transition-colors"
                     style={{ backgroundColor: 'rgba(124,58,237,0.08)', color: purple }}
                   >
-                    <DollarSign className="w-4 h-4" />
+                    <NairaIcon className="w-4 h-4 text-[15px]" />
                   </button>
                 )}
                 <div className="flex-1 flex items-end rounded-2xl overflow-hidden px-4 py-2.5"
