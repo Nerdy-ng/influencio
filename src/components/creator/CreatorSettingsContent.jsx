@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
-  ImagePlus,
+  ImagePlus, Wallet, ChevronRight,
 } from 'lucide-react'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
@@ -398,13 +399,14 @@ export default function CreatorSettingsContent() {
         socials:          m.socials || p.socials,
         name:             m.full_name || m.nickname || p.name,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier, identity_verified').eq('id', user.id).single()
       if (profileRow) {
         setProfile(p => ({
           ...p,
           portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
           avatar:    profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier:      profileRow.tier || null,
+          walletReady: !!profileRow.identity_verified,
         }))
       }
       supabase.from('collabs').select('brand_id').eq('creator_id', user.id).eq('status', 'completed').eq('payment_status', 'released')
@@ -881,6 +883,17 @@ export default function CreatorSettingsContent() {
             </div>
             <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
           </div>
+
+          {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+          <Link to="/creator/payout-settings"
+            className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
+            style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
+            <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
+              <Wallet className="w-4 h-4" style={{ color: darkPurple }} />
+            </span>
+            <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">{profile.walletReady ? 'Wallet & payouts' : 'Set up wallet'}</span>
+            <ChevronRight className="w-4 h-4 flex-shrink-0 text-brand-dark/30" />
+          </Link>
 
           <AccountSettingsCard settingsEditMode={settingsEditMode} realEmail={profile.email} onActivate={editAt} focusField={focusField} />
           <SecurityCard />

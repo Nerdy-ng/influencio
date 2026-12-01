@@ -28,8 +28,7 @@ function NewUserWelcomeBanner({ completion }) {
   return (
     <div className="rounded-2xl p-5 mb-2" style={{ background: 'linear-gradient(135deg, #1a0035 0%, #3d0080 100%)', border: '1px solid rgba(192,132,252,0.25)' }}>
       <p className="text-[11px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: '#c4b5fd' }}>Getting Started</p>
-      <h3 className="text-white font-bold text-base mb-1">Complete your profile to apply for campaigns</h3>
-      <p className="text-white/45 text-sm mb-4">Brands won't be able to hire you until your profile is set up.</p>
+      <h3 className="text-white font-bold text-base mb-4">Complete your profile to get hired and apply for campaigns</h3>
       <button onClick={() => navigate('/creator/settings')}
         className="px-5 py-2 rounded-full text-xs font-bold text-white transition-opacity hover:opacity-80"
         style={{ backgroundColor: '#7c3aed' }}>

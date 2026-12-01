@@ -1465,8 +1465,7 @@ function NewUserWelcomeBanner({ completion, setActiveTab }) {
   return (
     <div className="rounded-2xl p-5 mb-2" style={{ background: 'linear-gradient(135deg, #1a0035 0%, #3d0080 100%)', border: '1px solid rgba(192,132,252,0.25)' }}>
       <p className="text-[11px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: '#c4b5fd' }}>Getting Started</p>
-      <h3 className="text-white font-bold text-base mb-1">Complete your profile to apply for campaigns</h3>
-      <p className="text-white/45 text-sm mb-4">Brands won't be able to hire you until your profile is set up.</p>
+      <h3 className="text-white font-bold text-base mb-4">Complete your profile to get hired and apply for campaigns</h3>
       <button onClick={() => setActiveTab('settings')}
         className="px-5 py-2 rounded-full text-xs font-bold text-white transition-opacity hover:opacity-80"
         style={{ backgroundColor: '#7c3aed' }}>
@@ -2375,6 +2374,11 @@ export default function TalentDashboard() {
   // KYC verification state
   const [kycSubmission, setKycSubmission] = useState(null)
   const [kycLoaded, setKycLoaded]         = useState(false)
+  // Used by the settings tab (IdentifyOrg badge + wallet link) and filled by its loader;
+  // they were referenced but never declared, so opening that tab threw a ReferenceError.
+  const [identityVerified, setIdentityVerified]       = useState(false)
+  const [identifyorgVerified, setIdentifyorgVerified] = useState(null)
+  const [identifyOrgLoading, setIdentifyOrgLoading]   = useState(false)
 
   async function loadMfa() {
     setMfaLoading(true)
@@ -4131,6 +4135,17 @@ export default function TalentDashboard() {
                 </div>
                 <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
               </div>
+
+              {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+              <Link to="/creator/payout-settings"
+                className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
+                style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
+                <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
+                  <Wallet className="w-4 h-4" style={{ color: darkPurple }} />
+                </span>
+                <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">{identityVerified ? 'Wallet & payouts' : 'Set up wallet'}</span>
+                <ChevronRight className="w-4 h-4 flex-shrink-0 text-brand-dark/30" />
+              </Link>
 
               <AccountSettingsCard settingsEditMode={settingsEditMode} realEmail={profile.email} onActivate={editAt} focusField={focusField} />
 
