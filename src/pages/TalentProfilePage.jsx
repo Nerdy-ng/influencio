@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useFavorites } from '../hooks/useFavorites'
 import Navbar from '../components/Navbar'
+import BrandBottomNav from '../components/BrandBottomNav'
 
 async function fetchReviews(talentId) {
   const { data } = await supabase
@@ -637,6 +638,8 @@ function SkeletonProfile() {
 }
 
 export default function TalentProfilePage() {
+  // Signed-in brands browsing creators keep their bottom tab bar (phones) on this page.
+  const isBrandViewer = (() => { try { return !!localStorage.getItem('brandiór_user') && localStorage.getItem('brandiór_workspace') === 'brand' } catch { return false } })()
   const { talentId, handle } = useParams()
   const profileId = handle || talentId
   const navigate = useNavigate()
@@ -1242,6 +1245,7 @@ export default function TalentProfilePage() {
         </div>
       </div>
     )}
+    {isBrandViewer && <BrandBottomNav active="talents" />}
     </>
   )
 }

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Navbar from '../components/Navbar'
+import BrandBottomNav from '../components/BrandBottomNav'
 
 const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
@@ -1085,6 +1086,7 @@ export default function BrandCampaignsPage() {
         {id && !isPitches && <CampaignDetail id={id} />}
         {id && isPitches && <CampaignPitches id={id} />}
       </main>
+      <BrandBottomNav active="my-campaigns" />
     </div>
   )
 }

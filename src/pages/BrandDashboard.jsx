@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
+import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
@@ -934,6 +935,12 @@ export default function BrandDashboard() {
     if (tab) setActiveTab(tab)
   }, [searchParams])
 
+  // Same for the routed pages (/brand/find-creators, /brand/post-campaign): going there from
+  // another tab reuses this component, so the old tab (content + bottom-bar highlight) stuck.
+  useEffect(() => {
+    if (pathTab) setActiveTab(pathTab)
+  }, [pathTab])
+
   // Listen for the brandior:set-tab custom event (dispatched by in-page buttons)
   useEffect(() => {
     function onSetTab(e) { if (e.detail) setActiveTab(e.detail) }
@@ -1080,34 +1087,7 @@ export default function BrandDashboard() {
         </main>
 
         {/* ── Mobile bottom tab bar ── */}
-        <nav className="fixed bottom-0 left-0 right-0 md:hidden z-40 flex"
-          style={{
-            backgroundColor: 'var(--b-brandDashBg)',
-            borderTop: '1px solid rgba(196,181,253,0.15)',
-            paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          }}>
-          {[
-            { id: 'talents',      label: 'Find',     Icon: Search,      routed: '/brand/find-creators' },
-            { id: 'my-campaigns', label: 'Campaigns', Icon: Megaphone,  routed: '/brand/my-campaigns' },
-            { id: 'collabs',      label: 'Collabs',  Icon: ShoppingBag },
-            { id: 'messages',     label: 'Messages', Icon: Mail },
-            { id: 'favorites',    label: 'Saved',    Icon: Heart },
-          ].map(({ id, label, Icon, routed }) => (
-            <button key={id} onClick={() => {
-              if (routed) { navigate(routed); return }
-              if (location.pathname !== '/brand-dashboard') {
-                navigate(`/brand-dashboard?tab=${id}`)
-              } else {
-                setActiveTab(id)
-              }
-            }}
-              className="flex-1 flex flex-col items-center gap-1 py-2.5 text-[10px] font-bold transition-colors"
-              style={{ color: activeTab === id ? '#c084fc' : 'rgba(196,181,253,0.4)' }}>
-              <Icon className="w-5 h-5" />
-              {label}
-            </button>
-          ))}
-        </nav>
+        <BrandBottomNav active={activeTab} onSelectTab={setActiveTab} />
       </div>{/* end pt-16 wrapper */}
 
       {/* Modals */}

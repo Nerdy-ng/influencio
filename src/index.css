@@ -96,3 +96,9 @@ input, textarea, select {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(247,37,133,0.35); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #F72585; }
+
+/* Brand mobile tab bar (components/BrandBottomNav.jsx) is fixed to the bottom on phones:
+   keep the end of every page — including the footer — clear of it. */
+@media (max-width: 767px) {
+  body.has-brand-bottom-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
