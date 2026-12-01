@@ -3744,9 +3744,9 @@ export default function TalentDashboard() {
 
               {/* Job Score Card */}
               <div className="rounded-3xl shadow-sm overflow-hidden" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                <div className="flex items-center justify-between p-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ backgroundColor: '#D4AF3718' }}>
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#D4AF3718' }}>
                       <Star className="w-5 h-5 fill-current" style={{ color: '#D4AF37' }} />
                     </div>
                     <div>
@@ -3767,16 +3767,16 @@ export default function TalentDashboard() {
               </div>
 
               {/* ── Pricing ── */}
-              <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                <div className="flex items-center justify-between mb-5">
+              <div className="rounded-2xl p-4 sm:p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div className="flex items-center gap-2">
                     <DollarSign className="w-4 h-4" style={{ color: purple }} />
                     <p className="font-bold text-brand-dark">Pricing</p>
                   </div>
-                  <div className="flex rounded-full overflow-hidden" style={{ border: '1px solid #e9d5ff' }}>
+                  <div className="flex flex-shrink-0 rounded-full overflow-hidden" style={{ border: '1px solid #e9d5ff' }}>
                     {['fixed', 'negotiable'].map(type => (
                       <button key={type} onClick={() => setProfile(p => ({ ...p, pricing: { ...p.pricing, type } }))}
-                        className="px-4 py-1.5 text-xs font-semibold capitalize transition-all"
+                        className="px-3 sm:px-4 py-1.5 text-xs font-semibold capitalize transition-all"
                         style={{
                           backgroundColor: profile.pricing.type === type ? darkPurple : 'white',
                           color: profile.pricing.type === type ? 'white' : 'rgba(15,0,32,0.4)',

@@ -798,7 +798,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             )}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl transition-shadow"
+            <div className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-xl transition-shadow"
               style={{ backgroundColor: '#fff', border: '1.5px solid #e9d5ff', boxShadow: '0 2px 8px rgba(124,58,237,0.06)' }}
               onFocusCapture={e => { e.currentTarget.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.12), 0 2px 8px rgba(124,58,237,0.06)' }}
               onBlurCapture={e => { e.currentTarget.style.boxShadow = '0 2px 8px rgba(124,58,237,0.06)' }}
@@ -812,7 +812,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 style={{ color: '#0F0020' }}
               />
             </div>
-            <div className="relative" ref={filterRef}>
+            <div className="relative flex-shrink-0" ref={filterRef}>
               <button
                 onClick={() => setShowFilters(v => !v)}
                 title="Filter"

@@ -309,13 +309,13 @@ export default function PayoutSettingsTab() {
             { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
             { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
           ].map(({ icon: Icon, label, value }, i, arr) => (
-            <div key={label} className="flex items-center gap-3 px-5 py-3.5"
+            <div key={label} className="flex items-center gap-3 px-4 sm:px-5 py-3.5"
               style={{ borderBottom: i < arr.length - 1 ? '1px solid #f3eeff' : 'none' }}>
               <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${darkPurple}10` }}>
                 <Icon className="w-4 h-4" style={{ color: darkPurple }} />
               </div>
-              <span className="flex-1 text-sm text-brand-dark/60 font-medium">{label}</span>
-              <span className="text-sm font-bold text-brand-dark">{value}</span>
+              <span className="flex-1 min-w-0 text-sm text-brand-dark/60 font-medium">{label}</span>
+              <span className="text-sm font-bold text-brand-dark text-right min-w-0" style={{ overflowWrap: 'anywhere' }}>{value}</span>
             </div>
           ))}
         </div>

@@ -130,14 +130,14 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
           )
         })()}
 
-        <div className="flex items-center justify-between gap-2 pt-2 mt-auto"
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between pt-2 mt-auto"
           style={{ borderTop: '1px solid rgba(124,58,237,0.08)' }}>
-          <span className="text-sm font-black" style={{ color: purple }}>
+          <span className="text-sm font-black truncate" style={{ color: purple }}>
             From {formatNGN(talent.minPrice)}
           </span>
           <button
             onClick={e => { e.stopPropagation(); navigate(`/creators/${talent.handle || talent._id || talent.id}`, { state: { from } }) }}
-            className="text-sm font-bold px-4 py-1.5 rounded-lg text-white transition-opacity hover:opacity-90 flex-shrink-0"
+            className="w-full sm:w-auto text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-1.5 rounded-lg text-white transition-opacity hover:opacity-90 flex-shrink-0 whitespace-nowrap"
             style={{ backgroundColor: purple }}
           >
             View Profile →

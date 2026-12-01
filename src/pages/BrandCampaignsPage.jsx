@@ -195,8 +195,8 @@ function CampaignList() {
           <path d="M400,20 C360,60 310,30 300,100 C290,160 350,150 340,180 L400,180 Z" fill="#f9a8d4" fillOpacity="0.3" />
           <path d="M400,60 C390,90 370,70 365,120 C360,160 390,160 385,180 L400,180 Z" fill="#c084fc" fillOpacity="0.2" />
         </svg>
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
-          <div>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0, flex: '1 1 220px' }}>
             <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: purple, marginBottom: 8 }}>My Campaigns</p>
             <h1 style={{ fontSize: 30, fontWeight: 900, color: '#0f0523', marginBottom: 6, lineHeight: 1.1 }}>My Campaigns</h1>
             <p style={{ fontSize: 14, color: 'rgba(15,5,35,0.5)' }}>Post campaigns and review creator applications.</p>
@@ -320,7 +320,7 @@ function CampaignList() {
                       {/* Campaign info */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 5 }}>
-                          <span style={{ fontWeight: 700, color: D_TEXT, fontSize: 15 }}>{c.campaign_name}</span>
+                          <span style={{ fontWeight: 700, color: D_TEXT, fontSize: 15, minWidth: 0, overflowWrap: 'anywhere' }}>{c.campaign_name}</span>
                           <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, backgroundColor: isOpen ? 'rgba(34,197,94,0.1)' : 'rgba(240,238,255,0.06)', color: isOpen ? '#4ade80' : D_MUTED, border: `1px solid ${isOpen ? 'rgba(34,197,94,0.2)' : 'rgba(240,238,255,0.08)'}` }}>
                             {isOpen ? 'Open' : 'Closed'}
                           </span>
