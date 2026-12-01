@@ -243,6 +243,9 @@ export default function CreatorPortfolioContent() {
                       className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none transition-colors"
                       style={{ border: '1px solid #e9d5ff', backgroundColor: 'rgba(124,58,237,0.03)' }}
                     />
+                    <p className="text-xs text-brand-dark/45 mt-1.5 leading-relaxed">
+                      Upload your video to YouTube as <strong>Public</strong> or <strong>Unlisted</strong> (not Private), tap <strong>Share → Copy link</strong>, then paste it here. Shorts links work too.
+                    </p>
                     {getYouTubeId(newWork.url) ? (
                       <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: '2px solid #c084fc', aspectRatio: '16/9' }}>
                         <iframe
