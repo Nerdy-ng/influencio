@@ -86,6 +86,33 @@ serve(async (req) => {
       })
     }
 
+    // Verify the payout account was registered server-side via resolve-bank-account and
+    // meets the 24-hour cooling-off period. Grandfathered accounts (pre-existing before
+    // this security feature) are exempt from the cooling-off period.
+    // This check runs before any external API calls and before the serialization lock insert.
+    const { data: reg } = await supabase
+      .from('payout_account_registrations')
+      .select('registered_at, grandfathered')
+      .eq('user_id', resolvedUserId)
+      .eq('account_number', bankAccountNumber)
+      .maybeSingle()
+
+    if (!reg) {
+      return new Response(JSON.stringify({ error: 'account_not_registered' }), {
+        status: 403, headers: { ...CORS, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (!reg.grandfathered) {
+      const ageMs = Date.now() - new Date(reg.registered_at).getTime()
+      if (ageMs < 24 * 60 * 60 * 1000) {
+        const hoursRemaining = Math.ceil((24 * 60 * 60 * 1000 - ageMs) / (60 * 60 * 1000))
+        return new Response(JSON.stringify({ error: 'account_restricted', hours_remaining: hoursRemaining }), {
+          status: 403, headers: { ...CORS, 'Content-Type': 'application/json' },
+        })
+      }
+    }
+
     // Resolve Rubies CBN NIPS bank code from name if not supplied or if it's a Paystack 3-digit code
     const resolvedCode = await resolveBankCode(bankCode, bankName)
     if (!resolvedCode) {

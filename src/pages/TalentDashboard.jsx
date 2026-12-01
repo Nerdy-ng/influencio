@@ -6197,7 +6197,7 @@ function PayoutSettingsTab() {
     setVerifying(true); setVerifyError('')
     try {
       const { data, error } = await supabase.functions.invoke('resolve-bank-account', {
-        body: { account_number: accNum, bank_code: bank.code },
+        body: { account_number: accNum, bank_code: bank.code, bank_name: bank.name },
       })
       if (error || !data?.account_name) throw new Error(data?.error || 'Could not verify this account. Check the details and try again.')
       setNewAccName(data.account_name)
