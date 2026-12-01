@@ -194,7 +194,7 @@ export default function BrandLanding() {
                 style={{ backgroundColor: 'rgba(124,58,237,0.2)', color: '#c4b5fd', border: '1px solid rgba(124,58,237,0.35)' }}>
                 <Building2 className="w-3 h-3" /> For African Brands
               </span>
-              <h1 className="text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
+              <h1 className="text-[2.5rem] min-[360px]:text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
                 <span style={{ color: '#c084fc' }}>Africa's Most</span><br />
                 Trusted Creator<br />
                 <span style={{ color: gold }}>Marketplace.</span>

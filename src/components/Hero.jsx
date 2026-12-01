@@ -65,7 +65,7 @@ export default function Hero() {
         <div className="space-y-8">
 
           {/* 1 — Headline */}
-          <h1 className="text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
+          <h1 className="text-[2.5rem] min-[360px]:text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
             Where Creators &amp; Brands
             <br />
             <span style={{ color: '#c084fc' }}>Close Deals.</span>

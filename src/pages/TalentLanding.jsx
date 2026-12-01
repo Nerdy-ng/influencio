@@ -163,7 +163,7 @@ export default function TalentLanding() {
                 style={{ backgroundColor: `${pink}22`, color: pink, border: `1px solid ${pink}44` }}>
                 <Zap className="w-3 h-3" /> For African Creators
               </span>
-              <h1 className="text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
+              <h1 className="text-[2.5rem] min-[360px]:text-5xl lg:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight text-white">
                 <span style={{ color: '#c084fc' }}>Turn Your</span><br />
                 Content Into<br />
                 a <span style={{ color: pink }}>Career.</span>
