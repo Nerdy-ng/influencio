@@ -97,11 +97,11 @@ input, textarea, select {
 ::-webkit-scrollbar-thumb { background: rgba(247,37,133,0.35); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #F72585; }
 
-/* Brand mobile tab bar (components/BrandBottomNav.jsx) is fixed to the bottom on phones:
-   keep the end of every page — including the footer — clear of it. */
+/* Phone bottom tab bars (components/BottomTabBar.jsx — brand and creator) are fixed to the
+   bottom: keep the end of every page — including the footer — clear of them. */
 @media (max-width: 767px) {
-  body.has-brand-bottom-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  body.has-bottom-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   /* Out of the way while typing (keyboard open) or inside a chat thread, like native apps. */
-  body.typing-in-field .brand-bottom-nav,
-  body.chat-thread-open .brand-bottom-nav { display: none; }
+  body.typing-in-field .app-bottom-nav,
+  body.chat-thread-open .app-bottom-nav { display: none; }
 }

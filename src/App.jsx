@@ -7,6 +7,7 @@ import { loadLogosFromDB } from './lib/brandSettings'
 import { loadThemeFromDB } from './lib/themeSettings'
 import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
+import CreatorBottomNav from './components/CreatorBottomNav'
 const Navbar = lazy(() => import('./components/Navbar'))
 
 // Capture at module load time — before Supabase processes/strips the ?code= parameter.
@@ -382,7 +383,7 @@ export default function App() {
             : <CrossDomainRedirect to={`${APP_URL}/workspace-select`} />} />
         <Route path="/dashboard"
           element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /></AppShell></PrivateRoute>
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /><CreatorBottomNav /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/dashboard`} />} />
         <Route path="/brand-dashboard"
           element={IS_APP
@@ -393,7 +394,7 @@ export default function App() {
           path="/creator"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator">
-                <><Navbar /><Outlet /><AppFooter /></>
+                <><Navbar /><Outlet /><AppFooter /><CreatorBottomNav /></>
               </PrivateRoute>
             : <Outlet />}
         >
