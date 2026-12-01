@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search, RotateCcw, Briefcase, Trash2, Lock, Unlock, Undo2, X, Users, Calendar } from 'lucide-react'
+import { Search, RotateCcw, Briefcase, Trash2, Lock, Unlock, Undo2, X, Users, Calendar, Plus, Pencil, BadgeCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { getAdminToken } from '../../lib/adminAuth'
 
@@ -31,9 +31,18 @@ async function callFn(body) {
   const { data, error } = await supabase.functions.invoke('admin-job-moderate', {
     body, headers: { 'x-admin-token': getAdminToken() },
   })
-  if (error || !data?.ok) throw new Error(data?.error || error?.message || 'Request failed')
+  if (error) {
+    // Non-2xx: surface the function's own message (e.g. "Budget must be at least ₦20,000.")
+    const detail = await error.context?.json?.().catch(() => null)
+    throw new Error(detail?.error || error.message || 'Request failed')
+  }
+  if (!data?.ok) throw new Error(data?.error || 'Request failed')
   return data
 }
+
+// Same options and rules as the brand's own Post a Campaign form (BrandDashboard → PostCampaignTab)
+const NICHES = ['Fashion', 'Beauty', 'Tech', 'Food', 'Fitness', 'Lifestyle', 'Comedy', 'Travel', 'Fintech', 'Business', 'Voiceover', 'Gaming']
+const COLLAB_TYPES = ['UGC', 'Instagram Reel', 'TikTok', 'YouTube', 'Twitter/X', 'Podcast', 'Blog', 'Other']
 
 const fmtMoney = n => `₦${Number(n || 0).toLocaleString()}`
 const fmtDate  = iso => iso ? new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
@@ -47,6 +56,7 @@ export default function JobPostsPanel({ showToast }) {
   const [confirm, setConfirm] = useState(null)   // { job, status }
   const [reason, setReason]   = useState('')
   const [busy, setBusy]       = useState(false)
+  const [editor, setEditor]   = useState(null)   // { mode: 'create' } | { mode: 'edit', job }
 
   async function load() {
     setLoading(true); setError('')
@@ -87,6 +97,9 @@ export default function JobPostsPanel({ showToast }) {
     )
     return (
       <div className="flex items-center gap-1.5 flex-wrap">
+        <button className={btn} style={{ backgroundColor: '#eef2ff', color: '#4f46e5' }} onClick={() => setEditor({ mode: 'edit', job })}>
+          <Pencil className="w-3.5 h-3.5" /> Edit
+        </button>
         {job.status === 'open'
           ? <button className={btn} style={{ backgroundColor: '#fef3c7', color: '#d97706' }} onClick={() => setConfirm({ job, status: 'closed' })}><Lock className="w-3.5 h-3.5" /> Close</button>
           : <button className={btn} style={{ backgroundColor: '#dcfce7', color: '#16a34a' }} onClick={() => setConfirm({ job, status: 'open' })}><Unlock className="w-3.5 h-3.5" /> Reopen</button>}
@@ -107,10 +120,16 @@ export default function JobPostsPanel({ showToast }) {
           <h2 className="text-xl font-bold text-gray-900">Job Posts</h2>
           <p className="text-sm text-gray-500 mt-0.5">Campaigns brands have posted on Find Work</p>
         </div>
-        <button onClick={load} disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">
-          <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button onClick={load} disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+            <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+          <button onClick={() => setEditor({ mode: 'create' })}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700">
+            <Plus className="w-3.5 h-3.5" /> New job post
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-1.5 flex-wrap">
@@ -170,6 +189,15 @@ export default function JobPostsPanel({ showToast }) {
         </div>
       )}
 
+      {editor && (
+        <JobPostEditor editor={editor} onClose={() => setEditor(null)}
+          onSaved={(job, mode) => {
+            setJobs(prev => mode === 'create' ? [job, ...prev] : prev.map(j => j.id === job.id ? { ...j, ...job } : j))
+            setEditor(null)
+            showToast?.(mode === 'create' ? `"${job.campaign_name}" posted for ${job.brand_name}.` : `"${job.campaign_name}" updated.`)
+          }} />
+      )}
+
       {confirm && copy && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(15,23,42,0.5)' }}
           onClick={() => !busy && setConfirm(null)}>
@@ -197,6 +225,130 @@ export default function JobPostsPanel({ showToast }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// Create a job post for a brand (or Brandior's official account), or edit an existing one.
+// Same fields and rules as the brand's own form; the server validates again.
+function JobPostEditor({ editor, onClose, onSaved }) {
+  const isEdit = editor.mode === 'edit'
+  const j = editor.job || {}
+  const [brands, setBrands]   = useState([])
+  const [officialFound, setOfficialFound] = useState(true)
+  const [brandQ, setBrandQ]   = useState('')
+  const [brandId, setBrandId] = useState(j.brand_id || '')
+  const [f, setF] = useState({
+    campaign_name: j.campaign_name || '', niche: j.niche || '', collab_type: j.collab_type || 'UGC',
+    brief: j.brief || '', budget: j.budget ? String(j.budget) : '', timeline: j.timeline || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [err, setErr]       = useState('')
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }))
+
+  useEffect(() => {
+    if (isEdit) return
+    callFn({ action: 'brands' }).then(d => {
+      setBrands(d.brands || []); setOfficialFound(!!d.official_found)
+      const official = (d.brands || []).find(b => b.official)
+      if (official) setBrandId(official.id)
+    }).catch(e => setErr(`Could not load brands: ${e.message}`))
+  }, [isEdit])
+
+  const q = brandQ.toLowerCase().trim()
+  const shown = brands.filter(b => !q || b.name.toLowerCase().includes(q) || b.id.startsWith(q))
+  const chosen = brands.find(b => b.id === brandId)
+
+  async function save() {
+    setErr('')
+    if (!isEdit && !brandId) { setErr('Choose which brand this is posted as.'); return }
+    if (!f.campaign_name.trim()) { setErr('Campaign title is required.'); return }
+    if (!f.niche) { setErr('Please choose a niche.'); return }
+    if (!f.brief.trim()) { setErr('Brief is required.'); return }
+    if (!f.budget || Number(f.budget) < 20000) { setErr('Budget must be at least ₦20,000.'); return }
+    if (!f.timeline.trim()) { setErr('Timeline is required.'); return }
+    setSaving(true)
+    try {
+      const fields = { ...f, budget: Number(f.budget) }
+      const d = isEdit
+        ? await callFn({ action: 'update', job_id: j.id, fields })
+        : await callFn({ action: 'create', brand_id: brandId, fields })
+      onSaved(isEdit ? { ...j, ...d.job } : d.job, editor.mode)
+    } catch (e) { setErr(e.message) }
+    setSaving(false)
+  }
+
+  const inp = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-base sm:text-sm outline-none focus:border-indigo-400'
+  const lbl = 'block text-xs font-semibold text-gray-500 mb-1'
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(15,23,42,0.5)' }}
+      onClick={() => !saving && onClose()}>
+      <div className="w-full max-w-lg bg-white rounded-2xl p-6 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-label={isEdit ? 'Edit job post' : 'New job post'}>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-bold text-gray-900">{isEdit ? 'Edit job post' : 'New job post'}</h3>
+          <button onClick={onClose} disabled={saving} aria-label="Close"><X className="w-4 h-4 text-gray-400" /></button>
+        </div>
+
+        <div className="space-y-3">
+          {isEdit ? (
+            <p className="text-xs text-gray-500">Posted as <span className="font-semibold text-gray-800">{j.brand_name}</span></p>
+          ) : (
+            <div>
+              <label className={lbl}>Post as</label>
+              {!officialFound && (
+                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2">
+                  The official Brandior account (campaigns@brandior.africa) hasn't signed up yet — it will appear here once it does.
+                </p>
+              )}
+              <input value={brandQ} onChange={e => setBrandQ(e.target.value)} placeholder="Search brands…" className={`${inp} mb-1.5`} />
+              <div className="max-h-40 overflow-y-auto rounded-lg border border-gray-100 divide-y divide-gray-50">
+                {shown.length === 0 && <p className="text-xs text-gray-400 px-3 py-2">{brands.length ? 'No match' : 'Loading…'}</p>}
+                {shown.map(b => (
+                  <button key={b.id} type="button" onClick={() => setBrandId(b.id)}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50"
+                    style={b.id === brandId ? { backgroundColor: '#eef2ff' } : undefined}>
+                    <span className="flex-1 min-w-0 truncate font-medium text-gray-800">{b.name}</span>
+                    {b.official && <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-full"><BadgeCheck className="w-3 h-3" /> Official</span>}
+                    <span className="font-mono text-[10px] text-gray-400">{b.id.slice(0, 8)}</span>
+                  </button>
+                ))}
+              </div>
+              {chosen && <p className="text-[11px] text-gray-500 mt-1">Pitches will go to <span className="font-semibold">{chosen.name}</span>{chosen.official ? '' : ' — they\'ll get a notification'}.</p>}
+            </div>
+          )}
+
+          <div><label className={lbl}>Campaign title</label>
+            <input value={f.campaign_name} onChange={e => set('campaign_name', e.target.value)} maxLength={140} placeholder="e.g. Ramadan campaign — Instagram Reel" className={inp} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={lbl}>Niche</label>
+              <select value={f.niche} onChange={e => set('niche', e.target.value)} className={inp}>
+                <option value="">Choose…</option>{NICHES.map(n => <option key={n}>{n}</option>)}
+              </select></div>
+            <div><label className={lbl}>Collab type</label>
+              <select value={f.collab_type} onChange={e => set('collab_type', e.target.value)} className={inp}>
+                {COLLAB_TYPES.map(t => <option key={t}>{t}</option>)}
+              </select></div>
+          </div>
+          <div><label className={lbl}>Brief</label>
+            <textarea value={f.brief} onChange={e => set('brief', e.target.value)} rows={4} maxLength={5000}
+              placeholder="What's needed: product, key messages, dos/don'ts, hashtags, deliverables…" className={`${inp} resize-none`} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={lbl}>Budget (₦)</label>
+              <input value={f.budget} onChange={e => set('budget', e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="50000" className={inp} /></div>
+            <div><label className={lbl}>Deadline / timeline</label>
+              <input value={f.timeline} onChange={e => set('timeline', e.target.value)} maxLength={100} placeholder="e.g. 7 days" className={inp} /></div>
+          </div>
+          {err && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{err}</p>}
+        </div>
+
+        <div className="flex gap-2 mt-5">
+          <button onClick={onClose} disabled={saving} className="flex-1 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+          <button onClick={save} disabled={saving} className="flex-1 py-2.5 rounded-lg text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60">
+            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Post job'}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
