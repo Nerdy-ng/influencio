@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import {
   ChevronDown, ChevronUp, ChevronRight,
   Megaphone, Users, ArrowUpRight, Plus, Calendar, DollarSign,
-  Search, Loader2, Clock, CheckCircle2, X,
+  Search, Loader2, Clock, CheckCircle2, X, Trash2,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Navbar from '../components/Navbar'
@@ -53,6 +53,65 @@ function CampaignRowSkeleton() {
   )
 }
 
+// ── Delete campaign ───────────────────────────────────────────────────────────
+// Same as the mobile app (PostedCampaignsScreen): a soft delete — status 'deleted'.
+// The post disappears from Find Work and from the brand's lists; pitches, messages and
+// any hires are kept, and an admin can restore it from the Job Posts screen.
+const HIRE_STATUSES = ['hired', 'accepted', 'in_progress', 'completed']
+const campaignHasHire = c => (c?.hires || []).some(a => HIRE_STATUSES.includes(a.status))
+
+function DeleteCampaignModal({ campaign, onClose, onDeleted }) {
+  const [busy, setBusy]   = useState(false)
+  const [error, setError] = useState('')
+  const hired = campaignHasHire(campaign)
+
+  async function confirm() {
+    setBusy(true); setError('')
+    const { data, error: err } = await supabase
+      .from('public_jobs').update({ status: 'deleted' }).eq('id', campaign.id).select('id')
+    setBusy(false)
+    if (err || !data?.length) { setError(err?.message || 'Could not delete this campaign. Please try again.'); return }
+    onDeleted(campaign)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      style={{ backgroundColor: 'rgba(0,0,0,0.75)' }}
+      onClick={() => !busy && onClose()}>
+      <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 pb-10 sm:pb-6"
+        style={{ backgroundColor: '#1a1a2e', border: '1px solid rgba(124,58,237,0.3)' }}
+        onClick={e => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-labelledby="delete-campaign-title">
+        <div style={{ width: 44, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(220,38,38,0.12)', marginBottom: 14 }}>
+          <Trash2 size={20} style={{ color: '#f87171' }} />
+        </div>
+        <h3 id="delete-campaign-title" style={{ fontSize: 18, fontWeight: 900, color: D_TEXT, marginBottom: 4 }}>
+          {hired ? 'Remove this listing?' : 'Delete this campaign?'}
+        </h3>
+        <p style={{ fontSize: 13, fontWeight: 600, color: '#c084fc', marginBottom: 12, overflowWrap: 'anywhere' }}>{campaign.campaign_name}</p>
+        <p style={{ fontSize: 13, lineHeight: 1.55, color: D_MUTED, marginBottom: 18 }}>
+          {hired
+            ? 'You have already hired a creator from this campaign. The listing will be hidden, but your collab, messages and agreements are kept.'
+            : 'It will be removed from Find Work and from your campaigns, and creators will no longer be able to pitch. Pitches you have already received are kept.'}
+        </p>
+        {error && (
+          <div style={{ borderRadius: 12, padding: '12px 16px', marginBottom: 14, fontSize: 13, fontWeight: 600, backgroundColor: 'rgba(220,38,38,0.1)', color: '#fca5a5', border: '1px solid rgba(220,38,38,0.2)' }}>
+            {error}
+          </div>
+        )}
+        <button onClick={confirm} disabled={busy}
+          style={{ width: '100%', padding: 14, borderRadius: 12, fontWeight: 700, color: '#fff', fontSize: 14, marginBottom: 8, border: 'none', cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.5 : 1, backgroundColor: '#dc2626' }}>
+          {busy ? 'Deleting…' : hired ? 'Remove listing' : 'Delete campaign'}
+        </button>
+        <button onClick={onClose} disabled={busy}
+          style={{ width: '100%', padding: 8, fontSize: 13, fontWeight: 600, color: D_MUTED, background: 'none', border: 'none', cursor: 'pointer', opacity: busy ? 0.4 : 1 }}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ── Campaign List ─────────────────────────────────────────────────────────────
 function CampaignList() {
   const navigate = useNavigate()
@@ -61,6 +120,7 @@ function CampaignList() {
   const [campaigns, setCampaigns] = useState([])
   const [loading,   setLoading]   = useState(true)
   const [toggling,  setToggling]  = useState(null)
+  const [deleting,  setDeleting]  = useState(null)   // campaign pending delete confirmation
 
   // Filter + search
   const [activeFilter, setActiveFilter] = useState('all')
@@ -85,8 +145,9 @@ function CampaignList() {
       if (!user) { setLoading(false); return }
       const { data } = await supabase
         .from('public_jobs')
-        .select('*, applications:job_applications(count)')
+        .select('*, applications:job_applications(count), hires:job_applications(status)')
         .eq('brand_id', user.id)
+        .neq('status', 'deleted')
         .order('created_at', { ascending: false })
       setCampaigns(data || [])
       setLoading(false)
@@ -364,6 +425,12 @@ function CampaignList() {
                               {toggling === c.id ? '…' : isOpen ? 'Close' : 'Reopen'}
                             </button>
                             <button
+                              onClick={e => { e.stopPropagation(); setDeleting(c) }}
+                              aria-label={`Delete ${c.campaign_name}`}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 8, backgroundColor: 'transparent', border: '1px solid rgba(248,113,113,0.3)', color: '#f87171', cursor: 'pointer' }}>
+                              <Trash2 size={11} /> Delete
+                            </button>
+                            <button
                               onClick={e => { e.stopPropagation(); navigate(`/brand/my-campaigns/${c.id}/pitches`) }}
                               style={{ fontSize: 11, fontWeight: 700, color: '#c084fc', background: 'none', border: 'none', cursor: 'pointer' }}>
                               View all pitches →
@@ -505,6 +572,18 @@ function CampaignList() {
           </div>
         </div>
       )}
+
+      {deleting && (
+        <DeleteCampaignModal
+          campaign={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={c => {
+            setCampaigns(prev => prev.filter(x => x.id !== c.id))
+            if (expandedId === c.id) { setExpandedId(null); setExpandedApps([]) }
+            setDeleting(null)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -516,15 +595,16 @@ function CampaignDetail({ id }) {
   const [loading, setLoading] = useState(true)
   const [toggling, setToggling] = useState(false)
   const [appCount, setAppCount] = useState(0)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     ;(async () => {
       const { data } = await supabase
         .from('public_jobs')
-        .select('*, applications:job_applications(count)')
+        .select('*, applications:job_applications(count), hires:job_applications(status)')
         .eq('id', id)
         .maybeSingle()
-      if (data) {
+      if (data && data.status !== 'deleted') {
         setCampaign(data)
         setAppCount(data.applications?.[0]?.count ?? 0)
       }
@@ -604,6 +684,21 @@ function CampaignDetail({ id }) {
           {toggling ? '…' : campaign.status === 'open' ? 'Close Campaign' : 'Reopen Campaign'}
         </button>
       </div>
+      <button onClick={() => setDeleting(true)}
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-colors"
+        style={{ color: '#dc2626', backgroundColor: 'transparent', border: '1px solid #fecaca' }}
+        onMouseEnter={e => e.currentTarget.style.backgroundColor = '#fef2f2'}
+        onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+        <Trash2 className="w-4 h-4" /> {campaignHasHire(campaign) ? 'Remove Listing' : 'Delete Campaign'}
+      </button>
+
+      {deleting && (
+        <DeleteCampaignModal
+          campaign={campaign}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => navigate('/brand/my-campaigns', { replace: true })}
+        />
+      )}
     </div>
   )
 }
