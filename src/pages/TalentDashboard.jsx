@@ -18,6 +18,7 @@ import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import { supabase } from '../lib/supabase'
+import SecretNumberInput from '../components/creator/SecretNumberInput'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
@@ -4349,10 +4350,9 @@ export default function TalentDashboard() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-brand-dark/50 uppercase tracking-widest mb-1.5">{kycVerifyType.toUpperCase()} Number</label>
-                      <input value={kycIdNumber} onChange={e => setKycIdNumber(e.target.value.replace(/\D/g, '').slice(0, 11))}
-                        placeholder={`Enter your ${kycVerifyType.toUpperCase()} (11 digits)`}
-                        type="password" maxLength={11}
-                        className="w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2"
+                      <SecretNumberInput value={kycIdNumber} onChange={e => setKycIdNumber(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                        label={kycVerifyType.toUpperCase()} placeholder={`Enter your ${kycVerifyType.toUpperCase()} (11 digits)`} maxLength={11}
+                        className="w-full px-3 py-2.5 border rounded-xl focus:outline-none focus:ring-2"
                         style={{ borderColor: '#e9d5ff' }} />
                       <p className="text-xs text-brand-dark/40 mt-1.5">
                         {kycVerifyType === 'bvn' ? 'Dial *565*0# on your bank-registered number to get your BVN.' : 'Dial *346# to retrieve your NIN from NIMC.'}
