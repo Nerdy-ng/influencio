@@ -1,5 +1,16 @@
 import { Component } from 'react'
 
+function isChunkError(error) {
+  const msg = error?.message ?? ''
+  return (
+    error?.name === 'ChunkLoadError' ||
+    msg.includes('dynamically imported module') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('Failed to fetch') ||
+    msg.includes('error loading')
+  )
+}
+
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props)
@@ -12,10 +23,15 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('ErrorBoundary caught:', error, info)
+    // Stale JS chunk after a new Vercel deploy — reload silently to get fresh files.
+    if (isChunkError(error)) {
+      window.location.reload()
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      const msg = this.state.error?.message
       return (
         <div className="min-h-screen flex items-center justify-center px-6" style={{ backgroundColor: '#f3eeff' }}>
           <div className="text-center max-w-sm">
@@ -28,6 +44,9 @@ export default class ErrorBoundary extends Component {
             </div>
             <h2 className="text-xl font-bold text-gray-900 mb-2">Something went wrong</h2>
             <p className="text-gray-500 text-sm mb-2">This section ran into a problem.</p>
+            {msg && (
+              <p className="text-xs text-gray-400 font-mono mb-4 break-all">{msg}</p>
+            )}
             <div className="flex gap-3 justify-center">
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}

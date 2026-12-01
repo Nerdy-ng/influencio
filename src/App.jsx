@@ -9,7 +9,26 @@ import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
 import CreatorBottomNav from './components/CreatorBottomNav'
 import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
-const Navbar = lazy(() => import('./components/Navbar'))
+
+// Wraps React.lazy so that a stale-chunk 404 (after a Vercel redeploy) silently
+// reloads the page once instead of showing the ErrorBoundary. A sessionStorage flag
+// prevents an infinite reload loop if the problem persists after the reload.
+function lazyRetry(factory) {
+  return lazy(() =>
+    factory()
+      .then(mod => { sessionStorage.removeItem('_chunk_reload'); return mod })
+      .catch(err => {
+        if (!sessionStorage.getItem('_chunk_reload')) {
+          sessionStorage.setItem('_chunk_reload', '1')
+          window.location.reload()
+          return new Promise(() => {}) // never resolves — reload takes over
+        }
+        throw err
+      })
+  )
+}
+
+const Navbar = lazyRetry(() => import('./components/Navbar'))
 
 // Capture at module load time — before Supabase processes/strips the ?code= parameter.
 // This is the only reliable way to detect a password-recovery link click.
@@ -24,45 +43,45 @@ const IS_APP = ['app.brandior.africa', 'localhost', '127.0.0.1'].includes(window
 const APP_URL = 'https://app.brandior.africa'
 const WWW_URL = 'https://www.brandior.africa'
 
-const ComingSoon      = lazy(() => import('./pages/ComingSoon'))
-const Landing         = lazy(() => import('./pages/Landing'))
-const TalentLanding   = lazy(() => import('./pages/TalentLanding'))
-const BrandLanding    = lazy(() => import('./pages/BrandLanding'))
-const SignupPage      = lazy(() => import('./pages/SignupPage'))
-const LoginPage       = lazy(() => import('./pages/LoginPage'))
-const TalentDashboard = lazy(() => import('./pages/TalentDashboard'))
-const TalentProfilePage = lazy(() => import('./pages/TalentProfilePage'))
-const BrandDashboard       = lazy(() => import('./pages/BrandDashboard'))
-const BrandFindCreatorsPage  = lazy(() => import('./pages/BrandFindCreatorsPage'))
-const BrandCampaignsPage     = lazy(() => import('./pages/BrandCampaignsPage'))
-const CreatorFindWorkPage    = lazy(() => import('./pages/CreatorFindWorkPage'))
-const CampaignDetailPage     = lazy(() => import('./pages/CampaignDetailPage'))
-const CollabBriefPage  = lazy(() => import('./pages/CollabBriefPage'))
-const CollabReviewPage = lazy(() => import('./pages/CollabReviewPage'))
-const AdminLogin      = lazy(() => import('./pages/admin/AdminLogin'))
-const AdminPanel      = lazy(() => import('./pages/admin/AdminPanel'))
-const ManagerPanel    = lazy(() => import('./pages/admin/ManagerPanel'))
-const StaffPanel      = lazy(() => import('./pages/admin/StaffPanel'))
-const LegalPage       = lazy(() => import('./pages/LegalPage'))
-const AboutPage       = lazy(() => import('./pages/AboutPage'))
-const ContactPage     = lazy(() => import('./pages/ContactPage'))
-const HowItWorksPage  = lazy(() => import('./pages/HowItWorksPage'))
-const PricingPage     = lazy(() => import('./pages/PricingPage'))
-const ConfirmedPage           = lazy(() => import('./pages/ConfirmedPage'))
-const ForgotPasswordPage      = lazy(() => import('./pages/ForgotPasswordPage'))
-const ResetPasswordPage       = lazy(() => import('./pages/ResetPasswordPage'))
-const WorkspaceSelectorPage   = lazy(() => import('./pages/WorkspaceSelectorPage'))
-const CreatorRateCardPage     = lazy(() => import('./pages/CreatorRateCardPage'))
-const CreatorTransactionsPage = lazy(() => import('./pages/CreatorTransactionsPage'))
-const CreatorPayoutPage       = lazy(() => import('./pages/CreatorPayoutPage'))
-const CreatorSupportPage      = lazy(() => import('./pages/CreatorSupportPage'))
-const CreatorInvitePage       = lazy(() => import('./pages/CreatorInvitePage'))
-const CreatorSettingsPage     = lazy(() => import('./pages/CreatorSettingsPage'))
-const CreatorProfilePage      = lazy(() => import('./pages/CreatorProfilePage'))
-const CreatorPortfolioPage    = lazy(() => import('./pages/CreatorPortfolioPage'))
-const CreatorCollabsPage      = lazy(() => import('./pages/CreatorCollabsPage'))
-const CreatorPitchesPage      = lazy(() => import('./pages/CreatorPitchesPage'))
-const CreatorMessagesPage     = lazy(() => import('./pages/CreatorMessagesPage'))
+const ComingSoon      = lazyRetry(() => import('./pages/ComingSoon'))
+const Landing         = lazyRetry(() => import('./pages/Landing'))
+const TalentLanding   = lazyRetry(() => import('./pages/TalentLanding'))
+const BrandLanding    = lazyRetry(() => import('./pages/BrandLanding'))
+const SignupPage      = lazyRetry(() => import('./pages/SignupPage'))
+const LoginPage       = lazyRetry(() => import('./pages/LoginPage'))
+const TalentDashboard = lazyRetry(() => import('./pages/TalentDashboard'))
+const TalentProfilePage = lazyRetry(() => import('./pages/TalentProfilePage'))
+const BrandDashboard       = lazyRetry(() => import('./pages/BrandDashboard'))
+const BrandFindCreatorsPage  = lazyRetry(() => import('./pages/BrandFindCreatorsPage'))
+const BrandCampaignsPage     = lazyRetry(() => import('./pages/BrandCampaignsPage'))
+const CreatorFindWorkPage    = lazyRetry(() => import('./pages/CreatorFindWorkPage'))
+const CampaignDetailPage     = lazyRetry(() => import('./pages/CampaignDetailPage'))
+const CollabBriefPage  = lazyRetry(() => import('./pages/CollabBriefPage'))
+const CollabReviewPage = lazyRetry(() => import('./pages/CollabReviewPage'))
+const AdminLogin      = lazyRetry(() => import('./pages/admin/AdminLogin'))
+const AdminPanel      = lazyRetry(() => import('./pages/admin/AdminPanel'))
+const ManagerPanel    = lazyRetry(() => import('./pages/admin/ManagerPanel'))
+const StaffPanel      = lazyRetry(() => import('./pages/admin/StaffPanel'))
+const LegalPage       = lazyRetry(() => import('./pages/LegalPage'))
+const AboutPage       = lazyRetry(() => import('./pages/AboutPage'))
+const ContactPage     = lazyRetry(() => import('./pages/ContactPage'))
+const HowItWorksPage  = lazyRetry(() => import('./pages/HowItWorksPage'))
+const PricingPage     = lazyRetry(() => import('./pages/PricingPage'))
+const ConfirmedPage           = lazyRetry(() => import('./pages/ConfirmedPage'))
+const ForgotPasswordPage      = lazyRetry(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage       = lazyRetry(() => import('./pages/ResetPasswordPage'))
+const WorkspaceSelectorPage   = lazyRetry(() => import('./pages/WorkspaceSelectorPage'))
+const CreatorRateCardPage     = lazyRetry(() => import('./pages/CreatorRateCardPage'))
+const CreatorTransactionsPage = lazyRetry(() => import('./pages/CreatorTransactionsPage'))
+const CreatorPayoutPage       = lazyRetry(() => import('./pages/CreatorPayoutPage'))
+const CreatorSupportPage      = lazyRetry(() => import('./pages/CreatorSupportPage'))
+const CreatorInvitePage       = lazyRetry(() => import('./pages/CreatorInvitePage'))
+const CreatorSettingsPage     = lazyRetry(() => import('./pages/CreatorSettingsPage'))
+const CreatorProfilePage      = lazyRetry(() => import('./pages/CreatorProfilePage'))
+const CreatorPortfolioPage    = lazyRetry(() => import('./pages/CreatorPortfolioPage'))
+const CreatorCollabsPage      = lazyRetry(() => import('./pages/CreatorCollabsPage'))
+const CreatorPitchesPage      = lazyRetry(() => import('./pages/CreatorPitchesPage'))
+const CreatorMessagesPage     = lazyRetry(() => import('./pages/CreatorMessagesPage'))
 
 function PageLoader() {
   return (
