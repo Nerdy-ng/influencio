@@ -604,7 +604,9 @@ export default function CreatorSettingsContent() {
 
             {/* Profile picture */}
             <div className="flex items-center gap-4 mb-5 pb-5" style={{ borderBottom: '1px solid #e9d5ff' }}>
-              <div className="relative flex-shrink-0">
+              <button type="button" onClick={() => avatarFileRef.current?.click()}
+                aria-label={profile.avatar ? 'Change profile photo' : 'Upload profile photo'}
+                className="group relative flex-shrink-0 rounded-2xl transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
                 {profile.avatar ? (
                   <img src={profile.avatar} alt={profile.nickname || 'Profile'} className="w-16 h-16 rounded-2xl object-cover" style={{ border: '2px solid #e9d5ff' }} />
                 ) : (
@@ -615,16 +617,12 @@ export default function CreatorSettingsContent() {
                     )}
                   </div>
                 )}
-              </div>
-              <div>
+                <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full flex items-center justify-center text-white shadow-sm" style={{ backgroundColor: '#7c3aed', border: '2px solid #fff' }}><Camera className="w-3.5 h-3.5" /></span>
+              </button>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-brand-dark mb-1">Profile Photo</p>
-                <p className="text-[11px] text-brand-dark/40 mb-2">Shown on your public profile and pitches</p>
+                <p className="text-[11px] text-brand-dark/40">Tap the photo to change it</p>
                 <input ref={avatarFileRef} type="file" accept="image/*" className="hidden" onChange={e => handleAvatarFile(e.target.files?.[0])} />
-                <button onClick={() => avatarFileRef.current?.click()}
-                  className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full transition-colors"
-                  style={{ backgroundColor: '#f3eeff', color: '#7c3aed', border: '1px solid #e9d5ff' }}>
-                  <Camera className="w-3 h-3" /> {profile.avatar ? 'Change photo' : 'Upload photo'}
-                </button>
               </div>
             </div>
 
