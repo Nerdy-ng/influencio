@@ -40,6 +40,7 @@ export default function CampaignDetailPage() {
   const [notFound, setNotFound]   = useState(false)
   const [alreadyApplied, setAlreadyApplied] = useState(false)
   const [profileReady, setProfileReady]     = useState(false)
+  const [profileSteps, setProfileSteps]     = useState(null) // { photo, niche, rateCard } for the pitch checklist
 
   // Pitch state
   const [pitchNote, setPitchNote]       = useState('')
@@ -93,12 +94,13 @@ export default function CampaignDetailPage() {
 
       if (profileResult.data) {
         const p = profileResult.data
-        const steps = [
-          !!(p.full_name && p.creator_avatar_url),
-          ((p.niches || []).length > 0),
-          !!rateResult.data,
-        ]
-        setProfileReady(steps.every(Boolean))
+        const steps = {
+          photo:    !!(p.full_name && p.creator_avatar_url),
+          niche:    (p.niches || []).length > 0,
+          rateCard: !!rateResult.data,
+        }
+        setProfileSteps(steps)
+        setProfileReady(Object.values(steps).every(Boolean))
       }
 
       setAlreadyApplied(!!appResult.data)
@@ -128,17 +130,8 @@ export default function CampaignDetailPage() {
         status:     'pending',
       })
       if (error) throw error
-
-      // Notify the brand
-      const { data: profileData } = await supabase.from('profiles').select('full_name').eq('id', user.id).single()
-      const creatorName = profileData?.full_name || 'A creator'
-      await supabase.from('notifications').insert({
-        user_id: campaign.brand_id,
-        title:   `New pitch — ${campaign.campaign_name}`,
-        body:    `${creatorName} pitched for your campaign`,
-        type:    'general',
-        data:    { screen: 'CampaignProposals' },
-      })
+      // The brand is notified server-side (job_applications insert → db-hooks). A client-side insert
+      // here was always rejected by RLS and only delayed the confirmation.
 
       setAlreadyApplied(true)
       setPitchOpen(false)
@@ -287,7 +280,7 @@ export default function CampaignDetailPage() {
             <div className="rounded-2xl p-4 text-center" style={{ backgroundColor: '#dcfce7', border: '1px solid #bbf7d0' }}>
               <p className="text-base font-black mb-1" style={{ color: '#166534' }}>🎉 Pitch Sent!</p>
               <p className="text-sm mb-3" style={{ color: '#166534' }}>Your pitch was sent successfully.</p>
-              <button onClick={() => navigate('/dashboard?tab=pitches')}
+              <button onClick={() => navigate('/creator/pitches')}
                 className="text-sm font-bold" style={{ color: darkPurple }}>
                 View My Pitches →
               </button>
@@ -301,14 +294,31 @@ export default function CampaignDetailPage() {
               This campaign is closed
             </div>
           ) : !profileReady ? (
-            <div>
-              <div className="rounded-2xl py-3 px-5 text-center font-bold text-sm mb-2" style={{ backgroundColor: '#f3eeff', color: purple }}>
-                🔒 Complete your profile to pitch
+            <div className="rounded-2xl p-4 bg-white" style={{ border: '1px solid #e9d5ff' }}>
+              <p className="font-bold text-sm mb-3" style={{ color: '#0F0020' }}>🔒 Complete your profile to pitch</p>
+              <div className="space-y-2">
+                {[
+                  { key: 'photo',    label: 'Add your name and profile photo', to: '/creator/settings' },
+                  { key: 'niche',    label: 'Choose your niche',               to: '/creator/settings' },
+                  { key: 'rateCard', label: 'Set up your rate card',           to: '/creator/rate-card' },
+                ].map(({ key, label, to }) => {
+                  const done = !!profileSteps?.[key]
+                  return done ? (
+                    <div key={key} className="flex items-center gap-2.5 text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>
+                      <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black text-white flex-shrink-0" style={{ backgroundColor: '#22c55e' }}>✓</span>
+                      <span className="line-through">{label}</span>
+                    </div>
+                  ) : (
+                    <button key={key} onClick={() => navigate(to)}
+                      className="w-full flex items-center gap-2.5 text-sm font-semibold text-left rounded-xl px-3 py-2.5 transition-colors hover:bg-[rgba(124,58,237,0.06)]"
+                      style={{ color: purple, backgroundColor: 'rgba(124,58,237,0.04)', border: '1px solid #e9d5ff' }}>
+                      <span className="w-5 h-5 rounded-full flex-shrink-0" style={{ border: '2px solid #c4b5fd' }} />
+                      <span className="flex-1">{label}</span>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  )
+                })}
               </div>
-              <button onClick={() => navigate('/creator/find-work')}
-                className="w-full text-center text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.4)', background: 'none', border: 'none', cursor: 'pointer' }}>
-                Go to Find Work to complete setup →
-              </button>
             </div>
           ) : (
             <button
@@ -335,14 +345,15 @@ export default function CampaignDetailPage() {
             <textarea
               value={pitchNote}
               onChange={e => setPitchNote(e.target.value)}
-              rows={4}
+              rows={5}
+              maxLength={2000}
               placeholder="Briefly introduce yourself and why you're a great fit… (min 50 characters)"
-              className="w-full rounded-xl px-4 py-3 text-sm outline-none resize-none mb-1"
+              className="w-full rounded-xl px-4 py-3 text-base sm:text-sm outline-none resize-none mb-1"
               style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff', color: '#0F0020' }}
             />
-            {pitchNote.length > 0 && pitchNote.trim().length < 50 && (
-              <p className="text-xs mb-2" style={{ color: '#ef4444' }}>At least 50 characters required ({pitchNote.trim().length}/50)</p>
-            )}
+            <p className="text-xs mb-2 text-right" style={{ color: pitchNote.length > 0 && pitchNote.trim().length < 50 ? '#ef4444' : 'rgba(15,0,32,0.35)' }}>
+              {pitchNote.trim().length < 50 ? `${pitchNote.trim().length}/50 minimum` : `${pitchNote.length}/2000`}
+            </p>
             <p className="text-xs font-bold uppercase tracking-wider mb-1.5 mt-3" style={{ color: 'rgba(15,0,32,0.4)' }}>Your Rate</p>
             <div className="flex items-center gap-2 rounded-xl px-4 py-3 mb-3"
               style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff' }}>
@@ -353,7 +364,7 @@ export default function CampaignDetailPage() {
                 value={pitchRate ? Number(pitchRate).toLocaleString() : ''}
                 onChange={e => setPitchRate(e.target.value.replace(/[^0-9]/g, ''))}
                 placeholder="e.g. 80,000"
-                className="flex-1 text-sm bg-transparent outline-none font-semibold"
+                className="flex-1 text-base sm:text-sm bg-transparent outline-none font-semibold"
                 style={{ color: '#0F0020' }}
               />
             </div>
