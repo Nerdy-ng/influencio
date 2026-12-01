@@ -176,7 +176,7 @@ export default function TransactionsTab() {
             <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
               You have earnings ready, but identity verification is required before you can withdraw. This is a one-time security check — it takes under two minutes.
             </p>
-            <button onClick={() => navigate('/creator/settings')}
+            <button onClick={() => navigate('/creator/payout-settings')}
               className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
               style={{ backgroundColor: '#d97706' }}>
               <ShieldCheck className="w-3.5 h-3.5" /> Complete Verification

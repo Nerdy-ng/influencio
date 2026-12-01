@@ -434,7 +434,7 @@ export default function MyPitchesTab() {
                   You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.
                 </p>
                 <button
-                  onClick={() => { setBuyOpen(false); navigate('/creator/settings') }}
+                  onClick={() => { setBuyOpen(false); navigate('/creator/payout-settings') }}
                   className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3"
                   style={{ backgroundColor: purple }}>
                   <Shield className="w-4 h-4" /> Complete Verification

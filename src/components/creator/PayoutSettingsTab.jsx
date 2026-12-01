@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
+import IdentityVerificationCard from './IdentityVerificationCard'
 import {
   Plus, X, CheckCircle, ChevronDown, ChevronRight, Loader2,
   ShieldCheck, Building2, CreditCard, Lock, Edit3, HelpCircle,
@@ -184,7 +185,7 @@ export default function PayoutSettingsTab() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-black" style={{ color: darkPurple }}>Payout Settings</h2>
-          <p className="text-sm mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Manage your bank accounts and withdrawal security</p>
+          <p className="text-sm mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Verify your identity, then manage your bank accounts and withdrawal security</p>
         </div>
       </div>
 
@@ -194,12 +195,18 @@ export default function PayoutSettingsTab() {
         <p className="text-sm text-brand-dark/70">Your bank details are encrypted and never shared with brands. Withdrawals are processed within 1–3 business days.</p>
       </div>
 
+      {/* 1. Identity verification — BVN/NIN activates the Brandior wallet; must come before withdrawals */}
+      <div>
+        <p className="font-black text-brand-dark mb-3">1. Identity verification</p>
+        <IdentityVerificationCard />
+      </div>
+
       {/* Desktop 2-column layout */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
 
       {/* Left column: Linked accounts */}
       <div>
-        <p className="font-black text-brand-dark mb-3">Linked accounts</p>
+        <p className="font-black text-brand-dark mb-3">2. Bank account</p>
         {loadingAccounts ? (
           <div className="flex items-center gap-2 py-6 text-brand-dark/30 text-sm">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading…
@@ -259,7 +266,7 @@ export default function PayoutSettingsTab() {
 
       {/* Withdrawal security */}
       <div>
-        <p className="font-black text-brand-dark mb-3">Withdrawal security</p>
+        <p className="font-black text-brand-dark mb-3">3. Withdrawal security</p>
         {secQuestion ? (
           <div className="rounded-2xl p-4 bg-white" style={{ border: '1px solid #10b98130' }}>
             <div className="flex items-start gap-3 mb-4">
