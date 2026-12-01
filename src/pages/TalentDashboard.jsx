@@ -25,6 +25,7 @@ import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContai
 import OnboardingTour from '../components/OnboardingTour'
 import OnboardingChecklist from '../components/OnboardingChecklist'
 import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, PHYLLO_PLATFORMS } from '../lib/phyllo'
+import { toSocialList, filledSocialCount } from '../lib/socials'
 
 const pink = '#F72585'
 const gold = '#D4AF37'
@@ -2691,10 +2692,12 @@ export default function TalentDashboard() {
           ...m.pricing,
           rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' }))
         } : p.pricing,
-        socials: m.socials || p.socials,
+        socials: toSocialList(m.socials),
       }))
       // Load portfolio, avatar, and tier from profiles table
-      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      // profiles.socials (manual handles, shared with the mobile app) is the source of truth
+      if (profileRow?.socials) setProfile(p => ({ ...p, socials: toSocialList(profileRow.socials) }))
       if (profileRow) {
         const newTier = profileRow.tier || null
         setProfile(p => ({
@@ -2763,7 +2766,6 @@ export default function TalentDashboard() {
         availableForHire: profile.availableForHire,
         talentTypes: profile.talentTypes,
         pricing: profile.pricing,
-        socials: profile.socials,
       }
     })
 
@@ -2781,14 +2783,13 @@ export default function TalentDashboard() {
       bio: profile.bio,
       location: profile.location,
       niches: profile.niches || [],
-      platforms: (profile.socials || []).map(s => s.platform).filter(Boolean),
+      // socials / platforms intentionally not written — edited manually on /creator/profile
       content_types: profile.contentStyles || [],
       talent_types: profile.talentTypes || [],
       hashtags: profile.hashtags || [],
       website: profile.website,
       available_for_hire: profile.availableForHire,
       pricing: profile.pricing || {},
-      socials: profile.socials || [],
       min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'id' })
@@ -3303,56 +3304,33 @@ export default function TalentDashboard() {
 
               {/* ── Social Media Integration ── */}
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                <div className="flex items-center justify-between mb-5">
+                {/* Manual handles (no Phyllo connect). Edited on /creator/profile — shown read-only here. */}
+                <div className="flex items-center justify-between mb-5 gap-3">
                   <p className="font-bold text-brand-dark">Social Media</p>
-                  <p className="text-[10px] text-brand-dark/30">Connect to import followers & engagement</p>
+                  <button onClick={() => navigateTo('/creator/profile')}
+                    className="text-xs font-bold px-3 py-1.5 rounded-full" style={{ color: '#7c3aed', backgroundColor: '#ede9fe' }}>
+                    Edit usernames
+                  </button>
                 </div>
                 <div className="space-y-3">
-                  {profile.socials.map((s, i) => {
+                  {toSocialList(profile.socials).map(s => {
                     const Icon = PlatformIcons[s.platform]
-                    const isConnecting = connecting === i
                     return (
-                      <div key={i} className="rounded-2xl p-4 flex items-center gap-4 transition-all"
+                      <div key={s.key} className="rounded-2xl p-4 flex items-center gap-4"
                         style={{
-                          backgroundColor: s.connected ? `${s.color}08` : 'rgba(124,58,237,0.04)',
-                          border: s.connected ? `1px solid ${s.color}30` : '1px solid #e9d5ff',
+                          backgroundColor: s.handle ? `${s.color}08` : 'rgba(124,58,237,0.04)',
+                          border: s.handle ? `1px solid ${s.color}30` : '1px solid #e9d5ff',
                         }}>
                         <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                          style={{ backgroundColor: s.connected ? `${s.color}15` : '#ede9fe' }}>
-                          <Icon />
+                          style={{ backgroundColor: s.handle ? `${s.color}15` : '#ede9fe' }}>
+                          {Icon && <Icon />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-brand-dark font-semibold text-sm">{s.platform}</p>
-                          {s.connected ? (
-                            <div className="flex items-center gap-3 mt-1 flex-wrap">
-                              <span className="text-xs text-brand-dark/50">{s.handle}</span>
-                              <span className="flex items-center gap-1 text-xs font-bold" style={{ color: s.color }}>
-                                <Users className="w-3 h-3" /> {s.followers}
-                              </span>
-                              <span className="text-xs text-brand-dark/40">{s.engagement} eng.</span>
-                            </div>
-                          ) : (
-                            <p className="text-brand-dark/30 text-xs mt-0.5">Not connected</p>
-                          )}
+                          <p className="text-brand-dark font-semibold text-sm">{s.label}</p>
+                          {s.handle
+                            ? <a href={s.url} target="_blank" rel="noreferrer" className="text-xs truncate block hover:underline" style={{ color: s.color }}>@{s.handle}</a>
+                            : <p className="text-brand-dark/30 text-xs mt-0.5">Not added</p>}
                         </div>
-                        {s.connected ? (
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <BadgeCheck className="w-4 h-4" style={{ color: s.color }} />
-                            <button onClick={() => disconnectSocial(i)}
-                              className="text-[10px] font-semibold text-brand-dark/30 hover:text-red-400 transition-colors">
-                              Disconnect
-                            </button>
-                          </div>
-                        ) : (
-                          <button onClick={() => connectSocial(i)} disabled={isConnecting}
-                            className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-full text-white flex-shrink-0 disabled:opacity-60"
-                            style={{ backgroundColor: s.color }}>
-                            {isConnecting
-                              ? <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                              : <Link2 className="w-3 h-3" />}
-                            {isConnecting ? 'Connecting…' : 'Connect'}
-                          </button>
-                        )}
                       </div>
                     )
                   })}
@@ -3861,7 +3839,7 @@ export default function TalentDashboard() {
           {/* ── TRANSACTIONS TAB ── */}
           {activeTab === 'transactions' && (
             <div className="max-w-5xl mx-auto">
-              <TransactionsTab showWithdraw={showWithdraw} setShowWithdraw={setShowWithdraw} setActiveTab={setActiveTab} />
+              <TransactionsTab showWithdraw={showWithdraw} setShowWithdraw={setShowWithdraw} setActiveTab={setActiveTab} startIdentifyOrgVerification={startIdentifyOrgVerification} />
             </div>
           )}
 
@@ -4762,7 +4740,7 @@ const TX_STATUS = {
   'withdrawn': { label: 'Withdrawn',        color: 'rgba(15,0,32,0.4)', bg: 'rgba(15,0,32,0.4)15', dot: 'rgba(15,0,32,0.4)' },
 }
 
-function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
+function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIdentifyOrgVerification }) {
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawStep, setWithdrawStep] = useState('account') // 'account' | 'confirm' | 'success'
   const [processing, setProcessing] = useState(false)
@@ -4777,6 +4755,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
   const [payoutAccounts, setPayoutAccounts] = useState([])
   const [selectedAccountId, setSelectedAccountId] = useState(null)
   const [identityVerified, setIdentityVerified] = useState(null)
+  const [identifyorgVerifiedTx, setIdentifyorgVerifiedTx] = useState(null)
 
   function isAccountRestricted(acc) {
     if (!acc.added_at) return false
@@ -4821,9 +4800,10 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setTxLoading(false); setRubiesLoading(false); return }
       setTxUser(user)
-      const { data: prof } = await supabase.from('profiles').select('full_name, role, payout_accounts, identity_verified').eq('id', user.id).maybeSingle()
+      const { data: prof } = await supabase.from('profiles').select('full_name, role, payout_accounts, identity_verified, identifyorg_verified').eq('id', user.id).maybeSingle()
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
+      setIdentifyorgVerifiedTx(prof?.identifyorg_verified ?? false)
       if (prof?.payout_accounts) {
         setPayoutAccounts(prof.payout_accounts)
         const def = prof.payout_accounts.find(a => a.isDefault && !isAccountRestricted(a))
@@ -4908,6 +4888,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
   const hasReleasedEarning = transactions.some(t => t.status === 'available')
   const showKycPrompt = hasReleasedEarning && identityVerified === false
+  const showIdentifyorgPrompt = hasReleasedEarning && identityVerified === true && identifyorgVerifiedTx === false
 
   return (
     <div className="space-y-5">
@@ -4930,6 +4911,29 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab }) {
               style={{ backgroundColor: '#d97706' }}>
               <ShieldCheck className="w-3.5 h-3.5" />
               Complete Verification
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* First-earnings IdentifyOrg prompt */}
+      {showIdentifyorgPrompt && (
+        <div className="rounded-2xl p-5 flex items-start gap-4"
+          style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#e0e7ff' }}>
+            <ShieldCheck className="w-5 h-5" style={{ color: '#4f46e5' }} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold" style={{ color: '#312e81' }}>Unlock your Verified Creator badge</p>
+            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#4338ca' }}>
+              Congratulations on your first earning! As an extra trust layer for brands, we invite you to complete a quick identity check — a selfie and document scan that takes about 2 minutes. This is separate from your existing verification and is entirely optional.
+            </p>
+            <button
+              onClick={startIdentifyOrgVerification}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
+              style={{ backgroundColor: '#4f46e5' }}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Get Verified Creator Badge
             </button>
           </div>
         </div>
