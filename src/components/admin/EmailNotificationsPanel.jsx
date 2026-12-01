@@ -16,6 +16,7 @@ const EMAIL_TYPES = [
       { key: "kyc_rejected",       label: "KYC rejected",          desc: "Identity verification failed" },
       { key: "deadline_reminder",  label: "Deadline reminder",     desc: "Reminder sent 3 days before collab deadline" },
       { key: "new_brief",          label: "New brief received",    desc: "Brand sends a custom offer directly to creator" },
+      { key: "profile_reminder",   label: "Profile reminders",     desc: "Day 1, 3 and 7 after sign-up while the profile is incomplete" },
     ],
   },
   {
@@ -24,6 +25,7 @@ const EMAIL_TYPES = [
       { key: "brand_onboarding",   label: "Welcome email",         desc: "Sent when a brand creates an account" },
       { key: "new_proposal",       label: "New proposal",          desc: "Creator applies to a brand's collab posting" },
       { key: "collab_refunded",    label: "Refund processed",      desc: "Escrow payment refunded to brand wallet" },
+      { key: "brand_first_campaign", label: "First campaign reminder", desc: "Once, 3 days after sign-up if no campaign posted" },
     ],
   },
   {
