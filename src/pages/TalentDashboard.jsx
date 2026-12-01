@@ -4124,17 +4124,6 @@ export default function TalentDashboard() {
 
               <SecurityCard />
 
-              {/* Identity Verification moved to Payout Settings (components/creator/IdentityVerificationCard) */}
-              <Link to="/creator/payout-settings"
-                className="flex items-center gap-3 rounded-2xl p-5 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
-                style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                <ShieldCheck className="w-5 h-5 flex-shrink-0" style={{ color: darkPurple }} />
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-brand-dark">Identity Verification</p>
-                  <p className="text-xs text-brand-dark/40 mt-0.5">BVN/NIN verification now lives in Payout Settings, with your bank account.</p>
-                </div>
-                <ChevronRight className="w-4 h-4 flex-shrink-0 text-brand-dark/30" />
-              </Link>
 
               {/* ── IdentifyOrg Verified Creator Badge ───────────────────── */}
               {kycLoaded && identifyorgVerified !== null && (
