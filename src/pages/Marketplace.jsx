@@ -150,12 +150,12 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
   const handleView = (e) => {
     e.stopPropagation()
     if (!isRegistered) { onGate && onGate(); return }
-    navigate(`/creators/${talent.handle || talent._id || talent.id}`, { state: { from } })
+    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
   }
 
   const handleCardClick = () => {
     if (!isRegistered) { onGate && onGate(); return }
-    navigate(`/creators/${talent.handle || talent._id || talent.id}`, { state: { from } })
+    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
   }
 
   const avatarSrc = talent.avatar_url || talent.avatar

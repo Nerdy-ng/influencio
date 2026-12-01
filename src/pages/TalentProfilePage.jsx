@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
 import { normalizePortfolio } from '../lib/portfolioItem'
+import { toSocialList } from '../lib/socials'
 import { Helmet } from 'react-helmet-async'
 import {
   ChevronLeft, MapPin, Star, CheckCircle, Users, Heart,
@@ -808,9 +809,13 @@ export default function TalentProfilePage() {
         // Detect UUID vs handle to avoid Postgres cast error on the id column
         const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profileId)
         const query = supabase.from('profiles').select('*')
+        // Stored handles aren't normalised (some have a leading "@" or a trailing space, which
+        // browsers drop from links), so match the common variants of a handle link.
+        const h = String(profileId).trim().replace(/^@/, '')
+        const variants = [...new Set([profileId, h, `@${h}`, `${h} `, `@${h} `])]
         const { data: p, error: err } = await (isUUID
           ? query.eq('id', profileId)
-          : query.eq('handle', profileId)
+          : query.in('handle', variants).limit(1)
         ).maybeSingle()
         if (err || !p) throw new Error('Not found')
         if (!cancelled) setTalent({
@@ -828,7 +833,12 @@ export default function TalentProfilePage() {
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
           availableForHire: p.available_for_hire,
-          platforms: p.platforms || [],
+          // Built from the usernames the creator entered (profiles.socials). profiles.platforms is a
+          // plain list of names (and old rows list all five), which crashed the chip below.
+          platforms: toSocialList(p.socials).filter(s => s.handle).map(s => ({
+            name: s.platform === 'Twitter/X' ? 'Twitter' : s.platform,
+            handle: s.handle, url: s.url, followers: Number(s.followers) || 0,
+          })),
           portfolio: normalizePortfolio(p.portfolio),
         })
       } catch {
@@ -1004,16 +1014,21 @@ export default function TalentProfilePage() {
             {/* Social platforms */}
             {c.platforms?.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-brand-lav">
-                {c.platforms.map(p => {
-                  const pc = PLATFORM_COLORS[p.name] || { bg: 'rgba(15,0,32,0.4)', label: p.name }
+                {c.platforms.map((p, i) => {
+                  const name = typeof p === 'string' ? p : (p?.name || '')
+                  const pc = PLATFORM_COLORS[name] || { bg: 'rgba(15,0,32,0.4)', label: name || 'Social' }
+                  const Tag = p?.url ? 'a' : 'div'
                   return (
-                    <div key={p.name} className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
-                      <span className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0" style={{ backgroundColor: pc.bg }}>{p.name[0]}</span>
-                      <div>
-                        <p className="text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatFollowers(p.followers)}</p>
+                    <Tag key={name || i} {...(p?.url ? { href: p.url, target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 min-w-0 max-w-full" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
+                      <span className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0" style={{ backgroundColor: pc.bg }}>{(name || '?')[0]}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate" style={{ color: 'rgba(15,0,32,0.6)' }}>
+                          {p?.followers ? formatFollowers(p.followers) : p?.handle ? `@${p.handle}` : pc.label}
+                        </p>
                         <p className="text-[10px]" style={{ color: 'rgba(15,0,32,0.4)' }}>{pc.label}</p>
                       </div>
-                    </div>
+                    </Tag>
                   )
                 })}
               </div>

@@ -941,7 +941,7 @@ function CampaignPitches({ id }) {
                     </button>
                   )}
 
-                  <Link to={`/creators/${c.username || c.id}`}
+                  <Link to={`/creators/${c.id || c.username}`}
                     className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-opacity hover:opacity-80"
                     style={{ backgroundColor: '#f3eeff', color: darkPurple }}>
                     Profile <ArrowUpRight className="w-3 h-3" />

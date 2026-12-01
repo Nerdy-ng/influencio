@@ -43,7 +43,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
   const tierInfo = TIERS.find(x => x.value === talent.tier) || TIERS[0]
 
   function handleClick() {
-    navigate(`/creators/${talent.handle || talent._id || talent.id}`, { state: { from } })
+    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
   }
 
   return (
@@ -136,7 +136,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
             From {formatNGN(talent.minPrice)}
           </span>
           <button
-            onClick={e => { e.stopPropagation(); navigate(`/creators/${talent.handle || talent._id || talent.id}`, { state: { from } }) }}
+            onClick={e => { e.stopPropagation(); navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } }) }}
             className="w-full sm:w-auto text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-1.5 rounded-lg text-white transition-opacity hover:opacity-90 flex-shrink-0 whitespace-nowrap"
             style={{ backgroundColor: purple }}
           >
