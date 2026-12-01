@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import PromoCodeRedeemer from '../PromoCodeRedeemer'
 import {
   ShieldCheck, Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
-  CreditCard, CheckCircle, Loader2, X, Clock,
+  CreditCard, CheckCircle, Loader2, X, Clock, ChevronRight,
 } from 'lucide-react'
 
 const purple = '#7c3aed'
@@ -195,7 +195,13 @@ export default function TransactionsTab() {
             ) : rubiesBalance !== null ? (
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
-              <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>Complete KYC to activate wallet</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Complete KYC to activate wallet</p>
+                <button type="button" onClick={() => navigate('/creator/payout-settings')}
+                  className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full bg-white transition-opacity hover:opacity-90" style={{ color: '#4c1d95' }}>
+                  Verify now <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
           </div>
