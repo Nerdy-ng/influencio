@@ -186,7 +186,7 @@ const NAV_ITEMS = [
   { id: "users",     label: "Users",      Icon: Users },
   { id: "algo-control", label: "Algorithm Control", Icon: SlidersHorizontal },
   { id: "jobs",           label: "Collabs",       Icon: Briefcase },
-  { id: "job-posts",      label: "Job Posts",     Icon: Briefcase },
+  { id: "job-posts",      label: "Job Posts",     Icon: ClipboardList },
   { id: "pitches",        label: "Pitches",       Icon: Send },
   { id: "messaging",      label: "Messaging",     Icon: MessageSquare },
   { id: "disputes2",      label: "Disputes",      Icon: Scale, badge: true, badgeColor: "#ef4444" },
@@ -249,7 +249,7 @@ const NAV_GROUPS = [
 const NAV_DOMAINS = [
   { id: "overview",     label: "Overview",        items: ["overview", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { id: "users",        label: "Users",           items: ["users", "kyc", "referrals2"] },
-  { id: "collabs",      label: "Collabs",         items: ["jobs", "job-posts", "pitches", "messaging", "disputes2"] },
+  { id: "collabs",      label: "Collabs",         items: ["job-posts", "jobs", "pitches", "messaging", "disputes2"] },
   { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "payments"] },
   { id: "marketplace",  label: "Marketplace",     items: ["marketplace", "rate-cards", "categories", "algo-control", "reviews"] },
   { id: "comms",        label: "Comms",           items: ["announcements", "promo-codes", "notifications2", "push", "email-notifs", "email-log"] },
@@ -3272,6 +3272,7 @@ export default function AdminPanel() {
               return (
                 <button
                   key={id}
+                  title={label} aria-label={label} aria-current={active ? 'page' : undefined}
                   onClick={() => { setActiveTab(id); if (id === 'financials') loadFinancials(); }}
                   style={{
                     height: 36, borderRadius: 8, flexShrink: 0,
