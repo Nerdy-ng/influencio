@@ -27,6 +27,7 @@ import OnboardingChecklist from '../components/OnboardingChecklist'
 import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, PHYLLO_PLATFORMS } from '../lib/phyllo'
 import { toSocialList, filledSocialCount } from '../lib/socials'
 import { creatorPath } from '../utils/creatorPath'
+import { safeUrl } from '../utils/sanitize'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -3200,8 +3201,8 @@ export default function TalentDashboard() {
                         <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>
                       ))}
                       {profile.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{profile.location}</span>}
-                      {profile.website && (
-                        <a href={profile.website} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline" style={{ color: purple }}>
+                      {safeUrl(profile.website) && (
+                        <a href={safeUrl(profile.website)} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline" style={{ color: purple }}>
                           <Globe className="w-3 h-3" />{profile.website.replace(/^https?:\/\//, '')}
                         </a>
                       )}
@@ -4508,22 +4509,21 @@ function mapCollabToTx(c) {
   const label = c.content_type ? `${c.content_type} — ${brandName}` : `Collab — ${brandName}`
   const date = new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   const short = c.id.replace(/-/g, '').slice(-6).toUpperCase()
-  let status = 'wip'
-  if (c.payment_status === 'released' || c.status === 'completed') status = 'available'
-  else if (c.status === 'delivered' || c.status === 'revision_requested') status = 'in-review'
-  else if (c.status === 'in_progress') status = 'wip'
-  else if (c.status === 'cancelled') status = 'withdrawn'
+  let status = 'locked'
+  if (c.payment_status === 'released') status = 'available'
+  else if (c.payment_status === 'refunded' || c.status === 'cancelled') status = 'withdrawn'
+  else if (c.payment_status === 'paid') status = 'locked'
   return { id: `C-${short}`, date, type: 'credit', desc: label, amount: c.creator_payout || 0, status }
 }
 
 const TX_STATUS = {
-  'wip':       { label: 'Work in Progress', color: '#0a0a0a', bg: '#0a0a0a08', dot: '#0a0a0a' },
-  'in-review': { label: 'In Review',        color: '#0a0a0a', bg: '#0a0a0a08', dot: '#0a0a0a' },
+  'locked':    { label: 'Locked Earnings',  color: '#7c3aed', bg: '#7c3aed12', dot: '#7c3aed' },
   'available': { label: 'Available',        color: '#0a0a0a', bg: '#0a0a0a08', dot: '#0a0a0a' },
   'withdrawn': { label: 'Withdrawn',        color: 'rgba(15,0,32,0.4)', bg: 'rgba(15,0,32,0.4)15', dot: 'rgba(15,0,32,0.4)' },
 }
 
 function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIdentifyOrgVerification }) {
+  const navigateToRoute = useNavigate()
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawStep, setWithdrawStep] = useState('account') // 'account' | 'confirm' | 'success'
   const [processing, setProcessing] = useState(false)
@@ -4614,8 +4614,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
     return () => { if (channel) supabase.removeChannel(channel) }
   }, [])
 
-  const wipTotal       = transactions.filter(t => t.status === 'wip').reduce((s, t) => s + t.amount, 0)
-  const reviewTotal    = transactions.filter(t => t.status === 'in-review').reduce((s, t) => s + t.amount, 0)
+  const lockedTotal    = transactions.filter(t => t.status === 'locked').reduce((s, t) => s + t.amount, 0)
   const availableTotal = rubiesBalance !== null ? rubiesBalance : transactions.filter(t => t.status === 'available').reduce((s, t) => s + t.amount, 0)
   const selectedAccount = payoutAccounts.find(a => a.id === selectedAccountId)
 
@@ -4684,9 +4683,9 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             <ShieldCheck className="w-5 h-5" style={{ color: '#d97706' }} />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to access your earnings</p>
+            <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw your earnings</p>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
-              You have earnings ready, but identity verification is required before you can withdraw. This is a one-time security check — it takes under two minutes.
+              You have earnings ready. Identity verification is required before you can withdraw — it's a one-time security check that takes under two minutes.
             </p>
             <Link
               to="/creator/payout-settings"
@@ -4732,12 +4731,9 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             ) : rubiesBalance !== null ? (
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Complete KYC to activate wallet</p>
-                <Link to="/creator/payout-settings"
-                  className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full bg-white transition-opacity hover:opacity-90" style={{ color: '#4c1d95' }}>
-                  Verify now <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
+              <div>
+                <p className="text-3xl font-black">₦0</p>
+                <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.6)' }}>Complete KYC to unlock withdrawals</p>
               </div>
             )}
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
@@ -4766,24 +4762,13 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
-            key: 'wip',
-            label: 'Work in Progress',
-            sub: 'Brand has funded your campaign',
-            value: wipTotal,
-            icon: Briefcase,
-            color: '#0a0a0a',
-            bg: '#0a0a0a08',
-            border: '#ddd6fe',
-            muted: false,
-          },
-          {
-            key: 'in-review',
-            label: 'In Review',
-            sub: 'Security hold — awaiting approval',
-            value: reviewTotal,
-            icon: Eye,
-            color: '#0a0a0a',
-            bg: '#0a0a0a08',
+            key: 'locked',
+            label: 'Locked Earnings',
+            sub: 'Funds held in escrow until brand releases',
+            value: lockedTotal,
+            icon: Clock,
+            color: '#7c3aed',
+            bg: '#7c3aed12',
             border: '#ddd6fe',
             muted: false,
           },
@@ -4834,13 +4819,11 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       <div className="rounded-2xl px-5 py-4 flex items-center gap-3 flex-wrap"
         style={{ backgroundColor: 'rgba(124,58,237,0.04)', border: '1px solid #e9d5ff' }}>
         {[
-          { label: 'Work in Progress', color: '#0a0a0a' },
+          { label: 'Locked Earnings', color: '#7c3aed' },
           { label: '→', color: '#c4b5fd' },
-          { label: 'In Review',        color: '#0a0a0a' },
+          { label: 'Available',       color: '#0a0a0a' },
           { label: '→', color: '#c4b5fd' },
-          { label: 'Available',        color: '#0a0a0a' },
-          { label: '→', color: '#c4b5fd' },
-          { label: 'Withdrawn',        color: 'rgba(15,0,32,0.4)' },
+          { label: 'Withdrawn',       color: 'rgba(15,0,32,0.4)' },
         ].map((s, i) => (
           <span key={i} className="text-xs font-semibold" style={{ color: s.color }}>{s.label}</span>
         ))}
@@ -4859,29 +4842,28 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             </p>
           </div>
           <button
-            onClick={() => setShowWithdraw(true)}
-            disabled={availableTotal < 5000 || !identityVerified || rubiesBalance === null}
+            onClick={() => {
+              if (!identityVerified || rubiesBalance === null) {
+                navigateToRoute('/creator/payout-settings')
+              } else {
+                setShowWithdraw(true)
+              }
+            }}
+            disabled={availableTotal < 5000}
             className="flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-40"
             style={{ backgroundColor: '#22c55e' }}>
             <ArrowUpRight className="w-4 h-4" /> Withdraw
           </button>
         </div>
-        {!rubiesLoading && (!identityVerified || rubiesBalance === null) && (
-          <div className="mt-4 flex items-start gap-3 p-4 rounded-2xl"
+        {!rubiesLoading && availableTotal >= 5000 && (!identityVerified || rubiesBalance === null) && (
+          <div className="mt-3 flex items-start gap-3 p-4 rounded-2xl"
             style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-            <ShieldCheck className="w-5 h-5 flex-shrink-0 mt-0.5" style={{ color: '#d97706' }} />
+            <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#d97706' }} />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold" style={{ color: '#92400e' }}>Identity verification required to withdraw</p>
-              <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
-                Complete BVN/NIN verification to activate your Brandior wallet.
+              <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw</p>
+              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: '#b45309' }}>
+                To withdraw your earnings, you'll need to verify your identity with your BVN or NIN and set up your payout account.
               </p>
-              <Link
-                to="/creator/payout-settings"
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-                style={{ backgroundColor: '#d97706' }}>
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Payout Settings → Identity verification
-              </Link>
             </div>
           </div>
         )}
@@ -4900,7 +4882,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
         <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
           <p className="font-bold text-brand-dark text-sm">Transaction History</p>
           <div className="flex gap-1 flex-wrap">
-            {['all', 'wip', 'in-review', 'available', 'withdrawn'].map(f => {
+            {['all', 'locked', 'available', 'withdrawn'].map(f => {
               const s = TX_STATUS[f]
               return (
                 <button key={f} onClick={() => setFilter(f)}

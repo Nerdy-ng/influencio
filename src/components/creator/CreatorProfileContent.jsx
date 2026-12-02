@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { SOCIAL_PLATFORMS, toSocialMap, cleanHandle, filledSocialCount, filledPlatformNames } from '../../lib/socials'
+import { safeUrl } from '../../utils/sanitize'
 import {
   Save, Camera, Upload, CheckCircle, Edit3, Star,
   Tag, MapPin, Globe, ExternalLink,
@@ -269,8 +270,8 @@ export default function CreatorProfileContent() {
                 <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>
               ))}
               {profile.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{profile.location}</span>}
-              {profile.website && (
-                <a href={profile.website} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline" style={{ color: purple }}>
+              {safeUrl(profile.website) && (
+                <a href={safeUrl(profile.website)} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline" style={{ color: purple }}>
                   <Globe className="w-3 h-3" />{profile.website.replace(/^https?:\/\//, '')}
                 </a>
               )}
