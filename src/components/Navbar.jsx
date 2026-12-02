@@ -87,6 +87,13 @@ export default function Navbar({ forceRole } = {}) {
   const [hasBrandAccess,   setHasBrandAccess]   = useState(false)
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false)
   const [switchError, setSwitchError] = useState('')
+  const [showCreatorSetup, setShowCreatorSetup] = useState(false)
+  const [creatorHandle, setCreatorHandle] = useState('')
+  const [creatorSetupError, setCreatorSetupError] = useState('')
+  const [activatingCreator, setActivatingCreator] = useState(false)
+  const [accessLoaded, setAccessLoaded] = useState(false)
+  // Only a real brand-only account (loaded from profiles) may add creator access.
+  const canAddCreator = accessLoaded && hasBrandAccess && !hasCreatorAccess
 
   // Close the mobile menu whenever the route changes
   useEffect(() => { setMobileOpen(false) }, [location.pathname, location.search])
@@ -183,6 +190,7 @@ export default function Navbar({ forceRole } = {}) {
           if (profileRow) {
             setHasCreatorAccess(!!profileRow.has_creator_access)
             setHasBrandAccess(!!profileRow.has_brand_access)
+            setAccessLoaded(true)
           }
         }
       }
@@ -232,6 +240,41 @@ export default function Navbar({ forceRole } = {}) {
       setSwitchingWorkspace(false)
       setTimeout(() => setSwitchError(''), 3000)
     }
+  }
+
+  // Brand-only account adds creator access to the SAME account (same as mobile).
+  function openCreatorSetup() {
+    setCreatorHandle('')
+    setCreatorSetupError('')
+    setShowCreatorSetup(true)
+  }
+
+  async function activateCreatorProfile(e) {
+    e?.preventDefault()
+    const handle = creatorHandle.trim().replace(/^@/, '').toLowerCase()
+    if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
+      setCreatorSetupError('Use 3–24 letters, numbers or underscores.')
+      return
+    }
+    setActivatingCreator(true)
+    setCreatorSetupError('')
+    const { data, error } = await supabase.functions.invoke('sync-workspace', { body: { workspace: 'creator', username: handle } })
+    if (error) {
+      let code = ''
+      try { code = (await error.context?.json())?.error ?? '' } catch { /* not JSON */ }
+      setCreatorSetupError(code === 'username_taken'
+        ? 'That username is taken. Please try another.'
+        : 'Could not add your creator profile. Please try again.')
+      setActivatingCreator(false)
+      return
+    }
+    await supabase.auth.refreshSession()
+    setHasCreatorAccess(!!data?.has_creator_access)
+    localStorage.setItem('brandiór_workspace', 'creator')
+    localStorage.setItem('brandiór_role', 'talent')
+    setActivatingCreator(false)
+    setShowCreatorSetup(false)
+    navigate('/creator/settings', { replace: true })
   }
 
   async function handleLogout() {
@@ -448,6 +491,16 @@ export default function Navbar({ forceRole } = {}) {
                         {switchingWorkspace ? 'Switching…' : 'Switch to Creator Account'}
                       </button>
                     )}
+                    {role === 'brand' && canAddCreator && (
+                      <button
+                        onClick={() => { setUserOpen(false); openCreatorSetup() }}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-dark/70 font-medium w-full transition-colors text-left"
+                        onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)' }}
+                        onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                        <UserPlus className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#a78bfa' }} />
+                        Add Creator Profile
+                      </button>
+                    )}
                     {role !== 'brand' && hasBrandAccess && (
                       <button
                         onClick={() => switchWorkspace('brand')}
@@ -649,6 +702,17 @@ export default function Navbar({ forceRole } = {}) {
                   {switchingWorkspace ? 'Switching…' : 'Switch to Creator Account'}
                 </button>
               )}
+              {role === 'brand' && canAddCreator && (
+                <button
+                  onClick={() => { setMobileOpen(false); openCreatorSetup() }}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium w-full transition-all"
+                  style={{ color: 'rgba(255,255,255,0.75)' }}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = ''}>
+                  <UserPlus className="w-4 h-4 flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }} />
+                  Add Creator Profile
+                </button>
+              )}
               {role !== 'brand' && hasBrandAccess && (
                 <button
                   onClick={() => { setMobileOpen(false); switchWorkspace('brand') }}
@@ -702,6 +766,38 @@ export default function Navbar({ forceRole } = {}) {
               </Link>
             </>
           )}
+        </div>
+      )}
+
+      {showCreatorSetup && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center px-4" style={{ backgroundColor: 'rgba(14,0,32,0.6)' }}
+          onClick={() => { if (!activatingCreator) setShowCreatorSetup(false) }}>
+          <form onSubmit={activateCreatorProfile} onClick={e => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-black text-brand-dark mb-1">Add a creator profile</h2>
+            <p className="text-sm text-brand-dark/50 mb-4">
+              Work as a creator with this same account. Your brand account stays as it is, and you can switch between the two from this menu.
+            </p>
+            <label htmlFor="creator-handle" className="block text-xs font-semibold text-brand-dark/70 mb-1">Choose a creator username</label>
+            <div className="flex items-center rounded-xl border px-3 mb-2" style={{ borderColor: '#e9d5ff' }}>
+              <span className="text-brand-dark/40 text-sm">@</span>
+              <input id="creator-handle" autoFocus value={creatorHandle}
+                onChange={e => { setCreatorHandle(e.target.value); setCreatorSetupError('') }}
+                maxLength={25} placeholder="yourname"
+                className="flex-1 py-2.5 pl-1 text-sm outline-none bg-transparent text-brand-dark" />
+            </div>
+            {creatorSetupError && <p className="text-xs text-red-500 mb-2">{creatorSetupError}</p>}
+            <div className="flex gap-2 mt-4">
+              <button type="button" onClick={() => setShowCreatorSetup(false)} disabled={activatingCreator}
+                className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-brand-dark/60 border disabled:opacity-60" style={{ borderColor: '#e9d5ff' }}>
+                Cancel
+              </button>
+              <button type="submit" disabled={activatingCreator}
+                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-60" style={{ backgroundColor: '#7c3aed' }}>
+                {activatingCreator ? 'Adding…' : 'Add creator profile'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </nav>
