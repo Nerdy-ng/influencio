@@ -9,7 +9,6 @@ const links = {
     { label: 'How it Works',  to: '/how-it-works' },
     { label: 'For Creators',  to: '/for-talents'  },
     { label: 'For Brands',    to: '/for-brands'   },
-    { label: 'Pricing',       to: '/pricing'      },
     { label: 'Contact Us',    to: '/contact'      },
   ],
   Creators: [
@@ -23,7 +22,6 @@ const links = {
     { label: 'Brand Signup',      to: '/signup/brand'   },
     { label: 'Find Creators',     to: '/brand/find-creators' },
     { label: 'How Payments Work',  to: '/how-it-works'   },
-    { label: 'Pricing',           to: '/pricing'        },
   ],
   Company: [
     { label: 'About Us',       to: '/about'          },

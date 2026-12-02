@@ -66,7 +66,6 @@ const LegalPage       = lazyRetry(() => import('./pages/LegalPage'))
 const AboutPage       = lazyRetry(() => import('./pages/AboutPage'))
 const ContactPage     = lazyRetry(() => import('./pages/ContactPage'))
 const HowItWorksPage  = lazyRetry(() => import('./pages/HowItWorksPage'))
-const PricingPage     = lazyRetry(() => import('./pages/PricingPage'))
 const ConfirmedPage           = lazyRetry(() => import('./pages/ConfirmedPage'))
 const ForgotPasswordPage      = lazyRetry(() => import('./pages/ForgotPasswordPage'))
 const ResetPasswordPage       = lazyRetry(() => import('./pages/ResetPasswordPage'))
@@ -365,7 +364,8 @@ export default function App() {
         <Route path="/how-it-works"
           element={IS_APP ? <CrossDomainRedirect to={`${WWW_URL}/how-it-works`} /> : <HowItWorksPage />} />
         <Route path="/pricing"
-          element={IS_APP ? <CrossDomainRedirect to={`${WWW_URL}/pricing`} /> : <PricingPage />} />
+          // No pricing page — old /pricing links go to the homepage
+          element={IS_APP ? <CrossDomainRedirect to={WWW_URL} /> : <Navigate to="/" replace />} />
 
         {/* ── Auth — app.brandior.africa only; www redirects straight to app ── */}
         <Route path="/login"

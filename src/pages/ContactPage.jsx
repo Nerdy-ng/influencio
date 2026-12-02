@@ -96,7 +96,6 @@ export default function ContactPage() {
               <ul className="space-y-2">
                 {[
                   { label: 'How it Works', href: '/how-it-works' },
-                  { label: 'Pricing',       href: '/pricing' },
                   { label: 'For Creators',  href: '/for-talents' },
                   { label: 'For Brands',    href: '/for-brands' },
                 ].map(({ label, href }) => (
