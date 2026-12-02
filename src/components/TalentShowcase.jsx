@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Play, BadgeCheck } from 'lucide-react'
 import { getSectionContent } from '../utils/cmsContent'
 import { supabase } from '../lib/supabase'
@@ -65,11 +65,44 @@ async function loadFeaturedCreators() {
     .filter(Boolean)
 }
 
+// Silent preview: allowed unless the visitor prefers reduced motion or has data-saver on.
+function previewsAllowed() {
+  if (typeof window === 'undefined') return false
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+  if (navigator.connection?.saveData) return false
+  return typeof IntersectionObserver !== 'undefined'
+}
+
+function previewSrc(id) {
+  const p = new URLSearchParams({
+    autoplay: '1', mute: '1', loop: '1', playlist: id, controls: '0', playsinline: '1',
+    modestbranding: '1', rel: '0', iv_load_policy: '3', disablekb: '1', fs: '0',
+  })
+  return `https://www.youtube-nocookie.com/embed/${id}?${p}`
+}
+
 function TalentCard({ c, onPlay }) {
   const playable = !!c.videoId
   const Wrapper = playable ? 'button' : 'div'
+  const cardRef = useRef(null)
+  const [inView, setInView] = useState(false)
+  const [previewReady, setPreviewReady] = useState(false)
+
+  // Only cards that are mostly on screen play their muted preview; off-screen ones unload.
+  useEffect(() => {
+    if (!playable || !previewsAllowed() || !cardRef.current) return
+    const io = new IntersectionObserver(([entry]) => {
+      setInView(entry.intersectionRatio >= 0.6)
+    }, { threshold: [0, 0.6] })
+    io.observe(cardRef.current)
+    return () => io.disconnect()
+  }, [playable])
+
+  useEffect(() => { if (!inView) setPreviewReady(false) }, [inView])
+
   return (
     <Wrapper
+      ref={cardRef}
       type={playable ? 'button' : undefined}
       onClick={playable ? () => onPlay(c) : undefined}
       aria-label={playable ? `Play ${c.name}'s featured video` : undefined}
@@ -77,7 +110,7 @@ function TalentCard({ c, onPlay }) {
       style={{ width: '220px', height: '380px', backgroundColor: '#111' }}
     >
       {/* Featured video thumbnail / placeholder */}
-      {playable ? (
+      {playable && (
         <img
           src={youTubeThumb(c.videoId)}
           alt=""
@@ -86,7 +119,26 @@ function TalentCard({ c, onPlay }) {
           // hqdefault is 4:3 with black bars — scale slightly so the bars are cropped out
           style={{ transform: 'scale(1.35)' }}
         />
-      ) : (
+      )}
+
+      {/* Muted, looping preview while the card is on screen. A 16:9 frame the card's height,
+          centred: Shorts fill the card, widescreen videos are cropped to the middle.
+          pointer-events:none keeps the click on the card (opens the full player with sound). */}
+      {playable && inView && (
+        <iframe
+          src={previewSrc(c.videoId)}
+          title=""
+          aria-hidden="true"
+          tabIndex={-1}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          onLoad={() => setTimeout(() => setPreviewReady(true), 600)}
+          className="absolute top-0 left-1/2 border-0 pointer-events-none transition-opacity duration-500"
+          // 16:9 at the card's 380px height = 676px wide, centred over the 220px card
+          style={{ width: '676px', height: '380px', transform: 'translateX(-50%) scale(1.04)', opacity: previewReady ? 1 : 0 }}
+        />
+      )}
+
+      {!playable && (
         <div
           className="w-full h-full flex items-center justify-center"
           style={{ background: `linear-gradient(135deg, #111 60%, ${c.accent}18)` }}
@@ -103,8 +155,8 @@ function TalentCard({ c, onPlay }) {
       {/* Gradient overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
 
-      {/* Play button — always visible on real videos, on hover for samples */}
-      <div className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${playable ? 'opacity-90 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+      {/* Play button — on real videos it fades out while the silent preview plays (back on hover); on hover for samples */}
+      <div className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${playable ? (previewReady ? 'opacity-0 group-hover:opacity-100' : 'opacity-90 group-hover:opacity-100') : 'opacity-0 group-hover:opacity-100'}`}>
         <div
           className="w-12 h-12 rounded-full flex items-center justify-center transition-transform group-hover:scale-110"
           style={{ backgroundColor: `${c.accent}cc` }}
