@@ -6,7 +6,6 @@ import { normalizePortfolio } from '../lib/portfolioItem'
 import { cleanHandle } from '../utils/creatorPath'
 import { getYouTubeId, youTubeThumb } from '../utils/youtube'
 import YouTubePlayerModal from '../components/YouTubePlayerModal'
-import { toSocialList } from '../lib/socials'
 import { Helmet } from 'react-helmet-async'
 import {
   ChevronLeft, MapPin, Star, CheckCircle, Users, Heart,
@@ -79,15 +78,6 @@ function StarRating({ rating, size = 'sm' }) {
       </span>
     </div>
   )
-}
-
-const PLATFORM_COLORS = {
-  Instagram: { bg: '#E1306C', label: 'Instagram' },
-  TikTok: { bg: '#010101', label: 'TikTok' },
-  YouTube: { bg: '#FF0000', label: 'YouTube' },
-  Twitter: { bg: '#1DA1F2', label: 'Twitter / X' },
-  Facebook: { bg: '#1877F2', label: 'Facebook' },
-  Snapchat: { bg: '#FFFC00', label: 'Snapchat' },
 }
 
 // Full mock talent for offline/dev mode
@@ -352,6 +342,41 @@ function RateCardOrder({ talent, isPreview, navigate }) {
 }
 
 // ── Quick Stats sidebar card ─────────────────────────────────────────────────
+// Follower counts per platform, from the creator's rate card. Deliberately shows NO handles or
+// links (social accounts are admin-only), so brands can't contact creators off-platform.
+function FollowerCounts({ creatorId }) {
+  const [rows, setRows] = useState([])
+  useEffect(() => {
+    if (!creatorId) return
+    let cancelled = false
+    supabase.from('rate_cards').select('platforms').eq('creator_id', creatorId).maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return
+        setRows((data.platforms || [])
+          .filter(p => p?.enabled && Number(p.followers) > 0)
+          .map(p => ({ id: p.id, label: p.label, color: p.color || purple, followers: Number(p.followers) })))
+      })
+    return () => { cancelled = true }
+  }, [creatorId])
+
+  if (!rows.length) return null
+  return (
+    <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-brand-lav">
+      {rows.map(r => (
+        <div key={r.id || r.label} className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
+          <span className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0" style={{ backgroundColor: r.color }}>
+            {(r.label || '?')[0]}
+          </span>
+          <div>
+            <p className="text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.7)' }}>{formatFollowers(r.followers)}</p>
+            <p className="text-[10px]" style={{ color: 'rgba(15,0,32,0.4)' }}>{r.label} followers</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function QuickStats({ talent: c }) {
   const [reviewCount, setReviewCount] = useState(c.reviewCount || null)
   const [liveRating, setLiveRating] = useState(c.avgRating || 0)
@@ -848,12 +873,8 @@ export default function TalentProfilePage() {
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
           availableForHire: p.available_for_hire,
-          // Built from the usernames the creator entered (profiles.socials). profiles.platforms is a
-          // plain list of names (and old rows list all five), which crashed the chip below.
-          platforms: toSocialList(p.socials).filter(s => s.handle).map(s => ({
-            name: s.platform === 'Twitter/X' ? 'Twitter' : s.platform,
-            handle: s.handle, url: s.url, followers: Number(s.followers) || 0,
-          })),
+          // Social accounts (profiles.socials) are intentionally NOT shown here: brands must contact
+          // creators through Brandior. Admins see them in the Admin Panel (UserDetailModal).
           portfolio: normalizePortfolio(p.portfolio),
         })
       } catch {
@@ -1029,28 +1050,8 @@ export default function TalentProfilePage() {
               </div>
             )}
 
-            {/* Social platforms */}
-            {c.platforms?.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-brand-lav">
-                {c.platforms.map((p, i) => {
-                  const name = typeof p === 'string' ? p : (p?.name || '')
-                  const pc = PLATFORM_COLORS[name] || { bg: 'rgba(15,0,32,0.4)', label: name || 'Social' }
-                  const Tag = p?.url ? 'a' : 'div'
-                  return (
-                    <Tag key={name || i} {...(p?.url ? { href: p.url, target: '_blank', rel: 'noopener noreferrer' } : {})}
-                      className="flex items-center gap-2 rounded-xl px-3 py-2 min-w-0 max-w-full" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
-                      <span className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0" style={{ backgroundColor: pc.bg }}>{(name || '?')[0]}</span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate" style={{ color: 'rgba(15,0,32,0.6)' }}>
-                          {p?.followers ? formatFollowers(p.followers) : p?.handle ? `@${p.handle}` : pc.label}
-                        </p>
-                        <p className="text-[10px]" style={{ color: 'rgba(15,0,32,0.4)' }}>{pc.label}</p>
-                      </div>
-                    </Tag>
-                  )
-                })}
-              </div>
-            )}
+            {/* Follower counts (no handles or links — see FollowerCounts) */}
+            <FollowerCounts creatorId={c._id || c.id} />
           </div>
         </div>
 
