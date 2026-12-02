@@ -281,10 +281,8 @@ export default function SignupPage() {
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
-        await supabase.from('profiles').upsert({
-          id: user.id,
+        const fields = {
           full_name: profile.displayName,
-          role: role === 'talent' ? 'Talent' : 'Brand',
           ...(role === 'talent' ? {
             bio: profile.bio || null,
             location: profile.location || null,
@@ -293,7 +291,15 @@ export default function SignupPage() {
             company_name: profile.displayName,
             industry: profile.industry || null,
           }),
-        }, { onConflict: 'id' })
+        }
+        // role is server-controlled once the profile row exists (protect_profile_kyc_fields):
+        // sending it again — even 'Talent' vs an existing 'talent' — rejected the WHOLE save, so
+        // Google sign-ups lost their name, bio and niches. Only set role when creating the row.
+        const { data: existing } = await supabase.from('profiles').select('id').eq('id', user.id).maybeSingle()
+        const { error: profileErr } = existing
+          ? await supabase.from('profiles').update(fields).eq('id', user.id)
+          : await supabase.from('profiles').insert({ id: user.id, role: role === 'talent' ? 'Talent' : 'Brand', ...fields })
+        if (profileErr) console.error('[signup] profile save failed:', profileErr.message)
 
         // Send onboarding email
         if (user.email) {

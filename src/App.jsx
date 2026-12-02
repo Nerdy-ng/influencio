@@ -234,7 +234,14 @@ export default function App() {
             sessionStorage.removeItem('brandiór_pending_role')
             sessionStorage.removeItem('brandiór_new_signup')
             const serverRole = session.user.app_metadata?.role
-            if (serverRole) {
+            // A new Google sign-up must go through profile completion (it saves their name).
+            // serverRole can't tell new from returning users: the database assigns every new
+            // account a role at creation (lock_role_on_signup), so checking it first sent every
+            // new Google user straight to the dashboard with no name saved.
+            if (isNewSignup && !session.user.user_metadata?.profile_complete) {
+              localStorage.setItem('brandiór_role', pendingRole)
+              navigate(`/signup?step=complete&oauth=1&role=${pendingRole}`, { replace: true })
+            } else if (serverRole) {
               // Existing user: route via server-authoritative profile capabilities
               const { data: profile } = await supabase
                 .from('profiles')
@@ -245,10 +252,6 @@ export default function App() {
               if (dest.workspace) localStorage.setItem('brandiór_workspace', dest.workspace)
               localStorage.setItem('brandiór_role', dest.role)
               navigate(dest.path, { replace: true })
-            } else if (isNewSignup) {
-              // New Google signup: no server role yet — trust their chosen role for profile completion
-              localStorage.setItem('brandiór_role', pendingRole)
-              navigate(`/signup?step=complete&oauth=1&role=${pendingRole}`, { replace: true })
             } else {
               // Returning Google user with no server role assigned: use their pending role
               localStorage.setItem('brandiór_role', pendingRole)
