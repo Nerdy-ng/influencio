@@ -8,6 +8,7 @@ import { getSetting, useFeatureEnabled } from '../lib/siteSettings'
 import { logout } from '../lib/logout'
 import { supabase } from '../lib/supabase'
 import { creatorPath } from '../utils/creatorPath'
+import { notificationLink } from '../utils/notificationLink'
 
 const TALENT_DROPDOWN = [
   { type: 'section', label: 'ACCOUNT' },
@@ -128,6 +129,18 @@ export default function Navbar({ forceRole } = {}) {
       setInAppNotifs(data)
       setUnreadCount(data.filter(n => !n.read).length)
     }
+  }
+
+  // Click on a notification: mark it read, close the dropdown, open what it's about (if anything)
+  async function openNotification(n) {
+    const workspace = localStorage.getItem('brandiór_workspace') || (localStorage.getItem('brandiór_role') === 'brand' ? 'brand' : 'creator')
+    const to = notificationLink(n, workspace)
+    if (!n.read) {
+      setInAppNotifs(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
+      setUnreadCount(c => Math.max(0, c - 1))
+      supabase.from('notifications').update({ read: true }).eq('id', n.id).then(() => {}, () => {})
+    }
+    if (to) { setBellOpen(false); navigate(to) }
   }
 
   async function markAllRead(userId) {
@@ -356,8 +369,11 @@ export default function Navbar({ forceRole } = {}) {
                         <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>No notifications yet</p>
                       </div>
                     ) : inAppNotifs.map(n => (
-                      <div key={n.id} className="flex items-start gap-3 px-4 py-3 border-b last:border-0 transition-colors"
-                        style={{ borderColor: '#e9d5ff', backgroundColor: n.read ? '#fff' : 'rgba(124,58,237,0.04)' }}>
+                      <div key={n.id} role="button" tabIndex={0}
+                        onClick={() => openNotification(n)}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNotification(n) } }}
+                        className="flex items-start gap-3 px-4 py-3 border-b last:border-0 transition-colors cursor-pointer hover:bg-purple-50 focus:outline-none focus-visible:bg-purple-50"
+                        style={{ borderColor: '#e9d5ff', backgroundColor: n.read ? undefined : 'rgba(124,58,237,0.04)' }}>
                         <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
                           style={{ backgroundColor: n.type === 'application_accepted' ? '#d1fae5' : n.type === 'application_rejected' ? '#fee2e2' : '#ede9fe' }}>
                           <span className="text-sm">
