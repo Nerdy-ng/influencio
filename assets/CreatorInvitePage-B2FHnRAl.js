@@ -1,0 +1,1 @@
+import{j as t}from"./index-BsqTcu69.js";import{C as r}from"./CreatorPageLayout-Cs84qG5H.js";import{I as o}from"./InviteTab-CNfRvPq-.js";import"./profile-cqw8RtXf.js";import"./user-plus-DBqitm3H.js";import"./users-Be3BvGX9.js";import"./loader-2-B6pkhHMK.js";function x(){return t.jsx(r,{maxWidth:"max-w-2xl",children:t.jsx(o,{userType:"talent"})})}export{x as default};

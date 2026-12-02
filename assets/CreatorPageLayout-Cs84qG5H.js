@@ -1,0 +1,1 @@
+import{j as e}from"./index-BsqTcu69.js";function t({children:s,maxWidth:a="max-w-7xl"}){return e.jsx("div",{className:"min-h-screen pt-16",style:{backgroundColor:"#f3eeff"},children:e.jsx("div",{className:`${a} mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-10`,children:s})})}export{t as C};

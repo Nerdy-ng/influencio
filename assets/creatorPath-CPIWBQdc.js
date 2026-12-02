@@ -1,0 +1,1 @@
+const n=/^[A-Za-z0-9_.-]+$/;function a(r){const t=String(r??"").trim().replace(/^@+/,"");return t&&n.test(t)?t:null}function o(r){const t=a((r==null?void 0:r.handle)??(r==null?void 0:r.username));if(t)return`/creators/${t}`;const e=(r==null?void 0:r._id)||(r==null?void 0:r.id);return e?`/creators/${e}`:"/creators/me"}export{a,o as c};
