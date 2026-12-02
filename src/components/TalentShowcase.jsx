@@ -194,7 +194,7 @@ export default function TalentShowcase() {
       </div>
 
       <div className="flex justify-center mb-10">
-        <a href="/signup?role=brand"
+        <a href="/signup?role=brand&intent=hire"
           className="inline-flex items-center gap-2 px-8 py-4 rounded-full text-sm font-bold text-white transition-all hover:scale-105"
           style={{ backgroundColor: '#7c3aed', boxShadow: '0 8px 24px rgba(124,58,237,0.35)' }}>
           {cms.cta_text}

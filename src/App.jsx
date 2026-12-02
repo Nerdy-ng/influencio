@@ -154,6 +154,8 @@ function PublicOnly({ children }) {
     const params = new URLSearchParams(window.location.search)
     if (params.get('step') === 'complete') return children  // profile completion allowed while logged in
     const role = localStorage.getItem('brandiór_role')
+    // Landing "Hire Talents" button: a logged-in brand wants to browse creators, not the dashboard
+    if (params.get('intent') === 'hire' && role === 'brand') return <Navigate to="/brand/find-creators" replace />
     return <Navigate to={role === 'talent' ? '/creator/find-work' : '/brand-dashboard'} replace />
   }
   return children
