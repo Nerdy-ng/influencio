@@ -1077,7 +1077,8 @@ export default function BrandDashboard() {
                   )}
                   {activeTab === 'favorites' && <FavoritesTab />}
                   {activeTab === 'messages' && (
-                    <MessagingPanel userId={localStorage.getItem('brandiór_user') || ''} userType="brand" initialConvId={initialConvId} />
+                    <MessagingPanel userId={localStorage.getItem('brandiór_user') || ''} userType="brand" initialConvId={initialConvId}
+                      targetCreatorId={searchParams.get('to')} targetCampaignId={searchParams.get('campaign')} />
                   )}
                   {activeTab === 'invite' && <InviteTab userType="brand" />}
                   {activeTab === 'settings' && (

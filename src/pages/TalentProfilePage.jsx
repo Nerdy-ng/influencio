@@ -982,7 +982,9 @@ export default function TalentProfilePage() {
                   </div>
                   {/* Secondary CTA: Message */}
                   <button
-                    onClick={openChat}
+                    // There is no chat window on this page (openChat only set hidden state) — open the
+                    // brand's Messages tab targeted at this creator instead (MessagingPanel draft flow).
+                    onClick={() => navigate(`/brand-dashboard?tab=messages&to=${c._id || c.id}`)}
                     className="flex items-center justify-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl border transition-colors w-full"
                     style={{ borderColor: '#e9d5ff', color: purple, backgroundColor: 'rgba(124,58,237,0.04)' }}
                     onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}

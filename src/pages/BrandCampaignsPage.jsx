@@ -487,6 +487,9 @@ function CampaignList() {
                                     <Link to={`/brand/my-campaigns/${c.id}/pitches`} style={{ fontSize: 11, fontWeight: 700, color: '#c084fc', marginTop: 3, display: 'inline-block' }}>
                                       View pitch →
                                     </Link>
+                                    <Link to={`/brand-dashboard?tab=messages&to=${cr.id || app.creator_id}&campaign=${c.id}`} style={{ fontSize: 11, fontWeight: 700, color: D_MUTED, marginTop: 3, marginLeft: 14, display: 'inline-block' }}>
+                                      Message
+                                    </Link>
                                   </div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                                     {app.rate > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#4ade80' }}>₦{Number(app.rate).toLocaleString()}</span>}
@@ -962,6 +965,12 @@ function CampaignPitches({ id }) {
                     className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-opacity hover:opacity-80"
                     style={{ backgroundColor: '#f3eeff', color: darkPurple }}>
                     Profile <ArrowUpRight className="w-3 h-3" />
+                  </Link>
+
+                  <Link to={`/brand-dashboard?tab=messages&to=${c.id || app.creator_id}&campaign=${id}`}
+                    className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-opacity hover:opacity-80"
+                    style={{ backgroundColor: '#fff', color: darkPurple, border: '1.5px solid #e9d5ff' }}>
+                    Message
                   </Link>
 
                   {!isHired && (

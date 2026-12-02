@@ -283,7 +283,12 @@ function EmptyThread({ otherName }) {
 }
 
 // ── Main MessagingPanel ───────────────────────────────────────────────────────
-export default function MessagingPanel({ userId, userType: userTypeProp, initialConvId, onUnreadChange }) {
+// targetCreatorId / targetCampaignId (brand only): open the conversation with that creator — or, when
+// none exists yet, a draft thread showing the creator. The conversation row is created only when the
+// brand presses Send (same one-per-brand/creator upsert as elsewhere), so no empty conversations.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export default function MessagingPanel({ userId, userType: userTypeProp, initialConvId, onUnreadChange, targetCreatorId, targetCampaignId }) {
   const [conversations, setConversations] = useState([])
   const [activeConvId, setActiveConvId] = useState(initialConvId || null)
   const [messages, setMessages] = useState([])
@@ -305,6 +310,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   const [disputeStatement, setDisputeStatement] = useState('')
   const [submittingDispute, setSubmittingDispute] = useState(false)
   const [disputeFeedback, setDisputeFeedback] = useState(null) // { type: 'success' | 'error', message }
+  const [draftConv, setDraftConv] = useState(null)   // { talentId, talentName, talentAvatar } while activeConvId === 'draft'
+  const autoDraftRef = useRef('')                     // the pre-filled text, to clear it if the brand switches away unedited
+  const appliedTargetRef = useRef('')                 // target already handled (don't re-prefill over the brand's typing)
 
   const bottomRef = useRef(null)
   const pollRef = useRef(null)
@@ -345,7 +353,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     if (activeConvId === 'welcome') setActiveConvId(null)
   }
 
-  const activeConv = conversations.find(c => c.id === activeConvId)
+  const activeConv = activeConvId === 'draft' && draftConv
+    ? { id: 'draft', talentId: draftConv.talentId, talentName: draftConv.talentName, talentAvatar: draftConv.talentAvatar }
+    : conversations.find(c => c.id === activeConvId)
   const otherName = activeConvId === 'welcome'
     ? 'Brandior'
     : activeConv
@@ -437,6 +447,43 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     return () => supabase.removeChannel(channel)
   }, [fetchConversations, userId, userType])
 
+  // ── Open a targeted creator (Message from an applicant card / creator profile) ──────────────
+  useEffect(() => {
+    if (userType !== 'brand' || !userId || !targetCreatorId || !UUID_RE.test(targetCreatorId)) return
+    const key = `${targetCreatorId}:${targetCampaignId || ''}`
+    if (appliedTargetRef.current === key) return
+    let cancelled = false
+    ;(async () => {
+      const campaignQ = targetCampaignId && UUID_RE.test(targetCampaignId)
+        ? supabase.from('public_jobs').select('campaign_name').eq('id', targetCampaignId).maybeSingle()
+        : Promise.resolve({ data: null })
+      const [{ data: existing }, { data: creator }, { data: campaign }] = await Promise.all([
+        supabase.from('conversations').select('*').eq('brand_id', userId).eq('talent_id', targetCreatorId).maybeSingle(),
+        supabase.from('profiles').select('id, full_name, avatar_url, creator_avatar_url').eq('id', targetCreatorId).maybeSingle(),
+        campaignQ,
+      ])
+      if (cancelled) return
+      appliedTargetRef.current = key   // mark handled only once applied (a cancelled run must not block the re-run)
+      const name = creator?.full_name?.trim() || existing?.talent_name || 'Creator'
+      const firstName = name.split(/\s+/)[0]
+      const draft = campaign?.campaign_name ? `Hi ${firstName}, regarding your pitch for "${campaign.campaign_name}" — ` : ''
+      if (existing?.last_message) {
+        // Existing conversation: open it. (An existing row with no messages yet is handled as a
+        // draft below — the inbox list hides message-less conversations, and Send upserts into it.)
+        setConversations(prev => prev.some(c => c.id === existing.id) ? prev : [mapConv(existing), ...prev])
+        setDraftConv(null)
+        setActiveConvId(existing.id)
+      } else {
+        setDraftConv({ talentId: targetCreatorId, talentName: name, talentAvatar: creator?.creator_avatar_url || creator?.avatar_url || null })
+        setActiveConvId('draft')
+        setMessages([])
+      }
+      setMobileView('thread')
+      if (draft) { autoDraftRef.current = draft; setInput(draft) }
+    })()
+    return () => { cancelled = true }
+  }, [userType, userId, targetCreatorId, targetCampaignId])
+
   // ── Fetch messages in active conv ────────────────────────────────────────────
   const fetchMessages = useCallback(async (convId) => {
     if (!convId) return
@@ -468,7 +515,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   }, [userId, userType])
 
   useEffect(() => {
-    if (!activeConvId) return
+    if (!activeConvId || activeConvId === 'draft') return
     fetchMessages(activeConvId)
     // Real-time messages in active conv
     const channel = supabase
@@ -510,6 +557,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
 
   // ── Select conversation ───────────────────────────────────────────────────────
   function openConv(convId) {
+    if (autoDraftRef.current && input === autoDraftRef.current) setInput('')   // never carry an unedited draft to another person
+    autoDraftRef.current = ''
+    if (convId !== 'draft') setDraftConv(null)
     setActiveConvId(convId)
     setMobileView('thread')
   }
@@ -521,6 +571,40 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     const body = input.trim()
     setInput('')
     setSending(true)
+
+    // Draft thread (no conversation yet): create it now, on Send — one per brand/creator pair
+    if (activeConvId === 'draft') {
+      if (!draftConv) { setSending(false); return }
+      const { data: conv, error: convErr } = await supabase
+        .from('conversations')
+        .upsert(
+          { brand_id: userId, talent_id: draftConv.talentId, talent_name: draftConv.talentName, talent_avatar: draftConv.talentAvatar },
+          { onConflict: 'brand_id,talent_id', ignoreDuplicates: false }
+        )
+        .select('*')
+        .single()
+      if (convErr || !conv) {
+        setInput(body)
+        setSending(false)
+        alert('Could not start this conversation. Please try again.')
+        return
+      }
+      const { error: msgErr } = await supabase.from('messages').insert({
+        conversation_id: conv.id, sender_id: userId, sender_type: userType, body, type: 'text',
+      })
+      if (msgErr) {
+        setInput(body)
+        setSending(false)
+        alert('Could not send your message. Please try again.')
+        return
+      }
+      autoDraftRef.current = ''
+      setConversations(prev => [mapConv({ ...conv, last_message: body, last_message_at: new Date().toISOString() }), ...prev.filter(c => c.id !== conv.id)])
+      setDraftConv(null)
+      setActiveConvId(conv.id)   // loads the thread (incl. the message just sent) via the normal path
+      setSending(false)
+      return
+    }
 
     const now = new Date().toISOString()
     const optimistic = {
@@ -972,12 +1056,12 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               <span className="hidden sm:flex items-center gap-1.5 text-xs text-green-600 font-medium">
                 <Circle className="w-2 h-2 fill-green-500 text-green-500" /> Online
               </span>
-              <button
+              {activeConvId !== 'draft' && <button
                 onClick={() => { setShowDisputeModal(true); setDisputeFeedback(null) }}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-500 hover:bg-red-50 transition-colors flex-shrink-0">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Raise a dispute</span>
-              </button>
+              </button>}
             </div>
 
             {/* Messages */}
@@ -1057,17 +1141,17 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               <form onSubmit={sendMessage}
                 className="flex items-end gap-2 px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 style={{ borderTop: '1px solid #e9d5ff' }}>
-                {/* File attachment */}
-                <label title="Attach file (image or PDF)" className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 cursor-pointer transition-colors"
+                {/* File attachment — not in a draft: needs a real conversation */}
+                {activeConvId !== 'draft' && <label title="Attach file (image or PDF)" className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 cursor-pointer transition-colors"
                   style={{ color: 'rgba(124,58,237,0.45)' }}
                   onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}
                   onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}>
                   <Paperclip className="w-4 h-4" />
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
                     className="hidden" onChange={sendFile} disabled={sending} />
-                </label>
+                </label>}
                 {/* Offer trigger — brand only */}
-                {userType === 'brand' && (
+                {userType === 'brand' && activeConvId !== 'draft' && (
                   <button
                     type="button"
                     onClick={() => setShowOfferPanel(true)}
