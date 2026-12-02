@@ -7,6 +7,36 @@ const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
+// Maps Supabase Auth error codes to user-friendly messages.
+// Always log the raw error BEFORE calling this — these strings are for display only.
+function signupErrorMessage(error) {
+  const code = error?.code ?? ''
+  const msg  = (error?.message ?? '').toLowerCase()
+
+  if (code === 'over_email_send_rate_limit' || msg.includes('email rate limit') || msg.includes('rate limit'))
+    return 'Registration emails are temporarily at capacity. Please wait a few minutes and try again.'
+
+  if (code === 'user_already_exists' || msg.includes('already registered') || msg.includes('already exists'))
+    return 'An account with this email already exists. Try signing in instead.'
+
+  if (code === 'weak_password' || msg.includes('password') && msg.includes('strength'))
+    return 'Please choose a stronger password (at least 8 characters, mixing letters and numbers).'
+
+  if (code === 'captcha_failed' || msg.includes('captcha'))
+    return 'Security verification failed. Please refresh the page and try again.'
+
+  if (code === 'email_provider_disabled')
+    return 'Email sign-up is currently unavailable. Please try again later or sign in with Google.'
+
+  if (code === 'signup_disabled')
+    return 'New registrations are temporarily paused. Please check back shortly.'
+
+  if (error?.status === 500 || msg.includes('internal server'))
+    return 'Something went wrong on our end. Please try again in a moment.'
+
+  return 'Something went wrong. Please try again.'
+}
+
 // Same launch target as LaunchBanner — Nov 30, 2026 00:00 WAT (UTC+1)
 const LAUNCH_TARGET = new Date('2026-11-30T00:00:00+01:00').getTime()
 
@@ -109,6 +139,7 @@ export default function SignupPage() {
   const [form, setForm] = useState({ name: '', ownerName: '', email: '', password: '', handle: '', website: '', industry: '' })
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
+  const [resendStatus, setResendStatus] = useState('') // '' | 'sending' | 'sent' | 'error'
   const [authLogo, setAuthLogo] = useState(() => getLogo('auth'))
   const [captchaToken, setCaptchaToken] = useState('')
   const turnstileRef = useRef(null)
@@ -139,7 +170,11 @@ export default function SignupPage() {
   }, [step])
 
   useEffect(() => {
-    if (!TURNSTILE_SITE_KEY) return
+    // Only mount the widget while the form step is visible. When the user
+    // navigates away and back, the dep on `step` re-runs this effect so a
+    // fresh widget is rendered into the (re-mounted) div.
+    if (!TURNSTILE_SITE_KEY || step !== 'form') return
+    setCaptchaToken('') // ensure no stale token from a previous mount
     const scriptId = 'cf-ts'
     if (!document.getElementById(scriptId)) {
       const s = document.createElement('script')
@@ -155,7 +190,13 @@ export default function SignupPage() {
           sitekey: TURNSTILE_SITE_KEY,
           callback: (t) => setCaptchaToken(t),
           'expired-callback': () => setCaptchaToken(''),
-          'error-callback': () => setCaptchaToken(''),
+          // Capture the Cloudflare error code (e.g. 300030 = hostname mismatch,
+          // 110100 = invalid site key) so it appears in the console and UI.
+          'error-callback': (code) => {
+            console.error('[Turnstile] verification failed, code:', code)
+            setCaptchaToken('')
+            setAuthError(`Security check failed (code ${code}). Please refresh and try again.`)
+          },
           theme: 'light',
         })
       } else {
@@ -170,7 +211,7 @@ export default function SignupPage() {
         turnstileWidgetId.current = null
       }
     }
-  }, [])
+  }, [step])
 
   function resetCaptcha() {
     if (turnstileWidgetId.current != null && window.turnstile) {
@@ -212,13 +253,27 @@ export default function SignupPage() {
       },
     }
     if (TURNSTILE_SITE_KEY && captchaToken) signUpOptions.captchaToken = captchaToken
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
       options: signUpOptions,
     })
     setLoading(false)
-    if (error) { resetCaptcha(); setAuthError('Something went wrong. Please try again.'); return }
+    if (error) {
+      console.error('[Signup] supabase.auth.signUp failed — message:', error.message, '| code:', error.code ?? error.status)
+      resetCaptcha()
+      setAuthError(signupErrorMessage(error))
+      return
+    }
+    // Email already registered: Supabase returns no error but a placeholder user with no identities,
+    // and sends no confirmation email. Tell the user instead of showing "Check your inbox".
+    if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      resetCaptcha()
+      setAuthError(role === 'talent'
+        ? 'An account with this email already exists. Log in instead. If it is a brand account, log in and choose "Add Creator Profile" from your menu.'
+        : 'An account with this email already exists. Log in instead.')
+      return
+    }
     setStep('confirm')
   }
 
@@ -881,8 +936,41 @@ export default function SignupPage() {
 
             <p className="text-brand-dark/30 text-xs">
               Didn't receive it?{' '}
-              <button className="font-semibold" style={{ color: role === 'talent' ? pink : purple }}>Resend email</button>
+              <button
+                type="button"
+                disabled={resendStatus === 'sending'}
+                onClick={async () => {
+                  setResendStatus('sending')
+                  const { error } = await supabase.auth.resend({
+                    type: 'signup',
+                    email: form.email.trim().toLowerCase(),
+                    options: { emailRedirectTo: `${window.location.origin}/confirmed` },
+                  })
+                  setResendStatus(error ? 'error' : 'sent')
+                }}
+                className="font-semibold disabled:opacity-60"
+                style={{ color: role === 'talent' ? pink : purple }}>
+                {resendStatus === 'sending' ? 'Sending…' : 'Resend email'}
+              </button>
             </p>
+            {resendStatus === 'sent' && (
+              <p className="text-xs mt-2" style={{ color: '#16a34a' }}>If this email is waiting for confirmation, a new link is on its way.</p>
+            )}
+            {resendStatus === 'error' && (
+              <p className="text-xs mt-2 text-red-500">Couldn't resend right now. Please wait a minute and try again.</p>
+            )}
+
+            <div className="rounded-xl p-3 mt-5 text-left" style={{ backgroundColor: 'rgba(212,175,55,0.08)', border: '1px solid rgba(212,175,55,0.3)' }}>
+              <p className="text-brand-dark/60 text-xs leading-relaxed">
+                <span className="font-semibold text-brand-dark/80">Still no email after a few minutes?</span>{' '}
+                You may already have a Brandior account with this email. No confirmation email is sent in that case.{' '}
+                <Link to="/login" className="font-semibold" style={{ color: purple }}>Log in</Link> or{' '}
+                <Link to="/forgot-password" className="font-semibold" style={{ color: purple }}>reset your password</Link>.
+                {role === 'talent' && (
+                  <>{' '}Have a brand account and want to work as a creator too? Log in and choose <span className="font-semibold">Add Creator Profile</span> from your menu.</>
+                )}
+              </p>
+            </div>
           </div>
         )}
       </div>

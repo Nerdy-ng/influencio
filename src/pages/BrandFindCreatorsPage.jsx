@@ -1,12 +1,11 @@
-import { useState, useRef, useEffect } from 'react'
-import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck, Play } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck } from 'lucide-react'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
 import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketplace'
 import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
 import { formatNGN, formatFollowers, NICHES } from '../lib/creatorFilters'
 import { supabase } from '../lib/supabase'
-import { getYouTubeId, youTubeThumb } from '../utils/youtube'
 import { creatorPath } from '../utils/creatorPath'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
@@ -36,8 +35,6 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
   const navigate = useNavigate()
   const { toggle, isFav } = useFavorites()
   const faved = isFav(talent._id || talent.id)
-  const videoRef = useRef(null)
-  const [videoPlaying, setVideoPlaying] = useState(false)
 
   const avatarSrc = talent.avatar_url || talent.avatar
     || null // fall through to initials
@@ -60,35 +57,9 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
       <div
         className="relative overflow-hidden flex-shrink-0"
         style={{ aspectRatio: '1/1' }}
-        onMouseEnter={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.play().catch(() => {}); setVideoPlaying(true) } }}
-        onMouseLeave={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.pause(); videoRef.current.currentTime = 0; setVideoPlaying(false) } }}
       >
-        {getYouTubeId(talent.featuredVideo) ? (
-          <>
-            <img src={youTubeThumb(getYouTubeId(talent.featuredVideo))} alt={`${talent.name} featured video`}
-              className="absolute inset-0 w-full h-full object-cover" style={{ transform: 'scale(1.35)' }}
-              onError={e => { e.target.src = avatarSrc }} />
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(14,0,32,0.5)', backdropFilter: 'blur(4px)' }}>
-                <Play className="w-3.5 h-3.5 text-white fill-white ml-0.5" />
-              </div>
-            </div>
-          </>
-        ) : talent.featuredVideo ? (
-          <>
-            <video ref={videoRef} src={talent.featuredVideo}
-              className="absolute inset-0 w-full h-full object-cover"
-              muted loop playsInline preload="metadata"
-              poster={avatarSrc || undefined} />
-            {!videoPlaying && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-9 h-9 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(14,0,32,0.5)', backdropFilter: 'blur(4px)' }}>
-                  <Play className="w-4 h-4 text-white fill-white ml-0.5" />
-                </div>
-              </div>
-            )}
-          </>
-        ) : avatarSrc ? (
+        {/* Always the profile picture. The featured video is shown only on the landing-page showcase. */}
+        {avatarSrc ? (
           <img src={avatarSrc} alt={talent.name}
             className="absolute inset-0 w-full h-full object-cover"
             onError={e => { e.target.style.display = 'none' }} />
