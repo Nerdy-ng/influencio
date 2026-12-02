@@ -88,7 +88,6 @@ export default function CreatorProfileContent() {
       setProfile(p => ({
         ...p,
         email:            user.email || p.email,
-        nickname:         m.full_name || m.nickname || p.nickname,
         handle:           m.handle || p.handle,
         bio:              m.bio || p.bio,
         location:         m.location || p.location,
@@ -102,7 +101,10 @@ export default function CreatorProfileContent() {
         socials:          toSocialMap(m.socials),
       }))
       // profiles.socials is the shared source of truth (mobile app writes it too)
-      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      // Display name: profiles.full_name is canonical. Auth metadata (which Google sign-in
+      // rewrites) is only a fallback when the profile name is empty.
+      setProfile(p => ({ ...p, nickname: profileRow?.full_name?.trim() || m.full_name || m.name || m.nickname || p.nickname }))
       if (profileRow) {
         const rawSocials = profileRow.socials
         if (rawSocials && typeof rawSocials === 'object' && !Array.isArray(rawSocials)) {

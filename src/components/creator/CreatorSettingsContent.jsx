@@ -385,7 +385,6 @@ export default function CreatorSettingsContent() {
       setProfile(p => ({
         ...p,
         email:            user.email || p.email,
-        nickname:         m.full_name || m.nickname || p.nickname,
         handle:           m.handle || p.handle,
         bio:              m.bio || p.bio,
         location:         m.location || p.location,
@@ -397,9 +396,13 @@ export default function CreatorSettingsContent() {
         talentTypes:      m.talentTypes || p.talentTypes,
         pricing:          m.pricing ? { ...m.pricing, rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' })) } : p.pricing,
         socials:          m.socials || p.socials,
-        name:             m.full_name || m.nickname || p.name,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier, identity_verified').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified').eq('id', user.id).single()
+      // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
+      // is only a fallback when the profile name is empty — so saving settings never copies
+      // the Google name over the creator's chosen name.
+      const canonicalName = profileRow?.full_name?.trim() || m.full_name || m.name || m.nickname
+      setProfile(p => ({ ...p, nickname: canonicalName || p.nickname, name: canonicalName || p.name }))
       if (profileRow) {
         setProfile(p => ({
           ...p,

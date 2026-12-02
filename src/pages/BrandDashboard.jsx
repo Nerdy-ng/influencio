@@ -26,6 +26,7 @@ import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContai
 import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
+import { creatorPath } from '../utils/creatorPath'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -1385,7 +1386,7 @@ function TalentMiniCard({ talent }) {
         </div>
         <span className="text-xs font-bold" style={{ color: '#7c3aed' }}>From ₦{talent.from.toLocaleString('en')}</span>
       </div>
-      <Link to={`/creators/${talent.id || talent.handle}`}
+      <Link to={creatorPath(talent)}
         className="w-full text-center text-xs font-semibold py-2 rounded-xl text-white transition-opacity hover:opacity-90"
         style={{ backgroundColor: darkPurple }}>
         View Profile
@@ -1768,7 +1769,7 @@ function MyCampaignsTab() {
                     style={{ color: 'rgba(15,0,32,0.6)', backgroundColor: 'rgba(124,58,237,0.04)', borderRadius: '0.625rem', padding: '0.625rem 0.875rem' }}>
                     "{app.pitch}"
                   </p>
-                  <Link to={`/creators/${c.id || c.username}`}
+                  <Link to={creatorPath(c)}
                     className="inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl text-white transition-opacity hover:opacity-90"
                     style={{ backgroundColor: '#4c1d95' }}>
                     View Profile <ArrowUpRight className="w-3.5 h-3.5" />
@@ -2795,7 +2796,7 @@ function FavoritesTab() {
               </p>
               {/* Actions */}
               <div className="flex gap-2 mt-auto">
-                <Link to={`/creators/${talent._id || talent.id || talent.handle}`}
+                <Link to={creatorPath(talent)}
                   className="flex-1 text-center text-xs font-semibold py-2 rounded-xl text-white"
                   style={{ backgroundColor: darkPurple }}>
                   View Profile & Collab

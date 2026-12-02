@@ -7,6 +7,7 @@ import { getLogo } from '../lib/brandSettings'
 import { getSetting, useFeatureEnabled } from '../lib/siteSettings'
 import { logout } from '../lib/logout'
 import { supabase } from '../lib/supabase'
+import { creatorPath } from '../utils/creatorPath'
 
 const TALENT_DROPDOWN = [
   { type: 'section', label: 'ACCOUNT' },
@@ -451,7 +452,7 @@ export default function Navbar({ forceRole } = {}) {
 
                   {/* View public profile — hidden for brand role */}
                   {role !== 'brand' && (
-                    <Link to={`/creators/${profile?.id || localStorage.getItem('brandiór_user') || profile?.handle || 'me'}`} target="_blank" rel="noopener noreferrer"
+                    <Link to={creatorPath({ handle: profile?.handle, id: profile?.id || localStorage.getItem('brandiór_user') })} target="_blank" rel="noopener noreferrer"
                       onClick={() => setUserOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium w-full transition-colors"
                       style={{ color: '#7c3aed' }}

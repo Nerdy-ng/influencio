@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
 import { formatNGN, formatFollowers, NICHES } from '../lib/creatorFilters'
 import { supabase } from '../lib/supabase'
+import { getYouTubeId, youTubeThumb } from '../utils/youtube'
+import { creatorPath } from '../utils/creatorPath'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 
@@ -43,7 +45,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
   const tierInfo = TIERS.find(x => x.value === talent.tier) || TIERS[0]
 
   function handleClick() {
-    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
+    navigate(creatorPath(talent), { state: { from } })
   }
 
   return (
@@ -61,7 +63,18 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
         onMouseEnter={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.play().catch(() => {}); setVideoPlaying(true) } }}
         onMouseLeave={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.pause(); videoRef.current.currentTime = 0; setVideoPlaying(false) } }}
       >
-        {talent.featuredVideo ? (
+        {getYouTubeId(talent.featuredVideo) ? (
+          <>
+            <img src={youTubeThumb(getYouTubeId(talent.featuredVideo))} alt={`${talent.name} featured video`}
+              className="absolute inset-0 w-full h-full object-cover" style={{ transform: 'scale(1.35)' }}
+              onError={e => { e.target.src = avatarSrc }} />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(14,0,32,0.5)', backdropFilter: 'blur(4px)' }}>
+                <Play className="w-3.5 h-3.5 text-white fill-white ml-0.5" />
+              </div>
+            </div>
+          </>
+        ) : talent.featuredVideo ? (
           <>
             <video ref={videoRef} src={talent.featuredVideo}
               className="absolute inset-0 w-full h-full object-cover"
@@ -136,7 +149,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
             From {formatNGN(talent.minPrice)}
           </span>
           <button
-            onClick={e => { e.stopPropagation(); navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } }) }}
+            onClick={e => { e.stopPropagation(); navigate(creatorPath(talent), { state: { from } }) }}
             className="w-full sm:w-auto text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-1.5 rounded-lg text-white transition-opacity hover:opacity-90 flex-shrink-0 whitespace-nowrap"
             style={{ backgroundColor: purple }}
           >

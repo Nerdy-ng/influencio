@@ -123,11 +123,16 @@ export default function SignupPage() {
     return () => window.removeEventListener('brandior:logo-updated', onLogoUpdate)
   }, [])
 
-  // Pre-fill display name from Google session on the complete step
+  // Pre-fill display name on the complete step. An existing profiles.full_name wins (this step
+  // upserts it, so pre-filling the Google name would overwrite the creator's chosen name);
+  // the Google/Auth name is only used when the profile has none.
   useEffect(() => {
     if (step === 'complete') {
-      supabase.auth.getSession().then(({ data }) => {
-        const name = data.session?.user?.user_metadata?.full_name || data.session?.user?.user_metadata?.name || ''
+      supabase.auth.getSession().then(async ({ data }) => {
+        const user = data.session?.user
+        if (!user) return
+        const { data: prof } = await supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle()
+        const name = prof?.full_name?.trim() || user.user_metadata?.full_name || user.user_metadata?.name || ''
         if (name) setProfile(p => ({ ...p, displayName: p.displayName || name }))
       })
     }

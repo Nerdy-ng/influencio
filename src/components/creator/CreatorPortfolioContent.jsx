@@ -1,25 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Plus, X, Star, Upload, Briefcase, ImagePlus, FileText, Loader2 } from 'lucide-react'
+import { getYouTubeId } from '../../utils/youtube'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
-
-function getYouTubeId(url) {
-  if (!url) return null
-  const patterns = [
-    /(?:youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
-    /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/,
-    /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
-    /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
-  ]
-  for (const p of patterns) {
-    const m = url.match(p)
-    if (m) return m[1]
-  }
-  return null
-}
 
 export default function CreatorPortfolioContent() {
   const [portfolio, setPortfolio] = useState([])
@@ -39,8 +25,9 @@ export default function CreatorPortfolioContent() {
     ;(async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setLoading(false); return }
-      const { data } = await supabase.from('profiles').select('portfolio').eq('id', user.id).maybeSingle()
+      const { data } = await supabase.from('profiles').select('portfolio, featured_video').eq('id', user.id).maybeSingle()
       if (data?.portfolio) setPortfolio(data.portfolio)
+      if (data?.featured_video) setFeaturedVideoState(data.featured_video)
       setLoading(false)
     })()
   }, [])
@@ -109,13 +96,30 @@ export default function CreatorPortfolioContent() {
     const removed = portfolio.find(x => x.id === id)
     const updated = portfolio.filter(x => x.id !== id)
     setPortfolio(updated)
-    setFeaturedVideoState(removed?.url === featuredVideo ? '' : featuredVideo)
+    const wasFeatured = !!removed?.url && removed.url === featuredVideo
+    if (wasFeatured) setFeaturedVideoState('')
     const { data: { user } } = await supabase.auth.getUser()
-    if (user) await supabase.from('profiles').upsert({ id: user.id, portfolio: updated, updated_at: new Date().toISOString() }, { onConflict: 'id' })
+    if (user) await supabase.from('profiles').upsert({
+      id: user.id, portfolio: updated, updated_at: new Date().toISOString(),
+      ...(wasFeatured ? { featured_video: null } : {}),   // don't leave a deleted video featured
+    }, { onConflict: 'id' })
   }
 
-  function setFeaturedVideo(item) {
-    setFeaturedVideoState(featuredVideo === item.url ? '' : item.url)
+  // Saved to profiles.featured_video — shown on the creator's marketplace card and the
+  // landing-page talent showcase. Tapping the featured video again un-features it.
+  async function setFeaturedVideo(item) {
+    const previous = featuredVideo
+    const next = featuredVideo === item.url ? '' : item.url
+    setFeaturedVideoState(next)
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setFeaturedVideoState(previous); return }
+    const { error } = await supabase.from('profiles')
+      .update({ featured_video: next || null, updated_at: new Date().toISOString() })
+      .eq('id', user.id)
+    if (error) {
+      setFeaturedVideoState(previous)
+      alert('Could not update your featured video. Please try again.')
+    }
   }
 
   if (loading) return <div className="flex justify-center py-20"><div className="w-6 h-6 rounded-full border-2 border-purple-300 border-t-purple-600 animate-spin" /></div>
@@ -203,7 +207,7 @@ export default function CreatorPortfolioContent() {
                   <p className="font-semibold text-brand-dark text-sm truncate">{item.title}</p>
                   {item.brand && <p className="text-xs mt-0.5 font-medium" style={{ color: purple }}>{item.brand}</p>}
                   {item.desc && <p className="text-[11px] text-brand-dark/35 mt-1 line-clamp-2">{item.desc}</p>}
-                  {item.type === 'video' && item.url && (
+                  {item.type === 'video' && getYouTubeId(item.url) && (
                     <button onClick={() => setFeaturedVideo(item)}
                       className="mt-3 w-full inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl transition-colors"
                       style={isFeatured

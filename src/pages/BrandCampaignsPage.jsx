@@ -8,6 +8,7 @@ import {
 import { supabase } from '../lib/supabase'
 import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
+import { creatorPath } from '../utils/creatorPath'
 
 const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
@@ -942,7 +943,7 @@ function CampaignPitches({ id }) {
                     </button>
                   )}
 
-                  <Link to={`/creators/${c.id || c.username}`}
+                  <Link to={creatorPath(c)}
                     className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-opacity hover:opacity-80"
                     style={{ backgroundColor: '#f3eeff', color: darkPurple }}>
                     Profile <ArrowUpRight className="w-3 h-3" />

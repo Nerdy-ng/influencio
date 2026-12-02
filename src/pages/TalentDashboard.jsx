@@ -26,6 +26,7 @@ import OnboardingTour from '../components/OnboardingTour'
 import OnboardingChecklist from '../components/OnboardingChecklist'
 import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, PHYLLO_PLATFORMS } from '../lib/phyllo'
 import { toSocialList, filledSocialCount } from '../lib/socials'
+import { creatorPath } from '../utils/creatorPath'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -309,7 +310,7 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
 
           <div className="border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }} />
 
-          <Link to={`/creators/${profile?.id || localStorage.getItem('brandiór_user') || profile?.handle || 'me'}`} target="_blank" rel="noopener noreferrer"
+          <Link to={creatorPath({ handle: profile?.handle, id: profile?.id || localStorage.getItem('brandiór_user') })} target="_blank" rel="noopener noreferrer"
             onClick={() => setOpen(false)}
             className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium w-full transition-colors"
             style={{ color: purple }}
@@ -2604,7 +2605,6 @@ export default function TalentDashboard() {
       setProfile(p => ({
         ...p,
         email: user.email || p.email,
-        nickname: m.full_name || m.nickname || p.nickname,
         handle: m.handle || p.handle,
         bio: m.bio || p.bio,
         location: m.location || p.location,
@@ -2621,7 +2621,11 @@ export default function TalentDashboard() {
         socials: toSocialList(m.socials),
       }))
       // Load portfolio, avatar, and tier from profiles table
-      const { data: profileRow } = await supabase.from('profiles').select('portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
+      // is only a fallback when the profile name is empty — so saving settings never copies
+      // the Google name over the creator's chosen name.
+      setProfile(p => ({ ...p, nickname: profileRow?.full_name?.trim() || m.full_name || m.name || m.nickname || p.nickname }))
       // profiles.socials (manual handles, shared with the mobile app) is the source of truth
       if (profileRow?.socials) setProfile(p => ({ ...p, socials: toSocialList(profileRow.socials) }))
       if (profileRow) {

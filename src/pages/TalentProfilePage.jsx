@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
 import { normalizePortfolio } from '../lib/portfolioItem'
+import { cleanHandle } from '../utils/creatorPath'
+import { getYouTubeId, youTubeThumb } from '../utils/youtube'
+import YouTubePlayerModal from '../components/YouTubePlayerModal'
 import { toSocialList } from '../lib/socials'
 import { Helmet } from 'react-helmet-async'
 import {
@@ -641,6 +644,8 @@ export default function TalentProfilePage() {
   // Signed-in brands browsing creators keep their bottom tab bar (phones) on this page.
   const isBrandViewer = (() => { try { return !!localStorage.getItem('brandiór_user') && localStorage.getItem('brandiór_workspace') === 'brand' } catch { return false } })()
   const { talentId, handle } = useParams()
+  const [playingVideo, setPlayingVideo] = useState(null)   // { id: YouTube ID, title }
+  const closePlayingVideo = useCallback(() => setPlayingVideo(null), [])
   const profileId = handle || talentId
   const navigate = useNavigate()
   const location = useLocation()
@@ -821,6 +826,12 @@ export default function TalentProfilePage() {
           : query.in('handle', variants).limit(1)
         ).maybeSingle()
         if (err || !p) throw new Error('Not found')
+        // Opened via an old ID link but the creator has a handle → show the friendly URL
+        // (address bar only; no reload or refetch).
+        const niceHandle = cleanHandle(p.handle)
+        if (!cancelled && isUUID && niceHandle) {
+          window.history.replaceState(window.history.state, '', `/creators/${niceHandle}${window.location.search}`)
+        }
         if (!cancelled) setTalent({
           _id: p.id,
           id: p.id,
@@ -1045,16 +1056,33 @@ export default function TalentProfilePage() {
           <div className="bg-white rounded-3xl shadow-sm border border-brand-lav overflow-hidden mb-6 p-6">
             <h2 className="font-bold text-base mb-4" style={{ color: '#0F0020' }}>Portfolio</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {c.portfolio.map((item, i) => (
-                <a
+              {c.portfolio.map((item, i) => {
+                // YouTube videos play here on the page; photos / other links open as before
+                const ytId = item.type === 'video' ? getYouTubeId(item.url) : null
+                const Tile = ytId ? 'button' : 'a'
+                const tileProps = ytId
+                  ? { type: 'button', onClick: () => setPlayingVideo({ id: ytId, title: item.title }), 'aria-label': `Play ${item.title || 'video'}` }
+                  : { href: item.url, target: '_blank', rel: 'noopener noreferrer' }
+                return (
+                <Tile
                   key={item.id ?? i}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group relative rounded-2xl overflow-hidden aspect-square block"
+                  {...tileProps}
+                  className="group relative rounded-2xl overflow-hidden aspect-square block w-full text-left"
                   style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}
                 >
-                  {item.type === 'video' ? (
+                  {ytId ? (
+                    <>
+                      <img src={youTubeThumb(ytId)} alt={item.title || 'Portfolio video'} loading="lazy"
+                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                        style={{ transform: 'scale(1.35)' }} />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="w-12 h-12 rounded-full flex items-center justify-center transition-transform group-hover:scale-110"
+                          style={{ backgroundColor: 'rgba(15,0,32,0.55)', backdropFilter: 'blur(4px)' }}>
+                          <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white ml-0.5" xmlns="http://www.w3.org/2000/svg"><path d="M8 5v14l11-7z"/></svg>
+                        </span>
+                      </div>
+                    </>
+                  ) : item.type === 'video' ? (
                     <div className="w-full h-full flex items-center justify-center bg-gray-900">
                       <span className="w-10 h-10 rounded-full flex items-center justify-center bg-white/20">
                         <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white ml-0.5" xmlns="http://www.w3.org/2000/svg"><path d="M8 5v14l11-7z"/></svg>
@@ -1077,10 +1105,15 @@ export default function TalentProfilePage() {
                     style={{ backgroundColor: item.type === 'video' ? 'rgba(76,29,149,0.85)' : 'rgba(255,107,157,0.85)', color: 'white' }}>
                     {item.type === 'video' ? '🎬' : '📷'}
                   </span>
-                </a>
-              ))}
+                </Tile>
+                )
+              })}
             </div>
           </div>
+        )}
+        {playingVideo && (
+          <YouTubePlayerModal videoId={playingVideo.id} title={playingVideo.title || c.name}
+            subtitle={playingVideo.title ? c.name : undefined} onClose={closePlayingVideo} />
         )}
 
         {/* 2-col lower section */}

@@ -15,6 +15,8 @@ import {
   FOLLOWER_RANGES, CONTENT_TYPES, LANGUAGES, SORT_OPTIONS,
   formatNGN, formatFollowers,
 } from '../lib/creatorFilters'
+import { getYouTubeId, youTubeThumb } from '../utils/youtube'
+import { creatorPath } from '../utils/creatorPath'
 
 const pink = '#F72585'
 const darkPurple = '#4c1d95'
@@ -150,12 +152,12 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
   const handleView = (e) => {
     e.stopPropagation()
     if (!isRegistered) { onGate && onGate(); return }
-    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
+    navigate(creatorPath(talent), { state: { from } })
   }
 
   const handleCardClick = () => {
     if (!isRegistered) { onGate && onGate(); return }
-    navigate(`/creators/${talent._id || talent.id || talent.handle}`, { state: { from } })
+    navigate(creatorPath(talent), { state: { from } })
   }
 
   const avatarSrc = talent.avatar_url || talent.avatar
@@ -178,7 +180,18 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
         onMouseEnter={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.play().catch(() => {}); setVideoPlaying(true) } }}
         onMouseLeave={() => { if (videoRef.current && talent.featuredVideo) { videoRef.current.pause(); videoRef.current.currentTime = 0; setVideoPlaying(false) } }}
       >
-        {talent.featuredVideo ? (
+        {getYouTubeId(talent.featuredVideo) ? (
+          <>
+            <img src={youTubeThumb(getYouTubeId(talent.featuredVideo))} alt={`${talent.name} featured video`}
+              className="absolute inset-0 w-full h-full object-cover" style={{ transform: 'scale(1.35)' }}
+              onError={e => { e.target.src = avatarSrc }} />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(14,0,32,0.5)', backdropFilter: 'blur(4px)' }}>
+                <Play className="w-3.5 h-3.5 text-white fill-white ml-0.5" />
+              </div>
+            </div>
+          </>
+        ) : talent.featuredVideo ? (
           <>
             <video ref={videoRef} src={talent.featuredVideo}
               className="absolute inset-0 w-full h-full object-cover"

@@ -1,28 +1,91 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Play, BadgeCheck } from 'lucide-react'
 import { getSectionContent } from '../utils/cmsContent'
+import { supabase } from '../lib/supabase'
+import { getYouTubeId, youTubeThumb } from '../utils/youtube'
+import YouTubePlayerModal from './YouTubePlayerModal'
+import { creatorPath } from '../utils/creatorPath'
 
-const talents = [
-  { name: 'Amara Osei',   handle: '@amaraosei',  niche: 'Beauty & Skincare', location: 'Lagos, NG',   followers: '284K', engagement: '6.4%', verified: true,  initials: 'AO', accent: '#F72585', video: null },
-  { name: 'Jordan Malik', handle: '@jordanmalik', niche: 'Fitness & Health',  location: 'Accra, GH',   followers: '512K', engagement: '4.8%', verified: true,  initials: 'JM', accent: '#F72585', video: null },
-  { name: 'Priya Kapoor', handle: '@priyakapoor', niche: 'Food & Travel',     location: 'Nairobi, KE', followers: '97K',  engagement: '9.1%', verified: false, initials: 'PK', accent: '#D4AF37', video: null },
-  { name: 'Leon Dubois',  handle: '@leondubois',  niche: 'Tech & Gaming',     location: 'Nairobi, KE', followers: '1.2M', engagement: '3.2%', verified: true,  initials: 'LD', accent: '#F72585', video: null },
-  { name: 'Sofia Reyes',  handle: '@sofiareyes',  niche: 'Fashion & Style',   location: 'Accra, GH',   followers: '178K', engagement: '7.6%', verified: true,  initials: 'SR', accent: '#F72585', video: null },
-  { name: 'Kwame Asante', handle: '@kwameasante', niche: 'Comedy & Skits',    location: 'Kumasi, GH',  followers: '890K', engagement: '8.3%', verified: true,  initials: 'KA', accent: '#D4AF37', video: null },
+const APP_URL = 'https://app.brandior.africa'
+const MIN_CARDS = 6
+
+// Sample cards — only used to fill the strip until enough real creators have a featured video.
+const sampleTalents = [
+  { name: 'Amara Osei',   handle: '@amaraosei',  niche: 'Beauty & Skincare', location: 'Lagos, NG',   followers: '284K', engagement: '6.4%', verified: true,  initials: 'AO', accent: '#F72585' },
+  { name: 'Jordan Malik', handle: '@jordanmalik', niche: 'Fitness & Health',  location: 'Accra, GH',   followers: '512K', engagement: '4.8%', verified: true,  initials: 'JM', accent: '#F72585' },
+  { name: 'Priya Kapoor', handle: '@priyakapoor', niche: 'Food & Travel',     location: 'Nairobi, KE', followers: '97K',  engagement: '9.1%', verified: false, initials: 'PK', accent: '#D4AF37' },
+  { name: 'Leon Dubois',  handle: '@leondubois',  niche: 'Tech & Gaming',     location: 'Nairobi, KE', followers: '1.2M', engagement: '3.2%', verified: true,  initials: 'LD', accent: '#F72585' },
+  { name: 'Sofia Reyes',  handle: '@sofiareyes',  niche: 'Fashion & Style',   location: 'Accra, GH',   followers: '178K', engagement: '7.6%', verified: true,  initials: 'SR', accent: '#F72585' },
+  { name: 'Kwame Asante', handle: '@kwameasante', niche: 'Comedy & Skits',    location: 'Kumasi, GH',  followers: '890K', engagement: '8.3%', verified: true,  initials: 'KA', accent: '#D4AF37' },
 ]
 
-// duplicate for seamless infinite loop
-const allTalents = [...talents, ...talents]
+const ACCENTS = ['#F72585', '#D4AF37']
 
-function TalentCard({ c }) {
+function formatCount(n) {
+  if (!n || n <= 0) return null
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+  if (n >= 1_000)     return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`
+  return String(n)
+}
+
+function initialsOf(name) {
+  return String(name || 'C').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
+}
+
+// Real creators who chose a featured video on their portfolio (profiles.featured_video).
+async function loadFeaturedCreators() {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, handle, location, niches, identity_verified, total_followers, avg_engagement, featured_video, portfolio_hidden')
+    .eq('has_creator_access', true)
+    .not('featured_video', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(12)
+  if (error || !data) return []
+  return data
+    .filter(p => !p.portfolio_hidden && p.full_name?.trim())
+    .map((p, i) => {
+      const videoId = getYouTubeId(p.featured_video)
+      if (!videoId) return null
+      const engagement = Number(p.avg_engagement) > 0 ? `${Number(p.avg_engagement).toFixed(1).replace(/\.0$/, '')}%` : null
+      return {
+        id: p.id,
+        name: p.full_name.trim(),
+        handle: p.handle ? `@${p.handle}` : '',   // display; creatorPath() strips the @
+        niche: (p.niches || [])[0] || 'Creator',
+        location: p.location || '',
+        followers: formatCount(p.total_followers),
+        engagement,
+        verified: !!p.identity_verified,
+        initials: initialsOf(p.full_name),
+        accent: ACCENTS[i % ACCENTS.length],
+        videoId,
+      }
+    })
+    .filter(Boolean)
+}
+
+function TalentCard({ c, onPlay }) {
+  const playable = !!c.videoId
+  const Wrapper = playable ? 'button' : 'div'
   return (
-    <div
-      className="relative flex-shrink-0 rounded-2xl overflow-hidden group cursor-pointer"
-      style={{ width: '220px', height: '380px' }}
+    <Wrapper
+      type={playable ? 'button' : undefined}
+      onClick={playable ? () => onPlay(c) : undefined}
+      aria-label={playable ? `Play ${c.name}'s featured video` : undefined}
+      className="relative flex-shrink-0 rounded-2xl overflow-hidden group cursor-pointer text-left"
+      style={{ width: '220px', height: '380px', backgroundColor: '#111' }}
     >
-      {/* Video / placeholder */}
-      {c.video ? (
-        <video src={c.video} className="w-full h-full object-cover" autoPlay muted loop playsInline />
+      {/* Featured video thumbnail / placeholder */}
+      {playable ? (
+        <img
+          src={youTubeThumb(c.videoId)}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover"
+          // hqdefault is 4:3 with black bars — scale slightly so the bars are cropped out
+          style={{ transform: 'scale(1.35)' }}
+        />
       ) : (
         <div
           className="w-full h-full flex items-center justify-center"
@@ -40,10 +103,10 @@ function TalentCard({ c }) {
       {/* Gradient overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
 
-      {/* Play button */}
-      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+      {/* Play button — always visible on real videos, on hover for samples */}
+      <div className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${playable ? 'opacity-90 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
         <div
-          className="w-12 h-12 rounded-full flex items-center justify-center"
+          className="w-12 h-12 rounded-full flex items-center justify-center transition-transform group-hover:scale-110"
           style={{ backgroundColor: `${c.accent}cc` }}
         >
           <Play className="w-5 h-5 text-white fill-white ml-0.5" />
@@ -59,30 +122,39 @@ function TalentCard({ c }) {
           <p className="text-white font-bold text-sm truncate">{c.name}</p>
           {c.verified && <BadgeCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: c.accent }} />}
         </div>
-        <p className="text-white/40 text-xs mb-2">{c.handle} · {c.location}</p>
+        <p className="text-white/40 text-xs mb-2 truncate">{[c.handle, c.location].filter(Boolean).join(' · ')}</p>
         <span
           className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-3"
           style={{ color: c.accent, backgroundColor: `${c.accent}18`, border: `1px solid ${c.accent}33` }}
         >
           {c.niche}
         </span>
-        <div className="flex gap-4">
-          <div>
-            <p className="text-white font-bold text-xs">{c.followers}</p>
-            <p className="text-white/30 text-[9px] uppercase tracking-wide">Followers</p>
+        {(c.followers || c.engagement) && (
+          <div className="flex gap-4">
+            {c.followers && (
+              <div>
+                <p className="text-white font-bold text-xs">{c.followers}</p>
+                <p className="text-white/30 text-[9px] uppercase tracking-wide">Followers</p>
+              </div>
+            )}
+            {c.engagement && (
+              <div>
+                <p className="text-xs font-bold" style={{ color: c.accent }}>{c.engagement}</p>
+                <p className="text-white/30 text-[9px] uppercase tracking-wide">Eng. Rate</p>
+              </div>
+            )}
           </div>
-          <div>
-            <p className="text-xs font-bold" style={{ color: c.accent }}>{c.engagement}</p>
-            <p className="text-white/30 text-[9px] uppercase tracking-wide">Eng. Rate</p>
-          </div>
-        </div>
+        )}
       </div>
-    </div>
+    </Wrapper>
   )
 }
 
 export default function TalentShowcase() {
   const [cms, setCms] = useState(() => getSectionContent('landing', 'showcase'))
+  const [featured, setFeatured] = useState([])
+  const [playing, setPlaying] = useState(null)
+  const closeVideo = useCallback(() => setPlaying(null), [])
 
   useEffect(() => {
     const handler = e => {
@@ -91,6 +163,17 @@ export default function TalentShowcase() {
     window.addEventListener('brandiór:cms-update', handler)
     return () => window.removeEventListener('brandiór:cms-update', handler)
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    loadFeaturedCreators().then(list => { if (alive) setFeatured(list) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  // Real creators first; sample cards only fill the strip up to MIN_CARDS.
+  const talents = [...featured, ...sampleTalents.slice(0, Math.max(0, MIN_CARDS - featured.length))]
+  // duplicate for seamless infinite loop
+  const allTalents = [...talents, ...talents]
 
   return (
     <section id="talents" className="py-28 overflow-hidden" style={{ background: 'linear-gradient(135deg, #f3eeff 0%, #e8d5ff 100%)' }}>
@@ -124,10 +207,25 @@ export default function TalentShowcase() {
       <div className="talent-scroll-container">
         <div className="talent-scroll-track">
           {allTalents.map((c, i) => (
-            <TalentCard key={i} c={c} />
+            <TalentCard key={`${c.id || c.handle}-${i}`} c={c} onPlay={setPlaying} />
           ))}
         </div>
       </div>
+
+      {playing && (
+        <YouTubePlayerModal
+          videoId={playing.videoId}
+          title={playing.name}
+          subtitle={[playing.niche, playing.location].filter(Boolean).join(' · ')}
+          onClose={closeVideo}
+        >
+          <a href={`${APP_URL}${creatorPath(playing)}`}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-bold text-white"
+            style={{ backgroundColor: '#7c3aed' }}>
+            View {playing.name.split(' ')[0]}'s profile
+          </a>
+        </YouTubePlayerModal>
+      )}
     </section>
   )
 }

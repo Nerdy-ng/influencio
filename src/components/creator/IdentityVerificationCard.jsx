@@ -6,8 +6,9 @@ import SecretNumberInput from './SecretNumberInput'
 const darkPurple = '#4c1d95'
 
 // BVN/NIN identity verification (activates the creator's Rubies wallet via rubies-create-wallet).
-// The ONLY verification form on the web app — shown in Creator → Payout Settings. Moved here
-// verbatim from CreatorSettingsContent (state, loading, submitKYC, status UI unchanged).
+// The ONLY verification form on the web app — shown in Creator → Payout Settings.
+// Name fields are the creator's LEGAL name (as on BVN/NIN), kept separate from the Brandior
+// display name: prefilled only from a previously verified legal name, otherwise left empty.
 export default function IdentityVerificationCard() {
   const [kycSubmission, setKycSubmission] = useState(null)
   const [kycLoaded, setKycLoaded] = useState(false)
@@ -23,16 +24,18 @@ export default function IdentityVerificationCard() {
     if (!kycLoaded) {
       supabase.auth.getUser().then(async ({ data: { user } }) => {
         if (!user) return
-        const [{ data: kycData }, { data: profData }] = await Promise.all([
+        const [{ data: kycData }, { data: profData }, { data: legal }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('full_name, phone').eq('id', user.id).maybeSingle(),
+          supabase.from('profiles').select('phone').eq('id', user.id).maybeSingle(),
+          // Legal name: only a name the provider already verified for this user (written by
+          // rubies-create-wallet / rubies-kyc on success). The Brandior display name
+          // (profiles.full_name) and Google/Auth metadata are NOT a legal name and are never used.
+          supabase.from('identity_verifications').select('verified_first_name, verified_last_name')
+            .eq('user_id', user.id).eq('status', 'verified').order('verified_at', { ascending: false }).limit(1).maybeSingle(),
         ])
         setKycSubmission(kycData || null)
-        if (profData?.full_name) {
-          const parts = profData.full_name.trim().split(/\s+/)
-          setKycFirstName(parts[0] ?? '')
-          setKycLastName(parts.slice(1).join(' ') || '')
-        }
+        if (legal?.verified_first_name) setKycFirstName(legal.verified_first_name)
+        if (legal?.verified_last_name) setKycLastName(legal.verified_last_name)
         if (profData?.phone) setKycPhone(profData.phone)
         setKycLoaded(true)
       })
@@ -47,7 +50,7 @@ export default function IdentityVerificationCard() {
   }
 
   async function submitKYC() {
-    if (!kycFirstName.trim() || !kycLastName.trim()) { alert('Please enter your first and last name.'); return }
+    if (!kycFirstName.trim() || !kycLastName.trim()) { alert(`Please enter your legal first and last name exactly as they appear on your ${kycVerifyType.toUpperCase()}.`); return }
     if (!kycDob || kycDob.length < 10) { alert('Please enter your date of birth (DD/MM/YYYY).'); return }
     if (!kycPhone.trim()) { alert('Please enter your phone number.'); return }
     if (!kycIdNumber.trim() || kycIdNumber.replace(/\D/g, '').length !== 11) { alert(`Please enter a valid 11-digit ${kycVerifyType.toUpperCase()}.`); return }
@@ -134,15 +137,18 @@ export default function IdentityVerificationCard() {
             <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <span>We verify your identity instantly using your BVN or NIN. Your details are encrypted and never stored.</span>
           </div>
+          <p className="text-xs text-brand-dark/50">
+            Enter your legal name exactly as it appears on your BVN/NIN. This is only used to verify your identity — it doesn't change your Brandior profile name.
+          </p>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-brand-dark/50 uppercase tracking-widest mb-1.5">First Name</label>
-              <input value={kycFirstName} onChange={e => setKycFirstName(e.target.value)} placeholder="First name"
+              <label className="block text-xs font-semibold text-brand-dark/50 uppercase tracking-widest mb-1.5">Legal First Name</label>
+              <input value={kycFirstName} onChange={e => setKycFirstName(e.target.value)} placeholder="As on your BVN/NIN" autoComplete="given-name"
                 className="w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none" style={{ borderColor: '#e9d5ff', backgroundColor: kycFirstName ? '#f5f3ff' : '' }} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-brand-dark/50 uppercase tracking-widest mb-1.5">Last Name</label>
-              <input value={kycLastName} onChange={e => setKycLastName(e.target.value)} placeholder="Last name"
+              <label className="block text-xs font-semibold text-brand-dark/50 uppercase tracking-widest mb-1.5">Legal Last Name</label>
+              <input value={kycLastName} onChange={e => setKycLastName(e.target.value)} placeholder="As on your BVN/NIN" autoComplete="family-name"
                 className="w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none" style={{ borderColor: '#e9d5ff', backgroundColor: kycLastName ? '#f5f3ff' : '' }} />
             </div>
             <div>
