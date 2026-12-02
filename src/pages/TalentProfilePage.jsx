@@ -824,7 +824,8 @@ export default function TalentProfilePage() {
         if (!cancelled) setTalent({
           _id: p.id,
           id: p.id,
-          name: p.full_name,
+          // new sign-ups may not have set a name yet — never let a missing name crash the page
+          name: p.full_name?.trim() || 'Creator',
           handle: p.handle,
           location: p.location,
           bio: p.bio,
@@ -977,7 +978,7 @@ export default function TalentProfilePage() {
                     onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.04)' }}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
-                    Message {c.name.split(' ')[0]}
+                    Message {String(c.name || 'Creator').trim().split(/\s+/)[0]}
                   </button>
                 </div>
               )}
