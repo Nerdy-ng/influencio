@@ -124,7 +124,7 @@ serve(async (req) => {
     // Load creator's Rubies account
     const { data: profile } = await supabase
       .from('profiles')
-      .select('rubies_account_number, full_name, email, identity_verified')
+      .select('rubies_account_number, full_name, identity_verified')
       .eq('id', resolvedUserId)
       .single()
 
@@ -323,16 +323,19 @@ serve(async (req) => {
       .update({ destination: `${enquiry.accountName} · ${bankAccountNumber}` })
       .eq('reference', effectiveRef)
 
-    if (profile?.email) {
-      triggerEmail('payout_sent', profile.email, {
+    // profiles has no email column — the address lives on the auth user (fire-and-forget, as before)
+    supabase.auth.admin.getUserById(resolvedUserId).then(({ data: authData }) => {
+      const payoutEmail = authData?.user?.email
+      if (!payoutEmail) return
+      return triggerEmail('payout_sent', payoutEmail, {
         creatorName:  profile.full_name || 'Creator',
         amount:       Number(amount).toLocaleString(),
         bankName:     bankName ?? resolvedCode,
         accountName:  enquiry.accountName,
         reference:    payoutRef,
         dashboardUrl: 'https://app.brandior.africa/creator-dashboard',
-      }).catch(() => {})
-    }
+      })
+    }).catch(() => {})
 
     return new Response(JSON.stringify({
       ok:          true,

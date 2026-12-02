@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
     // ── Fetch brand profile ──────────────────────────────────────────────────
     const { data: profile } = await admin
       .from('profiles')
-      .select('full_name, company_name, owner_name, email, phone, location, industry, wallet_balance, created_at')
+      .select('full_name, company_name, owner_name, phone, location, industry, wallet_balance, created_at')
       .eq('id', user.id)
       .single()
 
