@@ -23,4 +23,5 @@ export async function logout() {
   localStorage.removeItem('brandiór_preview_profile')
   sessionStorage.removeItem('brandiór_pending_role')
   sessionStorage.removeItem('brandiór_new_signup')
+  sessionStorage.removeItem('brandiór_completing')
 }

@@ -321,6 +321,7 @@ export default function SignupPage() {
     } catch (_) {}
 
     setLoading(false)
+    sessionStorage.removeItem('brandiór_completing')
     navigate(role === 'brand' ? '/brand-dashboard' : '/dashboard', { replace: true })
   }
 
@@ -815,7 +816,7 @@ export default function SignupPage() {
               </button>
 
               <button
-                onClick={() => navigate(role === 'brand' ? '/brand-dashboard' : '/dashboard', { replace: true })}
+                onClick={() => { sessionStorage.removeItem('brandiór_completing'); navigate(role === 'brand' ? '/brand-dashboard' : '/dashboard', { replace: true }) }}
                 className="w-full py-2 text-xs text-brand-dark/35 hover:text-brand-dark/60 transition-colors text-center">
                 Skip for now — I'll complete my profile later
               </button>

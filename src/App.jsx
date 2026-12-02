@@ -181,6 +181,10 @@ function RootRoute() {
   if (!IS_APP) return <Landing />
   const user = localStorage.getItem('brandiór_user')
   if (user) {
+    // A new Google user is mid profile-completion: two auth events fire on the OAuth return and
+    // the second re-rendered "/" here, overriding the redirect to the completion step.
+    const completing = sessionStorage.getItem('brandiór_completing')
+    if (completing) return <Navigate to={completing} replace />
     const role = localStorage.getItem('brandiór_role')
     return <Navigate to={role === 'talent' ? '/creator/find-work' : '/brand-dashboard'} replace />
   }
@@ -240,7 +244,9 @@ export default function App() {
             // new Google user straight to the dashboard with no name saved.
             if (isNewSignup && !session.user.user_metadata?.profile_complete) {
               localStorage.setItem('brandiór_role', pendingRole)
-              navigate(`/signup?step=complete&oauth=1&role=${pendingRole}`, { replace: true })
+              const completeUrl = `/signup?step=complete&oauth=1&role=${pendingRole}`
+              sessionStorage.setItem('brandiór_completing', completeUrl)   // cleared on Complete / Skip / logout
+              navigate(completeUrl, { replace: true })
             } else if (serverRole) {
               // Existing user: route via server-authoritative profile capabilities
               const { data: profile } = await supabase
@@ -266,7 +272,9 @@ export default function App() {
                                      session.user.identities[0]?.provider === 'email')
               if (!profileComplete && !isEmailSignup) {
                 localStorage.setItem('brandiór_role', metaRole)
-                navigate(`/signup?step=complete&oauth=1&role=${metaRole}`, { replace: true })
+                const completeUrl = `/signup?step=complete&oauth=1&role=${metaRole}`
+                sessionStorage.setItem('brandiór_completing', completeUrl)
+                navigate(completeUrl, { replace: true })
               } else {
                 const { data: profile } = await supabase
                   .from('profiles')
