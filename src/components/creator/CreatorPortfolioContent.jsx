@@ -169,6 +169,7 @@ export default function CreatorPortfolioContent() {
                     item.type === 'video' && getYouTubeId(item.url)
                       ? <iframe
                           src={`https://www.youtube.com/embed/${getYouTubeId(item.url)}`}
+                          referrerPolicy="strict-origin-when-cross-origin"
                           className="w-full h-full"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
@@ -250,6 +251,7 @@ export default function CreatorPortfolioContent() {
                       <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: '2px solid #c084fc', aspectRatio: '16/9' }}>
                         <iframe
                           src={`https://www.youtube.com/embed/${getYouTubeId(newWork.url)}`}
+                          referrerPolicy="strict-origin-when-cross-origin"
                           className="w-full h-full"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
