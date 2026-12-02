@@ -539,10 +539,6 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     ))
 
     const otherUnread = userType === 'brand' ? 'unread_talent' : 'unread_brand'
-    const recipientId = userType === 'brand' ? activeConv?.talentId : activeConv?.brandId
-    const senderName  = userType === 'brand'
-      ? (activeConv?.brandName || 'A brand')
-      : (activeConv?.talentName || 'A creator')
 
     await Promise.all([
       supabase.from('messages').insert({
@@ -559,25 +555,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       }).eq('id', activeConvId),
     ])
 
-    // Email notification to recipient (fire-and-forget)
-    if (recipientId) {
-      supabase.from('profiles').select('email, full_name, username').eq('id', recipientId).single()
-        .then(({ data: recipient }) => {
-          if (!recipient?.email) return
-          supabase.functions.invoke('send-email', {
-            body: {
-              type: 'new_message',
-              to:   recipient.email,
-              data: {
-                recipientName: recipient.full_name || recipient.username || 'there',
-                senderName,
-                preview:      body.length > 120 ? body.slice(0, 120) + '…' : body,
-                dashboardUrl: 'https://app.brandior.africa/dashboard',
-              },
-            },
-          })
-        }).catch(() => {})
-    }
+    // New-message emails can't be sent from the browser: profiles has no email/username columns
+    // (that lookup always failed), other users' addresses live in auth.users, and send-email only
+    // accepts welcome emails from clients. They belong server-side (planned, with an admin toggle).
 
     setSending(false)
   }

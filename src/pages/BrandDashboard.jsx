@@ -868,7 +868,7 @@ export default function BrandDashboard() {
       if (creatorIds.length > 0) {
         const { data: creators } = await supabase
           .from('profiles')
-          .select('id, full_name, avatar_url, username')
+          .select('id, full_name, avatar_url, creator_avatar_url, handle')   // profiles has no username column
           .in('id', creatorIds)
         ;(creators || []).forEach(c => { creatorMap[c.id] = c })
       }
@@ -886,8 +886,8 @@ export default function BrandDashboard() {
           talent: {
             _id: c.creator_id,
             name: creator.full_name || 'Creator',
-            handle: creator.username || '',
-            avatar: creator.avatar_url || null,
+            handle: creator.handle || '',
+            avatar: creator.creator_avatar_url || creator.avatar_url || null,
           },
           package: {
             name: `${c.content_type} · ${c.duration_label}`,
@@ -1655,12 +1655,22 @@ function MyCampaignsTab() {
   async function viewApplicants(campaign) {
     setSelected(campaign)
     setAppsLoading(true)
+    // Two steps: job_applications.creator_id references auth.users (not profiles), so a
+    // profiles!creator_id join fails (PGRST200), and profiles has no username column.
     const { data } = await supabase
       .from('job_applications')
-      .select('*, creator:profiles!creator_id(id, full_name, avatar_url, username, niches, tier, avg_rating, min_price)')
+      .select('*')
       .eq('job_id', campaign.id)
       .order('created_at', { ascending: false })
-    setApplicants(data || [])
+    let apps = data || []
+    const ids = [...new Set(apps.map(a => a.creator_id).filter(Boolean))]
+    if (ids.length) {
+      const { data: profiles } = await supabase.from('profiles')
+        .select('id, full_name, avatar_url, creator_avatar_url, handle, niches, tier, avg_rating, min_price').in('id', ids)
+      const byId = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+      apps = apps.map(a => ({ ...a, creator: byId[a.creator_id] || null }))
+    }
+    setApplicants(apps)
     setAppsLoading(false)
   }
 
@@ -1743,13 +1753,13 @@ function MyCampaignsTab() {
               return (
                 <div key={app.id} className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 10px rgba(124,58,237,0.04)' }}>
                   <div className="flex items-start gap-3 mb-3">
-                    {c.avatar_url
-                      ? <img src={c.avatar_url} alt={c.full_name} className="w-11 h-11 rounded-xl object-cover flex-shrink-0" />
+                    {(c.creator_avatar_url || c.avatar_url)
+                      ? <img src={c.creator_avatar_url || c.avatar_url} alt={c.full_name} className="w-11 h-11 rounded-xl object-cover flex-shrink-0" />
                       : <div className="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-white text-sm flex-shrink-0" style={{ backgroundColor: '#4c1d95' }}>{(c.full_name || '?')[0]}</div>}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
-                        {c.username && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.username}</span>}
+                        {c.handle && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</span>}
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tc.bg, color: tc.color }}>
                           {tier.replace('-', ' ')}
                         </span>
@@ -2431,7 +2441,7 @@ function WalletTab() {
     const [profileRes, collabsRes, topupsRes] = await Promise.all([
       supabase.from('profiles').select('wallet_balance').eq('id', uid).single(),
       supabase.from('collabs')
-        .select('id, total_amount, payment_status, content_type, created_at, creator:profiles!creator_id(full_name)')
+        .select('id, total_amount, payment_status, content_type, created_at, creator_id')   // collabs.creator_id → auth.users: no profiles join
         .eq('brand_id', uid)
         .neq('payment_status', 'unpaid')
         .order('created_at', { ascending: false })
@@ -2443,7 +2453,13 @@ function WalletTab() {
         .limit(20)
     ])
     if (profileRes.data) setBalance(profileRes.data.wallet_balance || 0)
-    const collabTxns = (collabsRes.data || []).map(t => ({ ...t, _type: 'collab' }))
+    const collabRows = collabsRes.data || []
+    const creatorIds = [...new Set(collabRows.map(t => t.creator_id).filter(Boolean))]
+    const { data: creatorRows } = creatorIds.length
+      ? await supabase.from('profiles').select('id, full_name').in('id', creatorIds)
+      : { data: [] }
+    const nameById = Object.fromEntries((creatorRows || []).map(p => [p.id, p]))
+    const collabTxns = collabRows.map(t => ({ ...t, creator: nameById[t.creator_id] || null, _type: 'collab' }))
     const topupTxns = (topupsRes.data || []).map(t => ({
       id: t.id, _type: 'topup', total_amount: t.amount,
       payment_status: t.status, content_type: 'Wallet Top-up', creator: null, created_at: t.created_at,

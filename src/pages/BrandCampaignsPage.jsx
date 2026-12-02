@@ -10,6 +10,19 @@ import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
 import { creatorPath } from '../utils/creatorPath'
 
+// Pitches → creator profiles in two steps. job_applications.creator_id references auth.users,
+// not profiles, so a `creator:profiles!creator_id(...)` join is rejected (PGRST200); and profiles
+// has no `username` column (42703) — either error made the whole request fail.
+const CREATOR_FIELDS = 'id, full_name, avatar_url, creator_avatar_url, handle, niches, tier, avg_rating, min_price'
+async function withCreators(apps) {
+  if (!apps?.length) return apps || []
+  const ids = [...new Set(apps.map(a => a.creator_id).filter(Boolean))]
+  const { data: profiles } = await supabase.from('profiles').select(CREATOR_FIELDS).in('id', ids)
+  const byId = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+  return apps.map(a => ({ ...a, creator: byId[a.creator_id] || null }))
+}
+const creatorAvatar = (cr) => cr?.creator_avatar_url || cr?.avatar_url || null
+
 const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
 const pink       = '#F72585'
@@ -179,17 +192,7 @@ function CampaignList() {
       .select('*')
       .eq('job_id', campaign.id)
       .order('created_at', { ascending: false })
-    if (apps && apps.length > 0) {
-      const ids = [...new Set(apps.map(a => a.creator_id).filter(Boolean))]
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, full_name, avatar_url, username, niches, tier, avg_rating, min_price')
-        .in('id', ids)
-      const byId = Object.fromEntries((profiles || []).map(p => [p.id, p]))
-      setExpandedApps(apps.map(a => ({ ...a, creator: byId[a.creator_id] || null })))
-    } else {
-      setExpandedApps(apps || [])
-    }
+    setExpandedApps(await withCreators(apps))
     setLoadingApps(false)
   }
 
@@ -459,15 +462,15 @@ function CampaignList() {
                               }
                               const tc = tierColors[cr.tier] || tierColors['fast-rising']
                               return (
-                                <div key={app.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, backgroundColor: 'rgba(240,238,255,0.03)', border: '1px solid rgba(240,238,255,0.07)' }}>
-                                  {cr.avatar_url
-                                    ? <img src={cr.avatar_url} alt={cr.full_name} style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
+                                <div key={app.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 12px', borderRadius: 12, backgroundColor: 'rgba(240,238,255,0.03)', border: '1px solid rgba(240,238,255,0.07)' }}>
+                                  {creatorAvatar(cr)
+                                    ? <img src={creatorAvatar(cr)} alt={cr.full_name} style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
                                     : <div style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: darkPurple, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontWeight: 700, fontSize: 14, color: '#fff' }}>
                                         {(cr.full_name || '?')[0]}
                                       </div>
                                   }
                                   <div style={{ flex: 1, minWidth: 0 }}>
-                                    <p style={{ fontSize: 13, fontWeight: 700, color: D_TEXT, marginBottom: 3 }}>{cr.full_name || 'Creator'}</p>
+                                    <Link to={creatorPath({ ...cr, id: cr.id || app.creator_id })} style={{ fontSize: 13, fontWeight: 700, color: D_TEXT, marginBottom: 3, display: 'block' }}>{cr.full_name || 'Creator'}</Link>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                       {cr.niches?.[0] && <span style={{ fontSize: 11, color: D_MUTED }}>{cr.niches[0]}</span>}
                                       {cr.tier && (
@@ -476,6 +479,14 @@ function CampaignList() {
                                         </span>
                                       )}
                                     </div>
+                                    {app.pitch?.trim() && (
+                                      <p style={{ fontSize: 12, color: D_MUTED, marginTop: 4, lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                        "{app.pitch.trim()}"
+                                      </p>
+                                    )}
+                                    <Link to={`/brand/my-campaigns/${c.id}/pitches`} style={{ fontSize: 11, fontWeight: 700, color: '#c084fc', marginTop: 3, display: 'inline-block' }}>
+                                      View pitch →
+                                    </Link>
                                   </div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                                     {app.rate > 0 && <span style={{ fontSize: 13, fontWeight: 700, color: '#4ade80' }}>₦{Number(app.rate).toLocaleString()}</span>}
@@ -746,12 +757,12 @@ function CampaignPitches({ id }) {
       const [{ data: job }, { data: apps }] = await Promise.all([
         supabase.from('public_jobs').select('id, campaign_name, niche, collab_type, budget, status').eq('id', id).maybeSingle(),
         supabase.from('job_applications')
-          .select('*, creator:profiles!creator_id(id, full_name, avatar_url, username, niches, tier, avg_rating, min_price)')
+          .select('*')
           .eq('job_id', id)
           .order('created_at', { ascending: false }),
       ])
       setCampaign(job)
-      setApplicants(apps || [])
+      setApplicants(await withCreators(apps))
       setLoading(false)
     })()
   }, [id])
@@ -896,8 +907,8 @@ function CampaignPitches({ id }) {
               <div key={app.id} className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 12px rgba(124,58,237,0.05)' }}>
                 {/* Creator identity */}
                 <div className="flex items-start gap-3 mb-3">
-                  {c.avatar_url
-                    ? <img src={c.avatar_url} alt={c.full_name} className="w-11 h-11 rounded-xl object-cover flex-shrink-0" />
+                  {creatorAvatar(c)
+                    ? <img src={creatorAvatar(c)} alt={c.full_name} className="w-11 h-11 rounded-xl object-cover flex-shrink-0" />
                     : <div className="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-white text-sm flex-shrink-0" style={{ backgroundColor: darkPurple }}>
                         {(c.full_name || '?')[0]}
                       </div>}
@@ -925,10 +936,14 @@ function CampaignPitches({ id }) {
                 </div>
 
                 {/* Pitch text */}
-                <p className="text-sm leading-relaxed mb-4"
-                  style={{ color: 'rgba(15,0,32,0.65)', backgroundColor: 'rgba(124,58,237,0.04)', borderRadius: '0.625rem', padding: '0.625rem 0.875rem' }}>
-                  "{app.pitch}"
-                </p>
+                {app.pitch?.trim() ? (
+                  <p className="text-sm leading-relaxed mb-4 whitespace-pre-line"
+                    style={{ color: 'rgba(15,0,32,0.65)', backgroundColor: 'rgba(124,58,237,0.04)', borderRadius: '0.625rem', padding: '0.625rem 0.875rem' }}>
+                    "{app.pitch.trim()}"
+                  </p>
+                ) : (
+                  <p className="text-xs mb-4 italic" style={{ color: 'rgba(15,0,32,0.35)' }}>No pitch message — this creator only sent their rate.</p>
+                )}
 
                 {/* Actions */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -943,7 +958,7 @@ function CampaignPitches({ id }) {
                     </button>
                   )}
 
-                  <Link to={creatorPath(c)}
+                  <Link to={creatorPath({ ...c, id: c.id || app.creator_id })}
                     className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-opacity hover:opacity-80"
                     style={{ backgroundColor: '#f3eeff', color: darkPurple }}>
                     Profile <ArrowUpRight className="w-3 h-3" />
