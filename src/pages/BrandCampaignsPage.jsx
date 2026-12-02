@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase'
 import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
 import { creatorPath } from '../utils/creatorPath'
+import { useFavorites } from '../hooks/useFavorites'
 
 // Pitches → creator profiles in two steps. job_applications.creator_id references auth.users,
 // not profiles, so a `creator:profiles!creator_id(...)` join is rejected (PGRST200); and profiles
@@ -754,6 +755,9 @@ function CampaignPitches({ id }) {
   const [hireNote, setHireNote]           = useState('')
   const [hiring, setHiring]               = useState(false)
   const [hireError, setHireError]         = useState('')
+  // Shortlist = the brand's private, brand-wide saved creators (brand_saved_creators) — not a
+  // per-campaign application status, never visible to the creator, never changes job_applications.
+  const { toggle: toggleSaved, isFav: isSaved } = useFavorites()
 
   useEffect(() => {
     ;(async () => {
@@ -812,16 +816,18 @@ function CampaignPitches({ id }) {
     }
   }
 
+  // "Shortlisted" = creators this brand has saved (any campaign); other filters are application statuses
+  const matchesFilter = (a, key) => key === 'shortlisted' ? isSaved(a.creator_id) : a.status === key
   const pipelineCounts = PIPELINE_FILTERS.reduce((acc, f) => {
     acc[f.key] = f.key === 'All'
       ? applicants.length
-      : applicants.filter(a => a.status === f.key).length
+      : applicants.filter(a => matchesFilter(a, f.key)).length
     return acc
   }, {})
 
   const filtered = activeFilter === 'All'
     ? applicants
-    : applicants.filter(a => a.status === activeFilter)
+    : applicants.filter(a => matchesFilter(a, activeFilter))
 
   if (loading) return <div className="flex justify-center py-20"><Spinner /></div>
 
@@ -904,7 +910,7 @@ function CampaignPitches({ id }) {
             const tc = tierColors[c.tier] || tierColors['fast-rising']
             const sc = APP_STATUS_COLOR[app.status] ?? '#6366f1'
             const sl = APP_STATUS_LABEL[app.status] ?? 'New'
-            const isShortlisted = app.status === 'shortlisted'
+            const isShortlisted = isSaved(app.creator_id)
             const isHired = app.status === 'accepted'
             return (
               <div key={app.id} className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 12px rgba(124,58,237,0.05)' }}>
@@ -952,7 +958,7 @@ function CampaignPitches({ id }) {
                 <div className="flex flex-wrap items-center gap-2">
                   {!isHired && (
                     <button
-                      onClick={() => updateAppStatus(app, isShortlisted ? 'pending' : 'shortlisted')}
+                      onClick={() => toggleSaved({ id: app.creator_id })}
                       className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-all"
                       style={isShortlisted
                         ? { backgroundColor: '#FA811210', color: '#FA8112', border: '1.5px solid #FA811240' }

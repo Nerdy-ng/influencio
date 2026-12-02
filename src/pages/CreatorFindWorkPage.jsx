@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X, Users, Calendar, CheckCircle, Heart, ChevronDown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { useFavorites } from '../hooks/useFavorites'
+import { useSavedJobs } from '../hooks/useSavedJobs'
 
 const purple     = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -123,7 +123,7 @@ export default function CreatorFindWorkPage() {
   const [budgetMax, setBudgetMax]       = useState(Infinity)  // Infinity = no upper limit
   const [sortBy, setSortBy]             = useState('recent')
   const [sortOpen, setSortOpen]         = useState(false)
-  const { toggle: toggleFav, isFav }    = useFavorites()
+  const { toggle: toggleFav, isFav }    = useSavedJobs()
 
   useEffect(() => {
     ;(async () => {

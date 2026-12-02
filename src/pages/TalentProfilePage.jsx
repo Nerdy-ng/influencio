@@ -959,7 +959,8 @@ export default function TalentProfilePage() {
                   <div className="flex items-center gap-2">
                     {/* Heart icon — no label */}
                     <button
-                      onClick={() => toggle(c)}
+                      // Brand-wide shortlist (database). Logged-out: nothing is attempted — go to login.
+                      onClick={async () => { const r = await toggle(c); if (r?.reason === 'login') navigate('/login') }}
                       className="p-2 rounded-xl border transition-all"
                       style={{
                         backgroundColor: isFav(c._id || c.id) ? '#fff0f5' : 'white',

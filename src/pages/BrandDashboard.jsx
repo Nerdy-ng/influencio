@@ -17,7 +17,7 @@ import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
-import { useFavorites } from '../hooks/useFavorites'
+import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
 import { saveProfile } from '../lib/profile'
@@ -2705,25 +2705,48 @@ function WalletTab() {
   )
 }
 
-function FavoritesTab() {
-  const { favorites, toggle, isFav } = useFavorites()
-  const [liveAvatars, setLiveAvatars] = useState({})
+// One-time, opt-in import of creators saved in this browser by the old localStorage favourites.
+// Only real creator profiles are offered (saved campaigns / deleted / malformed entries never match),
+// only for the signed-in brand, and the browser data is left untouched.
+function ShortlistImportBanner() {
+  const [offer, setOffer] = useState(null)   // { uid, ids }
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(null)
+  useEffect(() => { findImportableCreators().then(r => { if (r.ids.length) setOffer(r) }).catch(() => {}) }, [])
+  if (done != null) {
+    return <div className="rounded-2xl px-4 py-3 text-sm font-semibold" style={{ backgroundColor: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0' }}>
+      Added {done} creator{done === 1 ? '' : 's'} to your shortlist.
+    </div>
+  }
+  if (!offer) return null
+  const n = offer.ids.length
+  return (
+    <div className="rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3" style={{ backgroundColor: '#f5f3ff', border: '1px solid #e9d5ff' }}>
+      <p className="text-sm flex-1" style={{ color: '#4c1d95' }}>
+        We found <strong>{n} creator{n === 1 ? '' : 's'}</strong> saved in this browser. Add {n === 1 ? 'it' : 'them'} to your shortlist?
+      </p>
+      <div className="flex gap-2">
+        <button disabled={busy} onClick={async () => { setBusy(true); const r = await importCreators(offer.ids); setBusy(false); setOffer(null); setDone(r.imported) }}
+          className="px-4 py-2 rounded-full text-xs font-bold text-white disabled:opacity-50" style={{ backgroundColor: darkPurple }}>
+          {busy ? 'Adding…' : 'Add to shortlist'}
+        </button>
+        <button disabled={busy} onClick={() => { markImportDone(offer.uid); setOffer(null) }}
+          className="px-4 py-2 rounded-full text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.5)' }}>
+          Not now
+        </button>
+      </div>
+    </div>
+  )
+}
 
-  useEffect(() => {
-    const ids = favorites.map(f => f._id || f.id).filter(Boolean)
-    if (ids.length === 0) { setLiveAvatars({}); return }
-    supabase.from('profiles').select('id, avatar_url').in('id', ids)
-      .then(({ data }) => {
-        if (!data) return
-        const map = {}
-        data.forEach(p => { if (p.avatar_url) map[p.id] = p.avatar_url })
-        setLiveAvatars(map)
-      })
-      .catch(() => {})
-  }, [favorites])
+function FavoritesTab() {
+  // Brand-wide shortlist from brand_saved_creators, with current profile data (not browser snapshots)
+  const { favorites, toggle, isFav } = useFavorites({ withProfiles: true })
 
   if (favorites.length === 0) {
     return (
+      <div className="space-y-5">
+      <ShortlistImportBanner />
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#fff0f5' }}>
           <Heart className="w-7 h-7" style={{ color: pink }} />
@@ -2738,11 +2761,13 @@ function FavoritesTab() {
           Browse Talents
         </Link>
       </div>
+      </div>
     )
   }
 
   return (
     <div className="space-y-5">
+      <ShortlistImportBanner />
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-brand-dpurple">Saved Talents</h2>
         <span className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>{favorites.length} saved</span>
@@ -2752,7 +2777,7 @@ function FavoritesTab() {
           const faved = isFav(talent._id || talent.id)
           const tier = TIER_STYLE[talent.tier] || TIER_STYLE['fast-rising']
           const talentId = talent._id || talent.id
-          const avatarSrc = liveAvatars[talentId] || talent.avatar || talent.avatar_url
+          const avatarSrc = talent.avatar || talent.avatar_url
           const fallbackSrc = `https://ui-avatars.com/api/?name=${encodeURIComponent(talent.name || 'T')}&background=4c1d95&color=fff&size=48`
           return (
             <div key={talentId}
@@ -2768,7 +2793,7 @@ function FavoritesTab() {
                   />
                   <div className="min-w-0">
                     <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{talent.name}</p>
-                    <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>@{talent.handle}</p>
+                    {talent.handle && <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>@{talent.handle}</p>}
                   </div>
                 </div>
                 <button
