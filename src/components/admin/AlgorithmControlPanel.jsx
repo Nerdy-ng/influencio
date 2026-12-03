@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import { Save, RotateCcw, AlertCircle, CheckCircle, Users } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
-import { calcScore, parseAlgoConfig, validateWeights, ALGO_DEFAULTS, invalidateAlgoCache } from "../../lib/algoRanking";
+import {
+  calcScore, parseAlgoConfig, validateWeights, ALGO_DEFAULTS, invalidateAlgoCache,
+  COMPLETION_ITEMS, profileCompletion, rankCreators, rankingFieldsFromProfile,
+} from "../../lib/algoRanking";
 
 const PREVIEW_CREATORS = [
   { id:'p1', name:'Adaeze Okafor',   initials:'AO', tier:'top-rated',   avgRating:4.9, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
@@ -31,6 +34,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving]   = useState(false)
   const [saved, setSaved]     = useState(false)
+  const [liveCreators, setLiveCreators] = useState(null)   // real creators for the completion preview
 
   async function load() {
     setLoading(true)
@@ -45,6 +49,32 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
   }
 
   useEffect(() => { load() }, [])
+
+  // Real creators (public profile fields + whether they have a priced rate card) for the preview
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { data: rows } = await supabase.from('profiles')
+          .select('id, full_name, handle, bio, location, avatar_url, creator_avatar_url, niches, content_types, platforms, portfolio, featured_video, tier, avg_rating, identity_verified, spark_earned, updated_at, created_at')
+          .eq('has_creator_access', true)
+        const ids = (rows || []).map(r => r.id)
+        const priced = new Set()
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data: cards } = await supabase.from('rate_cards').select('creator_id, durations').in('creator_id', ids.slice(i, i + 200))
+          for (const rc of cards || []) if ((rc.durations || []).some(d => Number(d?.price) > 0)) priced.add(rc.creator_id)
+        }
+        if (cancelled) return
+        setLiveCreators((rows || []).map(r => ({
+          ...rankingFieldsFromProfile(r, priced.has(r.id)),
+          id: r.id, tier: r.tier || null, avgRating: r.avg_rating || 0,
+          identityVerified: !!r.identity_verified, sparkEarned: !!r.spark_earned,
+          updatedAt: r.updated_at || null, createdAt: r.created_at || null,
+        })))
+      } catch { if (!cancelled) setLiveCreators([]) }
+    })()
+    return () => { cancelled = true }
+  }, [])
 
   function setWeight(key, val) {
     setCfg(c => ({ ...c, weights: { ...c.weights, [key]: Math.max(0, Math.min(100, Number(val) || 0)) } }))
@@ -65,8 +95,8 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
         { onConflict: 'key' }
       )
       invalidateAlgoCache()
-      auditLog?.('update_algo_weights', 'algorithm', null, 'Algorithm Control')
-      showToast('Algorithm weights saved')
+      auditLog?.('update_algo_weights', 'algorithm', null, `Algorithm Control (ranking: ${cfg.ranking_mode})`)
+      showToast('Algorithm settings saved')
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } catch { showToast('Save failed — please try again') }
@@ -74,6 +104,21 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
   }
 
   function reset() { setCfg({ ...ALGO_DEFAULTS }) }
+
+  const completionMode = cfg.ranking_mode !== 'score'
+  const activeItems = COMPLETION_ITEMS.filter(i => cfg.completion_items?.[i.key])
+  function toggleItem(key) {
+    setCfg(c => {
+      const next = { ...c.completion_items, [key]: !c.completion_items?.[key] }
+      return Object.values(next).some(Boolean) ? { ...c, completion_items: next } : c   // keep at least one
+    })
+  }
+  const livePreview = completionMode && liveCreators
+    ? rankCreators(liveCreators, cfg).slice(0, 15).map(c => ({ ...c, ...profileCompletion(c, cfg) }))
+    : []
+  const liveAvg = completionMode && liveCreators?.length
+    ? Math.round(liveCreators.reduce((s, c) => s + profileCompletion(c, cfg).pct, 0) / liveCreators.length)
+    : 0
 
   const preview = [...PREVIEW_CREATORS]
     .map(c => ({ ...c, score: calcScore(c, cfg) }))
@@ -86,7 +131,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Algorithm Control</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Configure how creator profiles are ranked in marketplace discovery.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Configure how creators are ranked on Find Creators ("Most relevant").</p>
         </div>
         <div className="flex gap-2">
           <button onClick={reset} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-500 hover:bg-gray-50">
@@ -95,7 +140,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
           <button onClick={save} disabled={saving || !weightsValid}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50 transition-all"
             style={{ backgroundColor: saved ? '#16a34a' : '#4f46e5' }}>
-            {saved ? <><CheckCircle className="w-4 h-4" /> Saved!</> : <><Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Weights'}</>}
+            {saved ? <><CheckCircle className="w-4 h-4" /> Saved!</> : <><Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Settings'}</>}
           </button>
         </div>
       </div>
@@ -103,8 +148,48 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
         <div className="xl:col-span-2 space-y-4">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <p className="text-sm font-bold text-gray-800 mb-1">Ranking Mode</p>
+            <p className="text-xs text-gray-400 mb-3">How "Most relevant" orders creators on Find Creators.</p>
+            <div className="space-y-2">
+              {[
+                { id: 'completion', label: 'Profile completion first', desc: 'Most complete profiles rank highest. The weighted score below only breaks ties. Recommended for launch.' },
+                { id: 'score',      label: 'Weighted score',           desc: 'Rank by the signal weights below (rating, tier, verification, activity).' },
+              ].map(m => {
+                const on = (m.id === 'completion') === completionMode
+                return (
+                  <button key={m.id} onClick={() => setCfg(c => ({ ...c, ranking_mode: m.id }))}
+                    className="w-full text-left rounded-xl border-2 px-3 py-2.5 transition-colors"
+                    style={{ borderColor: on ? '#4f46e5' : '#e5e7eb', backgroundColor: on ? '#eef2ff' : '#fff' }}>
+                    <p className="text-sm font-semibold" style={{ color: on ? '#4338ca' : '#1f2937' }}>{on ? '● ' : '○ '}{m.label}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{m.desc}</p>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {completionMode && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-sm font-bold text-gray-800">What counts as complete</p>
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">{activeItems.length} items</span>
+              </div>
+              <p className="text-xs text-gray-400 mb-3">Each ticked item is worth the same. Completion % = items filled ÷ items ticked.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {COMPLETION_ITEMS.map(i => (
+                  <label key={i.key} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input type="checkbox" checked={!!cfg.completion_items?.[i.key]} onChange={() => toggleItem(i.key)}
+                      className="w-4 h-4 accent-indigo-600" />
+                    {i.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-bold text-gray-800">Signal Weights</p>
+              <p className="text-sm font-bold text-gray-800">{completionMode ? 'Signal Weights (tie-breaker)' : 'Signal Weights'}</p>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${weightsValid ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
                 Total: {weightSum}%{!weightsValid && ' ≠ 100'}
               </span>
@@ -177,6 +262,46 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
         </div>
 
         <div className="xl:col-span-3">
+          {completionMode ? (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                <Users className="w-4 h-4 text-indigo-500" /> Live Ranking Preview — top 15
+              </p>
+              {liveCreators && <span className="text-xs text-gray-400">{liveCreators.length} real creators · avg {liveAvg}% complete</span>}
+            </div>
+            {!liveCreators ? (
+              <div className="flex justify-center py-10"><div className="w-5 h-5 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" /></div>
+            ) : (
+              <div className="space-y-2">
+                {livePreview.map((c, i) => (
+                  <div key={c.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl" style={{ backgroundColor: i === 0 ? '#f5f3ff' : '#f9fafb' }}>
+                    <span className="text-xs font-black text-gray-400 w-5 text-center flex-shrink-0">{i + 1}</span>
+                    {c.photo
+                      ? <img src={c.photo} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                      : <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style={{ backgroundColor: '#4f46e5' }}>{(c.name || '?').trim().charAt(0).toUpperCase()}</div>}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 truncate">{c.name?.trim() || 'Creator'}{c.handle ? <span className="text-gray-400 font-normal"> · @{String(c.handle).replace(/^@/, '')}</span> : null}</p>
+                      <p className="text-xs text-gray-400 truncate">{c.missing.length ? `Missing: ${c.missing.join(', ')}` : 'Complete profile'}</p>
+                    </div>
+                    <div className="flex flex-col items-end flex-shrink-0">
+                      <span className="text-sm font-black text-indigo-700">{c.pct}%</span>
+                      <span className="text-xs text-gray-400">complete</span>
+                    </div>
+                    <div className="w-20 flex-shrink-0">
+                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${c.pct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-gray-400 mt-4 text-center">
+              Real creators, ranked with the settings on this page. Save to apply to Find Creators.
+            </p>
+          </div>
+          ) : (
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
@@ -216,6 +341,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
               Sample data only — actual ranking uses live DB signals. Save to apply to marketplace.
             </p>
           </div>
+          )}
         </div>
       </div>
     </div>

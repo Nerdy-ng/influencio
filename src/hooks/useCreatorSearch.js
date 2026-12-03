@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { toSocialList } from '../lib/socials'
 import { supabase } from '../lib/supabase'
-import { calcScore, loadAlgoConfig, ALGO_DEFAULTS } from '../lib/algoRanking'
+import { rankCreators, loadAlgoConfig, rankingFieldsFromProfile } from '../lib/algoRanking'
 import {
   PAGE_SIZE, MOCK_CREATORS,
 } from '../lib/creatorFilters'
@@ -31,16 +31,14 @@ export function useCreatorSearch() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sentinelRef = useRef(null)
-  const algoConfigRef = useRef(ALGO_DEFAULTS)
-
-  useEffect(() => {
-    loadAlgoConfig(supabase).then(cfg => { algoConfigRef.current = cfg })
-  }, [])
 
   const fetchTalents = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
+      // Ranking settings from Admin → Algorithm Control (cached after the first load). Awaited so
+      // the first page load already uses them instead of racing the defaults.
+      const algoConfig = await loadAlgoConfig(supabase)
       let query = supabase.from('profiles').select('*').eq('has_creator_access', true)
 
       if (availableOnly)           query = query.eq('available_for_hire', true)
@@ -70,6 +68,7 @@ export function useCreatorSearch() {
       }
 
       let mapped = (data || []).map(p => ({
+        ...rankingFieldsFromProfile(p, p.id in cheapestByCreator),
         _id: p.id,
         name: p.full_name,
         handle: p.handle,
@@ -105,7 +104,7 @@ export function useCreatorSearch() {
       if (selectedAgeRanges.length)
         mapped = mapped.filter(c => c.age && selectedAgeRanges.some(r => c.age >= r.min && c.age <= r.max))
 
-      if (sort === 'relevant')            mapped = [...mapped].sort((a, b) => calcScore(b, algoConfigRef.current) - calcScore(a, algoConfigRef.current))
+      if (sort === 'relevant')            mapped = rankCreators(mapped, algoConfig)
       else if (sort === 'highest-rated')  mapped.sort((a, b) => b.avgRating - a.avgRating)
       else if (sort === 'lowest-price')   mapped.sort((a, b) => a.minPrice - b.minPrice)
       else if (sort === 'most-campaigns') mapped.sort((a, b) => b.completedCampaigns - a.completedCampaigns)
@@ -128,7 +127,7 @@ export function useCreatorSearch() {
           if (selectedLanguages.length && !selectedLanguages.some(l => (c.languages || []).includes(l))) return false
           return true
         })
-        if (sort === 'relevant')            filtered = [...filtered].sort((a, b) => calcScore(b, algoConfigRef.current) - calcScore(a, algoConfigRef.current))
+        if (sort === 'relevant')            filtered = rankCreators(filtered, algoConfig)
         else if (sort === 'highest-rated')  filtered.sort((a, b) => b.avgRating - a.avgRating)
         else if (sort === 'lowest-price')   filtered.sort((a, b) => a.minPrice - b.minPrice)
         else if (sort === 'most-campaigns') filtered.sort((a, b) => b.completedCampaigns - a.completedCampaigns)
