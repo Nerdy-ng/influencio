@@ -43,22 +43,72 @@ function CustomOffersInbox() {
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState(null)
   const [acting, setActing] = useState(null)
+  const actingRef = useRef(false)                      // blocks double submits before re-render
+  const [offerError, setOfferError] = useState(null)   // { id, message }
+  const [acceptedMsg, setAcceptedMsg] = useState('')
 
-  useEffect(() => {
-    ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { setLoading(false); return }
-      const { data } = await supabase
-        .from('custom_offers')
-        .select('*, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
-        .eq('creator_id', user.id)
-        .eq('status', 'offer_pending')
-        .order('created_at', { ascending: false })
-      setOffers(data || [])
-      setLoading(false)
-    })()
-  }, [])
+  async function loadOffers() {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setLoading(false); return }
+    const { data } = await supabase
+      .from('custom_offers')
+      .select('*, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
+      .eq('creator_id', user.id)
+      .eq('status', 'offer_pending')
+      .order('created_at', { ascending: false })
+    setOffers(data || [])
+    setLoading(false)
+  }
 
+  useEffect(() => { loadOffers() }, [])
+
+  // Accept goes through the same server-side accept_offer() RPC as the mobile app
+  // (CreatorOfferDetailScreen): it locks the offer, checks it is still pending and belongs to
+  // this creator, creates the collab and marks the offer accepted in one transaction.
+  // Offers cannot be set to 'accepted' directly — the prevent_offer_tampering trigger rejects it.
+  async function acceptOffer(offer) {
+    if (actingRef.current) return
+    actingRef.current = true
+    setActing(offer.id)
+    setOfferError(null)
+    setAcceptedMsg('')
+    try {
+      const { data: result, error } = await supabase.rpc('accept_offer', { p_offer_id: offer.id })
+      if (error || !result?.ok) {
+        console.error('[CustomOffer] accept_offer failed', {
+          offerId: offer.id, code: error?.code ?? null, reason: result?.error ?? error?.message ?? 'unknown',
+        })
+        const message =
+          result?.error === 'offer_not_pending'     ? 'This offer is no longer available.' :
+          result?.error === 'offer_being_processed' ? 'This offer is being processed. Please try again in a moment.' :
+          result?.error === 'offer_not_found'       ? 'Offer not found.' :
+          'Could not accept this offer. Please try again.'
+        setOfferError({ id: offer.id, message })
+        // The offer's real status changed (e.g. the brand withdrew it): reload so the list
+        // reflects the database. Otherwise the offer stays visible as pending.
+        if (result?.error === 'offer_not_pending') await loadOffers()
+        return
+      }
+      // Notify the brand — same notification the mobile app sends on acceptance.
+      if (offer.brand_id) {
+        supabase.from('notifications').insert({
+          user_id:  offer.brand_id,
+          type:     'offer_accepted',
+          title:    'Offer Accepted',
+          body:     'Creator accepted your custom offer. Tap to complete payment.',
+          metadata: { screen: 'CustomOfferDetail', offerId: offer.id },
+        }).then(({ error: nErr }) => { if (nErr) console.warn('[CustomOffer] brand notification failed', nErr.code) })
+      }
+      setOffers(prev => prev.filter(o => o.id !== offer.id))
+      const brandName = offer.brand?.company_name || offer.brand?.full_name || 'The brand'
+      setAcceptedMsg(`Offer accepted. ${brandName} has been asked to complete payment.`)
+    } finally {
+      actingRef.current = false
+      setActing(null)
+    }
+  }
+
+  // Decline is unchanged (a direct status update to 'declined' is permitted for the creator).
   async function respondToOffer(id, action) {
     setActing(id)
     await supabase.from('custom_offers').update({ status: action }).eq('id', id)
@@ -66,7 +116,14 @@ function CustomOffersInbox() {
     setActing(null)
   }
 
-  if (loading || offers.length === 0) return null
+  if (loading) return null
+  if (offers.length === 0) {
+    return acceptedMsg ? (
+      <div className="mb-5 rounded-2xl p-4 text-sm font-semibold flex items-center gap-2" style={{ backgroundColor: '#dcfce7', color: '#166534' }}>
+        <CheckCircle className="w-4 h-4 flex-shrink-0" /> {acceptedMsg}
+      </div>
+    ) : null
+  }
 
   return (
     <div className="mb-5">
@@ -74,6 +131,11 @@ function CustomOffersInbox() {
         <div className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: pink }} />
         <p className="font-black text-brand-dark text-sm">Custom Offers ({offers.length})</p>
       </div>
+      {acceptedMsg && (
+        <div className="mb-3 rounded-2xl p-4 text-sm font-semibold flex items-center gap-2" style={{ backgroundColor: '#dcfce7', color: '#166534' }}>
+          <CheckCircle className="w-4 h-4 flex-shrink-0" /> {acceptedMsg}
+        </div>
+      )}
       <div className="space-y-3">
         {offers.map(o => {
           const brandName = o.brand?.company_name || o.brand?.full_name || 'Brand'
@@ -111,8 +173,11 @@ function CustomOffersInbox() {
                     )}
                   </div>
                 )}
+                {offerError?.id === o.id && (
+                  <p className="text-xs text-red-500 mb-2" role="alert">{offerError.message}</p>
+                )}
                 <div className="flex gap-2">
-                  <button onClick={() => respondToOffer(o.id, 'accepted')} disabled={isActing}
+                  <button onClick={() => acceptOffer(o)} disabled={!!acting}
                     className="flex-1 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-60 transition-opacity"
                     style={{ backgroundColor: '#22c55e' }}>
                     {isActing ? '…' : 'Accept'}
