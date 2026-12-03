@@ -11,18 +11,18 @@ const INIT_CONTENT_TYPES = [
   { id: 'ugc',        label: 'UGC Content',     color: '#7c3aed', desc: 'Brand receives content to post', enabled: true },
 ]
 const INIT_DURATIONS = [
-  { id: 'd1', label: 'Up to 30s',   price: 20000  },
-  { id: 'd2', label: '31s – 60s',   price: 35000  },
-  { id: 'd3', label: '1 – 3 mins',  price: 55000  },
-  { id: 'd4', label: '3 – 10 mins', price: 90000  },
-  { id: 'd5', label: '10+ mins',    price: 150000 },
+  { id: 'd1', label: 'Up to 30s',   price: 0  },
+  { id: 'd2', label: '31s – 60s',   price: 0  },
+  { id: 'd3', label: '1 – 3 mins',  price: 0  },
+  { id: 'd4', label: '3 – 10 mins', price: 0  },
+  { id: 'd5', label: '10+ mins',    price: 0 },
 ]
 const INIT_PLATFORMS = [
-  { id: 'instagram', label: 'Instagram', color: '#E4405F', reach: 'Reels, Stories, Feed',  enabled: true,  fee: 20000, followers: 0 },
-  { id: 'tiktok',    label: 'TikTok',    color: '#010101', reach: 'Short-form video',       enabled: true,  fee: 15000, followers: 0 },
-  { id: 'youtube',   label: 'YouTube',   color: '#FF0000', reach: 'Videos & Shorts',        enabled: true,  fee: 40000, followers: 0 },
-  { id: 'x',         label: 'X (Twitter)', color: '#1DA1F2', reach: 'Posts & threads',     enabled: false, fee: 10000, followers: 0 },
-  { id: 'facebook',  label: 'Facebook',  color: '#1877F2', reach: 'Feed, Reels, Stories',  enabled: false, fee: 10000, followers: 0 },
+  { id: 'instagram', label: 'Instagram', color: '#E4405F', reach: 'Reels, Stories, Feed',  enabled: true,  fee: 0, followers: 0 },
+  { id: 'tiktok',    label: 'TikTok',    color: '#010101', reach: 'Short-form video',       enabled: true,  fee: 0, followers: 0 },
+  { id: 'youtube',   label: 'YouTube',   color: '#FF0000', reach: 'Videos & Shorts',        enabled: true,  fee: 0, followers: 0 },
+  { id: 'x',         label: 'X (Twitter)', color: '#1DA1F2', reach: 'Posts & threads',     enabled: false, fee: 0, followers: 0 },
+  { id: 'facebook',  label: 'Facebook',  color: '#1877F2', reach: 'Feed, Reels, Stories',  enabled: false, fee: 0, followers: 0 },
 ]
 const INIT_ADDONS = []
 const MIN_RATE = 20000
@@ -51,6 +51,7 @@ export default function RateCardTab() {
   const [showCustom,  setShowCustom]  = useState(false)
   const [customName,  setCustomName]  = useState('')
   const [customPrice, setCustomPrice] = useState('')
+  const [saveError,   setSaveError]   = useState('')
 
   useEffect(() => {
     ;(async () => {
@@ -68,10 +69,17 @@ export default function RateCardTab() {
     })()
   }, [])
 
-  const startingFrom = durations[0]?.price ?? MIN_RATE
+  const startingFrom = durations[0]?.price || 0
   const enabledPlatforms = platforms.filter(p => p.enabled)
 
   async function handleSave() {
+    // Nothing is pre-filled, so make sure the creator has set every price brands can pick
+    // (otherwise a brand could select a ₦0 option on the hire page).
+    if (durations.some(d => !(d.price > 0))) { setSaveError('Set a price for every video length.'); return }
+    if (types.some(t => t.id === 'influencer' && t.enabled) && platforms.some(p => p.enabled && !(p.fee > 0))) {
+      setSaveError('Set a posting fee for every platform you have ticked.'); return
+    }
+    setSaveError('')
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { setSaving(false); return }
@@ -113,7 +121,7 @@ export default function RateCardTab() {
       {/* Preview card */}
       <div className="rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #7c3aed, #F72585)' }}>
         <p className="text-xs font-bold text-white/70 uppercase tracking-widest mb-1">Production starts from</p>
-        <p className="text-4xl font-black text-white">{fmt(startingFrom)}</p>
+        <p className="text-4xl font-black text-white">{startingFrom > 0 ? fmt(startingFrom) : 'Not set'}</p>
         <p className="text-sm text-white/75 mt-1">+ platform posting fees on top</p>
         <p className="text-xs text-white/80 mt-2 font-medium">Platform min {fmt(MIN_RATE)} · {enabledPlatforms.length} posting platforms</p>
       </div>
@@ -300,6 +308,7 @@ export default function RateCardTab() {
       )}
 
       {/* Save button */}
+      {saveError && <p className="text-sm font-semibold text-center" style={{ color: '#dc2626' }}>{saveError}</p>}
       <button onClick={handleSave} disabled={saving}
         className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-black text-white text-base disabled:opacity-60"
         style={{ backgroundColor: darkPurple }}>
