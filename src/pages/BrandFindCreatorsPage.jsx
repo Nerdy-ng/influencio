@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { getCreatorTier } from '../lib/creatorTiers'
 import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck } from 'lucide-react'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
 import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketplace'
@@ -21,12 +22,6 @@ const darkPurple = '#4c1d95'
 const purple     = '#7c3aed'
 const pink       = '#F72585'
 
-const TIERS = [
-  { value: 'fast-rising', label: 'Fast Rising', color: '#22c55e' },
-  { value: 'next-rated',  label: 'Next Rated',  color: '#a78bfa', diamond: true },
-  { value: 'top-rated',   label: 'Top Rated',   color: '#D4AF37', diamond: true },
-]
-
 const BANNER_CACHE_KEY = 'brandior_marketplace_banner'
 const BANNER_SETTING_KEY = 'marketplace_banner'
 
@@ -39,7 +34,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
   const avatarSrc = talent.avatar_url || talent.avatar
     || null // fall through to initials
 
-  const tierInfo = TIERS.find(x => x.value === talent.tier) || TIERS[0]
+  const tierInfo = getCreatorTier(talent.tier)   // null = no tier yet → no badge
 
   function handleClick() {
     navigate(creatorPath(talent), { state: { from } })
@@ -70,12 +65,14 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
         )}
 
         {/* Tier badge */}
+        {tierInfo && (
         <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
           style={{ backgroundColor: tierInfo.color + '22', color: tierInfo.color, border: `1px solid ${tierInfo.color}55`, backdropFilter: 'blur(8px)' }}>
           {tierInfo.diamond
             ? <><svg width="7" height="7" viewBox="0 0 24 24" fill={tierInfo.color}><path d="M12 2L2 9l10 13L22 9z"/></svg>{tierInfo.label}</>
             : tierInfo.label}
         </div>
+        )}
 
         {/* Heart */}
         <button

@@ -53,9 +53,9 @@ const HeroCard3 = () => (
   <div className="glass rounded-2xl p-3.5 shadow-2xl w-52" style={{ animation: 'float 7s ease-in-out infinite 2s' }}>
     <p className="text-white text-xs font-semibold mb-2">Your Tier Progress</p>
     <div className="flex items-center gap-2 mb-2">
-      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#3b82f618', color: '#3b82f6', border: '1px solid #3b82f640' }}>Next Rated</span>
+      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#60a5fa18', color: '#60a5fa', border: '1px solid #60a5fa40' }}>Pro</span>
       <ArrowRight className="w-3 h-3 text-white/30" />
-      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${gold}18`, color: gold, border: `1px solid ${gold}40` }}>Top Rated</span>
+      <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${gold}18`, color: gold, border: `1px solid ${gold}40` }}>Champion</span>
     </div>
     <div className="w-full bg-white/10 rounded-full h-1.5 mb-1">
       <div className="h-1.5 rounded-full" style={{ width: '72%', backgroundColor: gold }} />
@@ -72,15 +72,17 @@ const STEPS = [
 ]
 
 const TIERS = [
-  { name: 'Fast Rising', emoji: '⭐', color: '#22c55e', bg: '#22c55e18', border: '#22c55e40', desc: 'New creators building their presence', perks: ['Profile listed on Brandior', 'Entry-level gig access', 'Talent community'] },
-  { name: 'Next Rated',  emoji: '⚡', color: '#3b82f6', bg: '#3b82f618', border: '#3b82f640', desc: 'Growing creators with real traction',  perks: ['Priority in brand searches', 'Mid-tier gig access', 'Verified badge eligibility'], hot: false },
-  { name: 'Top Rated',   emoji: '👑', color: gold,      bg: `${gold}18`, border: `${gold}40`, desc: 'Elite creators brands seek directly',  perks: ['Featured in discovery', 'Premium gig access', 'Dedicated talent manager'], hot: true },
+  // Same tiers as the app (lib/creatorTiers + database). `perks` here = how each tier is earned.
+  { name: 'Spark',    emoji: '✨', color: '#F72585', bg: '#F7258518', border: '#F7258540', desc: 'Your profile is complete and ready for brands', perks: ['Name, photo and niche added', 'Portfolio and rate card set up', 'Wallet set up to get paid'] },
+  { name: 'Rising',   emoji: '⚡', color: '#a78bfa', bg: '#a78bfa18', border: '#a78bfa40', desc: 'Your first paid collabs are done',               perks: ['3 paid collabs completed'] },
+  { name: 'Pro',      emoji: '🎯', color: '#60a5fa', bg: '#60a5fa18', border: '#60a5fa40', desc: 'A consistent track record across brands',      perks: ['10 paid collabs completed', 'With at least 3 different brands'] },
+  { name: 'Champion', emoji: '👑', color: gold,      bg: `${gold}18`, border: `${gold}40`, desc: 'Among the most trusted creators on Brandior',  perks: ['25 paid collabs completed', 'With at least 6 different brands'], hot: true },
 ]
 
 const FEATURES = [
   { icon: Shield,     title: 'Payment Protection',  desc: 'Payment is locked before you start. No ghosting, no delays — guaranteed.' },
   { icon: BadgeCheck, title: 'Verified Badge',       desc: 'Complete campaigns and earn your badge. Stand out in every brand search.' },
-  { icon: TrendingUp, title: 'Tier Progression',     desc: 'Climb from Fast Rising to Top Rated and unlock bigger brand deals.' },
+  { icon: TrendingUp, title: 'Tier Progression',     desc: 'Climb from Spark to Champion as you complete paid collabs with more brands.' },
   { icon: BarChart2,  title: 'Earnings Dashboard',   desc: 'Track campaigns, income, engagement, and ratings all in one place.' },
   { icon: Wallet,     title: 'Fast Payouts',          desc: 'Withdraw to any major Nigerian bank. Minimum payout ₦5,000.' },
   { icon: Users,      title: 'Creator Community',    desc: 'Connect with other African creators. Share tips, collab, and grow.' },
@@ -259,7 +261,7 @@ export default function TalentLanding() {
             <h2 className="text-4xl lg:text-5xl font-black text-white mb-4">The More You Create,<br />The More You Earn</h2>
             <p className="text-white/40 max-w-xl mx-auto">Level up through our tier system and unlock higher-paying campaigns and premium perks.</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {TIERS.map(t => (
               <div key={t.name}
                 className={`rounded-3xl p-7 relative ${t.hot ? 'ring-2 scale-105' : ''}`}

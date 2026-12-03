@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { getCreatorTier } from '../lib/creatorTiers'
 import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { logout } from '../lib/logout'
@@ -743,12 +744,6 @@ const NAV_ITEMS = [
   { id: 'settings',        label: 'Settings',        icon: Settings },
 ]
 
-const TIER_INFO = {
-  'fast-rising': { label: 'Fast Rising', color: '#22c55e' },
-  'next-rated':  { label: 'Next',        color: '#a78bfa', diamond: true },
-  'top-rated':   { label: 'Top',         color: '#D4AF37', diamond: true },
-}
-
 function initials(name) {
   return (name || '??').split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()
 }
@@ -1329,14 +1324,14 @@ function SidebarContent({ activeTab, setActiveTab, dashLogo, onSwitchToCreator }
 }
 
 
-const TIER_STYLE = {
-  'top-rated':   { label: 'Top Rated',   bg: '#D4AF3718', color: '#D4AF37', border: '#D4AF3740' },
-  'next-rated':  { label: 'Next Rated',  bg: '#3b82f618', color: '#3b82f6', border: '#3b82f640' },
-  'fast-rising': { label: 'Fast Rising', bg: '#22c55e18', color: '#22c55e', border: '#22c55e40' },
+// Badge style for a creator's tier, or null when they haven't earned one (→ no badge)
+function tierStyle(value) {
+  const t = getCreatorTier(value)
+  return t ? { label: t.label, bg: t.color + '18', color: t.color, border: t.color + '40' } : null
 }
 
 function TalentMiniCard({ talent }) {
-  const tier = TIER_STYLE[talent.tier] || TIER_STYLE['fast-rising']
+  const tier = tierStyle(talent.tier)
   const { toggle, isFav } = useFavorites()
   const faved = isFav(talent.id)
   return (
@@ -1366,10 +1361,12 @@ function TalentMiniCard({ talent }) {
             <Heart className="w-3.5 h-3.5" fill={faved ? pink : 'none'}
               style={{ color: faved ? pink : '#d1d5db' }} />
           </button>
+          {tier && (
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
             style={{ backgroundColor: tier.bg, color: tier.color, border: `1px solid ${tier.border}` }}>
             {tier.label}
           </span>
+          )}
         </div>
       </div>
       <div className="flex items-center justify-between text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>
@@ -1686,7 +1683,6 @@ function MyCampaignsTab() {
 
   // ── Detail view ──────────────────────────────────────────────────────────────
   if (selected) {
-    const tierColors = { 'fast-rising': { bg: '#f0fdf4', color: '#16a34a' }, 'next-rated': { bg: '#f5f3ff', color: '#7c3aed' }, 'top-rated': { bg: '#fefce8', color: '#d97706' } }
     return (
       <div className="max-w-3xl mx-auto">
         <button onClick={() => setSelected(null)}
@@ -1749,8 +1745,7 @@ function MyCampaignsTab() {
           <div className="space-y-4">
             {applicants.map(app => {
               const c = app.creator || {}
-              const tier = c.tier || 'fast-rising'
-              const tc = tierColors[tier] || tierColors['fast-rising']
+              const tierInfo = getCreatorTier(c.tier)   // null = no tier yet
               return (
                 <div key={app.id} className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff', boxShadow: '0 2px 10px rgba(124,58,237,0.04)' }}>
                   <div className="flex items-start gap-3 mb-3">
@@ -1761,9 +1756,11 @@ function MyCampaignsTab() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
                         {c.handle && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</span>}
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tc.bg, color: tc.color }}>
-                          {tier.replace('-', ' ')}
-                        </span>
+                        {tierInfo && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tierInfo.color + '1a', color: tierInfo.color }}>
+                            {tierInfo.label}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
                         {c.niches?.length > 0 && <span>{c.niches[0]}</span>}
@@ -2045,7 +2042,7 @@ function OverviewTab({ activeOrders, pendingReview, completedOrders, setActiveTa
           avatar: p.avatar_url || null,
           rating: p.avg_rating || 5,
           followers: p.total_followers ? `${Math.round(p.total_followers / 1000)}K` : '—',
-          tier: p.tier || 'fast-rising',
+          tier: p.tier || null,
           from: p.min_price || 0,
         })))
       }
@@ -2775,7 +2772,7 @@ function FavoritesTab() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {favorites.map(talent => {
           const faved = isFav(talent._id || talent.id)
-          const tier = TIER_STYLE[talent.tier] || TIER_STYLE['fast-rising']
+          const tier = tierStyle(talent.tier)
           const talentId = talent._id || talent.id
           const avatarSrc = talent.avatar || talent.avatar_url
           const fallbackSrc = `https://ui-avatars.com/api/?name=${encodeURIComponent(talent.name || 'T')}&background=4c1d95&color=fff&size=48`
@@ -2807,10 +2804,12 @@ function FavoritesTab() {
               </div>
               {/* Tier + niche */}
               <div className="flex items-center gap-2 flex-wrap">
+                {tier && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                   style={{ backgroundColor: tier.bg, color: tier.color, border: `1px solid ${tier.border}` }}>
                   {tier.label}
                 </span>
+                )}
                 {talent.niches?.[0] && (
                   <span className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.5)' }}>{talent.niches[0]}</span>
                 )}

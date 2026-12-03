@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { CREATOR_TIERS, getCreatorTier } from '../lib/creatorTiers'
 import { Link, useNavigate } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { Helmet } from 'react-helmet-async'
@@ -22,11 +23,7 @@ const pink = '#F72585'
 const darkPurple = '#4c1d95'
 const purple = '#7c3aed'
 
-const TIERS = [
-  { value: 'fast-rising', label: 'Fast Rising', color: '#22c55e', diamond: false, desc: 'New & climbing. Entry-level creators building their presence.' },
-  { value: 'next-rated',  label: 'Next',        color: '#a78bfa', diamond: true,  desc: 'Gaining traction. Mid-tier creators with proven engagement.' },
-  { value: 'top-rated',   label: 'Top',         color: '#D4AF37', diamond: true,  desc: 'The elite. High-demand creators brands seek out directly.' },
-]
+const TIERS = CREATOR_TIERS   // filter list: Spark / Rising / Pro / Champion (lib/creatorTiers)
 
 const PLATFORMS = [
   {
@@ -108,7 +105,8 @@ const PLATFORMS = [
 ]
 
 export function TierBadge({ tier }) {
-  const t = TIERS.find(x => x.value === tier) || TIERS[0]
+  const t = getCreatorTier(tier)
+  if (!t) return null   // no tier earned yet
   return (
     <span
       className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0"
@@ -163,7 +161,7 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
   const avatarSrc = talent.avatar_url || talent.avatar
     || `https://ui-avatars.com/api/?name=${encodeURIComponent(talent.name || 'Talent')}&background=4c1d95&color=fff&size=400`
 
-  const tierInfo = TIERS.find(x => x.value === talent.tier) || TIERS[0]
+  const tierInfo = getCreatorTier(talent.tier)   // null = no tier yet → no badge
 
   return (
     <div
@@ -211,11 +209,13 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
         )}
 
         {/* Tier badge */}
+        {tierInfo && (
         <div className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
           style={{ backgroundColor: 'rgba(14,0,32,0.55)', backdropFilter: 'blur(4px)', color: tierInfo.color, border: `1px solid ${tierInfo.color}50` }}>
           {tierInfo.diamond && <svg width="7" height="7" viewBox="0 0 24 24" fill={tierInfo.color}><path d="M12 2L2 9l10 13L22 9z" /></svg>}
           {tierInfo.label}
         </div>
+        )}
 
         {/* Heart */}
         <button onClick={ev => { ev.stopPropagation(); toggle(talent) }}

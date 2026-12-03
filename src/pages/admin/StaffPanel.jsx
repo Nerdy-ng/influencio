@@ -219,7 +219,7 @@ export default function StaffPanel() {
       name: data.full_name || data.company_name || data.handle || 'Unknown',
       handle: data.handle ? '@' + data.handle : '',
       role: ['brand'].includes((data.role||'').toLowerCase()) ? 'Brand' : 'Talent',
-      tier: data.tier || 'fast-rising',
+      tier: data.tier || 'None yet',   // spark / rising / pro / champion
       location: data.location || '—',
       joined: data.created_at ? new Date(data.created_at).toLocaleDateString('en', { day:'numeric', month:'short', year:'numeric' }) : '—',
       socials: [],

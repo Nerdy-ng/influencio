@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { getCreatorTier } from '../lib/creatorTiers'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import {
   ChevronDown, ChevronUp, ChevronRight,
@@ -456,12 +457,7 @@ function CampaignList() {
                             {expandedApps.map(app => {
                               const cr = app.creator || {}
                               const isHired = app.status === 'accepted'
-                              const tierColors = {
-                                'fast-rising': { color: '#4ade80', bg: 'rgba(34,197,94,0.1)'   },
-                                'next-rated':  { color: '#c084fc', bg: 'rgba(124,58,237,0.1)' },
-                                'top-rated':   { color: '#fbbf24', bg: 'rgba(251,191,36,0.1)' },
-                              }
-                              const tc = tierColors[cr.tier] || tierColors['fast-rising']
+                              const tierInfo = getCreatorTier(cr.tier)   // null = no tier yet
                               return (
                                 <div key={app.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 12px', borderRadius: 12, backgroundColor: 'rgba(240,238,255,0.03)', border: '1px solid rgba(240,238,255,0.07)' }}>
                                   {creatorAvatar(cr)
@@ -474,9 +470,9 @@ function CampaignList() {
                                     <Link to={creatorPath({ ...cr, id: cr.id || app.creator_id })} style={{ fontSize: 13, fontWeight: 700, color: D_TEXT, marginBottom: 3, display: 'block' }}>{cr.full_name || 'Creator'}</Link>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                       {cr.niches?.[0] && <span style={{ fontSize: 11, color: D_MUTED }}>{cr.niches[0]}</span>}
-                                      {cr.tier && (
-                                        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 20, backgroundColor: tc.bg, color: tc.color }}>
-                                          {cr.tier.replace('-', ' ')}
+                                      {tierInfo && (
+                                        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 20, backgroundColor: tierInfo.color + '1a', color: tierInfo.color }}>
+                                          {tierInfo.label}
                                         </span>
                                       )}
                                     </div>
@@ -902,12 +898,7 @@ function CampaignPitches({ id }) {
         <div className="space-y-4">
           {filtered.map(app => {
             const c = app.creator || {}
-            const tierColors = {
-              'fast-rising': { bg: '#f0fdf4', color: '#16a34a' },
-              'next-rated':  { bg: '#f5f3ff', color: purple },
-              'top-rated':   { bg: '#fefce8', color: '#d97706' },
-            }
-            const tc = tierColors[c.tier] || tierColors['fast-rising']
+            const tierInfo = getCreatorTier(c.tier)   // null = no tier yet
             const sc = APP_STATUS_COLOR[app.status] ?? '#6366f1'
             const sl = APP_STATUS_LABEL[app.status] ?? 'New'
             const isShortlisted = isSaved(app.creator_id)
@@ -924,9 +915,11 @@ function CampaignPitches({ id }) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tc.bg, color: tc.color }}>
-                        {(c.tier || 'fast-rising').replace('-', ' ')}
-                      </span>
+                      {tierInfo && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tierInfo.color + '1a', color: tierInfo.color }}>
+                          {tierInfo.label}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
                       {c.niches?.length > 0 && <span>{c.niches[0]}</span>}

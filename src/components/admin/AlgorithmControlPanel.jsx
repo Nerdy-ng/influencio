@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Save, RotateCcw, AlertCircle, CheckCircle, Users } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { getCreatorTier } from "../../lib/creatorTiers";
 import { adminDb } from "../../lib/adminDb";
 import {
   calcScore, parseAlgoConfig, validateWeights, ALGO_DEFAULTS, invalidateAlgoCache,
@@ -8,18 +9,16 @@ import {
 } from "../../lib/algoRanking";
 
 const PREVIEW_CREATORS = [
-  { id:'p1', name:'Adaeze Okafor',   initials:'AO', tier:'top-rated',   avgRating:4.9, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
-  { id:'p2', name:'Tunde Bakare',    initials:'TB', tier:'top-rated',   avgRating:4.8, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
-  { id:'p3', name:'Ngozi Nnaji',     initials:'NN', tier:'next-rated',  avgRating:4.7, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
-  { id:'p4', name:'Chiamaka Eze',    initials:'CE', tier:'next-rated',  avgRating:4.5, identityVerified:false, sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
-  { id:'p5', name:'Emeka Obi',       initials:'EO', tier:'fast-rising', avgRating:4.3, identityVerified:false, sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
-  { id:'p6', name:'Sola Adesanya',   initials:'SA', tier:'fast-rising', avgRating:4.1, identityVerified:false, sparkEarned:false, updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p1', name:'Adaeze Okafor',   initials:'AO', tier:'champion',    avgRating:4.9, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p2', name:'Tunde Bakare',    initials:'TB', tier:'champion',    avgRating:4.8, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p3', name:'Ngozi Nnaji',     initials:'NN', tier:'pro',         avgRating:4.7, identityVerified:true,  sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p4', name:'Chiamaka Eze',    initials:'CE', tier:'rising',      avgRating:4.5, identityVerified:false, sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p5', name:'Emeka Obi',       initials:'EO', tier:'spark',       avgRating:4.3, identityVerified:false, sparkEarned:true,  updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
+  { id:'p6', name:'Sola Adesanya',   initials:'SA', tier:null,          avgRating:4.1, identityVerified:false, sparkEarned:false, updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
   { id:'p7', name:'Amara Nwachukwu', initials:'AN', tier:null,          avgRating:3.8, identityVerified:false, sparkEarned:false, updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-30*86400000).toISOString() },
   { id:'p8', name:'Biodun Alabi',    initials:'BA', tier:null,          avgRating:0,   identityVerified:false, sparkEarned:false, updatedAt:new Date().toISOString(), createdAt:new Date(Date.now()-15*86400000).toISOString() },
 ]
 
-const TIER_LABEL = { 'top-rated':'Top Rated', 'next-rated':'Next Rated', 'fast-rising':'Fast Rising' }
-const TIER_COLOR = { 'top-rated':'#D4AF37', 'next-rated':'#a78bfa', 'fast-rising':'#22c55e' }
 
 const SIGNAL_META = [
   { key:'rating',   label:'Avg Rating',       desc:'Trigger-maintained from collab completions',   min:0, max:60 },
@@ -318,8 +317,8 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-gray-900 truncate">{c.name}</p>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                      <span className="text-xs font-bold" style={{ color: TIER_COLOR[c.tier] ?? '#9ca3af' }}>
-                        {TIER_LABEL[c.tier] ?? 'New'}
+                      <span className="text-xs font-bold" style={{ color: getCreatorTier(c.tier)?.color ?? '#9ca3af' }}>
+                        {getCreatorTier(c.tier)?.label ?? 'No tier yet'}
                       </span>
                       {c.identityVerified && <span className="text-xs text-sky-500 font-semibold">✓ Verified</span>}
                       {c.sparkEarned && <span className="text-xs text-amber-500 font-semibold">⚡ Spark</span>}

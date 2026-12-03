@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { getCreatorTier, tierAtLeast } from '../lib/creatorTiers'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
@@ -43,18 +44,13 @@ function formatFollowers(n) {
   return String(n)
 }
 
-const TIERS = {
-  'fast-rising': { label: 'Fast Rising', color: '#22c55e', bg: '#22c55e18' },
-  'next-rated': { label: 'Next Rated', color: '#3b82f6', bg: '#3b82f618' },
-  'top-rated': { label: 'Top Rated', color: '#D4AF37', bg: '#D4AF3718' },
-}
-
 function TierBadge({ tier, size = 'sm' }) {
-  const t = TIERS[tier] || TIERS['fast-rising']
+  const t = getCreatorTier(tier)
+  if (!t) return null   // no tier earned yet
   return (
     <span
       className={`font-bold rounded-full px-2.5 py-1 border ${size === 'sm' ? 'text-xs' : 'text-sm'}`}
-      style={{ backgroundColor: t.bg, color: t.color, borderColor: t.color + '40' }}
+      style={{ backgroundColor: t.color + '18', color: t.color, borderColor: t.color + '40' }}
     >
       {t.label}
     </span>
@@ -86,7 +82,7 @@ const MOCK_CREATOR = {
   name: 'Adaeze Okafor',
   handle: 'adaeze_glam',
   location: 'Lagos',
-  tier: 'top-rated',
+  tier: 'champion',
   avgRating: 4.9,
   totalFollowers: 280000,
   avgEngagement: 4.2,
@@ -391,9 +387,9 @@ function QuickStats({ talent: c }) {
     })
   }, [c._id, c.id])
 
-  // Derive response rate: top-rated = 98%, next-rated = 95%, fast-rising = 90%
-  const responseRate = c.tier === 'top-rated' ? '98%' : c.tier === 'next-rated' ? '95%' : '90%'
-  const isVerified = c.tier === 'top-rated' || c.tier === 'next-rated' || (c.completedCampaigns || 0) >= 5
+  // Derive response rate: champion = 98%, rising/pro = 95%, otherwise 90%
+  const responseRate = c.tier === 'champion' ? '98%' : tierAtLeast(c.tier, 'rising') ? '95%' : '90%'
+  const isVerified = tierAtLeast(c.tier, 'rising') || (c.completedCampaigns || 0) >= 5
 
   return (
     <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
@@ -461,7 +457,7 @@ function QuickStats({ talent: c }) {
 
 // ── Verified badge ──────────────────────────────────────────────────────────
 function VerifiedBadge({ tier, campaigns }) {
-  const isVerified = tier === 'top-rated' || tier === 'next-rated' || (campaigns || 0) >= 5
+  const isVerified = tierAtLeast(tier, 'rising') || (campaigns || 0) >= 5
   if (!isVerified) return null
   return (
     <span className="relative group inline-flex items-center">
