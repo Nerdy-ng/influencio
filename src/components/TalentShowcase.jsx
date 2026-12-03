@@ -131,6 +131,7 @@ function TalentCard({ c, onPlay }) {
           aria-hidden="true"
           tabIndex={-1}
           allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
           onLoad={() => setTimeout(() => setPreviewReady(true), 600)}
           className="absolute top-0 left-1/2 border-0 pointer-events-none transition-opacity duration-500"
           // 16:9 at the card's 380px height = 676px wide, centred over the 220px card
