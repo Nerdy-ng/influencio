@@ -103,66 +103,67 @@ const MOCK_CREATOR = {
   ],
 }
 
-// ── Default rate card (mirrors mobile's CreatorProfileScreen.tsx fallback) ───
-const DEFAULT_CONTENT_TYPES = [
-  { id: 'influencer', label: 'Influencer Post', icon: 'megaphone', color: '#F72585', desc: 'Creator posts on their social channels', enabled: true },
-  { id: 'ugc', label: 'UGC Content', icon: 'camera', color: '#7c3aed', desc: 'Creator delivers content for you to post', enabled: true },
-]
-
-const DEFAULT_DURATIONS = [
-  { id: 'd1', label: 'Up to 30s',   price: 20000  },
-  { id: 'd2', label: '31s – 60s',   price: 35000  },
-  { id: 'd3', label: '1 – 3 mins',  price: 55000  },
-  { id: 'd4', label: '3 – 10 mins', price: 90000  },
-  { id: 'd5', label: '10+ mins',    price: 150000 },
-]
-
-const DEFAULT_PLATFORMS = [
-  { id: 'instagram', label: 'Instagram', color: '#E4405F', enabled: true,  fee: 20000 },
-  { id: 'tiktok',    label: 'TikTok',    color: '#010101', enabled: true,  fee: 15000 },
-  { id: 'youtube',   label: 'YouTube',   color: '#FF0000', enabled: true,  fee: 40000 },
-  { id: 'x',         label: 'X',         color: '#1DA1F2', enabled: false, fee: 10000 },
-  { id: 'facebook',  label: 'Facebook',  color: '#1877F2', enabled: false, fee: 10000 },
-]
-
-const DEFAULT_ADDONS = [
-  { id: 'script', label: 'Script Writing', desc: 'Creator researches & writes the full script', color: '#3b82f6', enabled: true, price: 20000 },
-]
-
 // ── Rate Card ordering widget ─────────────────────────────────────────────────
+// Shows ONLY prices the creator saved on their own rate card. There is no fallback price list:
+// a creator who hasn't set their rates gets a "not set yet" note instead of made-up numbers.
 function RateCardOrder({ talent, isPreview, navigate }) {
   const creatorId = talent._id || talent.id
 
-  const [contentTypes, setContentTypes] = useState(DEFAULT_CONTENT_TYPES)
-  const [durationOptions, setDurationOptions] = useState(DEFAULT_DURATIONS)
-  const [platformOptions, setPlatformOptions] = useState(DEFAULT_PLATFORMS.filter(p => p.enabled))
-  const [addonOptions, setAddonOptions] = useState(DEFAULT_ADDONS)
+  const [status, setStatus] = useState('loading')   // 'loading' | 'ready' | 'none'
+  const [contentTypes, setContentTypes] = useState([])
+  const [durationOptions, setDurationOptions] = useState([])
+  const [platformOptions, setPlatformOptions] = useState([])
+  const [addonOptions, setAddonOptions] = useState([])
 
-  const [selectedType, setSelectedType] = useState(DEFAULT_CONTENT_TYPES[0].id)
-  const [selectedDuration, setSelectedDuration] = useState(DEFAULT_DURATIONS[0].id)
-  const [selectedPlatforms, setSelectedPlatforms] = useState(['instagram'])
+  const [selectedType, setSelectedType] = useState('')
+  const [selectedDuration, setSelectedDuration] = useState('')
+  const [selectedPlatforms, setSelectedPlatforms] = useState([])
   const [activeAddons, setActiveAddons] = useState([])
 
   useEffect(() => {
-    if (!creatorId) return
+    if (!creatorId) { setStatus('none'); return }
     let cancelled = false
+    setStatus('loading')
     ;(async () => {
       const { data } = await supabase
         .from('rate_cards')
         .select('*')
         .eq('creator_id', creatorId)
         .maybeSingle()
-      if (!data || cancelled) return
-      const types = (data.content_types || []).filter(t => t.enabled)
-      const platforms = (data.platforms || []).filter(p => p.enabled)
-      const addons = (data.addons || []).filter(a => a.enabled)
-      if (types.length) { setContentTypes(types); setSelectedType(types[0].id) }
-      if (data.durations?.length) { setDurationOptions(data.durations); setSelectedDuration(data.durations[0].id) }
-      if (platforms.length) { setPlatformOptions(platforms); setSelectedPlatforms([platforms[0].id]) }
+      if (cancelled) return
+      const priced = (n) => Number(n) > 0
+      const types = (data?.content_types || []).filter(t => t?.enabled)
+      const durations = (data?.durations || []).filter(d => d && priced(d.price))
+      const platforms = (data?.platforms || []).filter(p => p?.enabled && priced(p.fee))
+      const addons = (data?.addons || []).filter(a => a?.enabled && priced(a.price))
+      if (!types.length || !durations.length) { setStatus('none'); return }
+      setContentTypes(types); setSelectedType(types[0].id)
+      setDurationOptions(durations); setSelectedDuration(durations[0].id)
+      setPlatformOptions(platforms); setSelectedPlatforms(platforms.length ? [platforms[0].id] : [])
       setAddonOptions(addons)
+      setStatus('ready')
     })()
     return () => { cancelled = true }
   }, [creatorId])
+
+  if (status !== 'ready') {
+    return (
+      <div className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-brand-lav">
+          <h2 className="font-bold" style={{ color: '#0F0020' }}>Rate Card</h2>
+        </div>
+        <div className="p-5">
+          {status === 'loading'
+            ? <div className="flex justify-center py-6"><div className="w-5 h-5 rounded-full border-2 border-purple-300 border-t-purple-600 animate-spin" /></div>
+            : <p className="text-sm" style={{ color: 'rgba(15,0,32,0.5)' }}>
+                {isPreview
+                  ? "You haven't set your rates yet. Add your prices on your Rate Card so brands can see them."
+                  : "This creator hasn't set their rates yet. Message them or send a brief to agree a price."}
+              </p>}
+        </div>
+      </div>
+    )
+  }
 
   const isInfluencer = selectedType === 'influencer'
   const durationItem = durationOptions.find(d => d.id === selectedDuration) || durationOptions[0]
@@ -257,7 +258,7 @@ function RateCardOrder({ talent, isPreview, navigate }) {
         </div>
 
         {/* Platforms (influencer only) */}
-        {isInfluencer && (
+        {isInfluencer && platformOptions.length > 0 && (
           <div>
             <p className="text-xs font-bold uppercase tracking-wide mb-1" style={{ color: 'rgba(15,0,32,0.4)' }}>Where should they post?</p>
             <p className="text-[11px] mb-2.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Each platform adds its posting fee on top of production</p>

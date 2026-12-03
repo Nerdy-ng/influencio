@@ -64,7 +64,7 @@ export function useCreatorSearch() {
           .select('creator_id, durations')
           .in('creator_id', creatorIds)
         ;(rateCards || []).forEach(rc => {
-          const prices = (rc.durations || []).map(d => d.price).filter(p => typeof p === 'number')
+          const prices = (rc.durations || []).map(d => Number(d?.price)).filter(p => p > 0)   // blank (₦0) prices aren't real rates
           if (prices.length) cheapestByCreator[rc.creator_id] = Math.min(...prices)
         })
       }
