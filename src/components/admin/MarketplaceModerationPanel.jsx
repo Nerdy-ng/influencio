@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
-import { adminDb, attachProfiles } from "../../lib/adminDb";
+import { adminDb, attachProfiles, adminUpdateProfile } from "../../lib/adminDb";
 import { Store, RotateCcw, Search, EyeOff, Eye, Flag, Trash2, CheckSquare } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -97,9 +96,9 @@ export default function MarketplaceModerationPanel({ showToast, auditLog }) {
     if (item._type === "rate_card") {
       await adminDb.from("rate_cards").update({ hidden: !item.hidden }).eq("id", item.id);
     } else if (item._type === "portfolio") {
-      saveProfile(item.userId, { portfolio_hidden: !item.hidden });
+      adminUpdateProfile(item.userId, { portfolio_hidden: !item.hidden });
     } else if (item._type === "bio") {
-      saveProfile(item.userId, { bio_hidden: !item.hidden });
+      adminUpdateProfile(item.userId, { bio_hidden: !item.hidden });
     }
     auditLog?.(item.hidden ? "show_content" : "hide_content", item._type, item.id, item.name);
     showToast(item.hidden ? "Content restored" : "Content hidden");

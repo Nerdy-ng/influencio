@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
-import { adminDb } from "../../lib/adminDb";
+import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
 import { Gift, RotateCcw, Search, AlertTriangle, Ban, ChevronDown } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -53,7 +52,7 @@ export default function ReferralManagementPanel({ showToast, auditLog }) {
 
   async function toggleDisable(userId, currentlyDisabled, name) {
     setBusy(userId);
-    saveProfile(userId, { referral_disabled: !currentlyDisabled });
+    adminUpdateProfile(userId, { referral_disabled: !currentlyDisabled });
     auditLog?.(currentlyDisabled ? "enable_referral" : "disable_referral", "profile", userId, name);
     showToast(currentlyDisabled ? "Referral re-enabled" : "Referral program disabled for this user");
     load();
@@ -63,7 +62,7 @@ export default function ReferralManagementPanel({ showToast, auditLog }) {
   async function adjustReward() {
     if (!selected || !adjustAmount) return;
     setBusy(selected.id);
-    saveProfile(selected.id, { referral_reward: Number(adjustAmount) });
+    adminUpdateProfile(selected.id, { referral_reward: Number(adjustAmount) });
     showToast(`Reward adjusted to ${fmtMoney(adjustAmount)}`);
     setAdjustModal(false); setAdjustAmount("");
     load();

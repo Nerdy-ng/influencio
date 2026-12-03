@@ -78,6 +78,14 @@ export const adminDb = {
   from: table => new AdminQuery(table),
 }
 
+// Admin/manager write to ANOTHER user's profile (verify, suspend, restrict, grant pitches, …).
+// Goes through admin-db (admin session + role checked server-side, write audit-logged).
+// Never use saveProfile() here: that is the signed-in user's own-row upsert, which RLS rejects
+// for other users — those admin writes were being silently dropped.
+export function adminUpdateProfile(userId, fields) {
+  return adminDb.from('profiles').update(fields).eq('id', userId)
+}
+
 // Some tables (collabs, rate_cards) have no foreign key to profiles, so PostgREST embeds
 // like `creator:profiles!creator_id(...)` fail. Fetch the profiles separately instead:
 //   await attachProfiles(rows, 'creator_id', 'creator', 'full_name, handle')

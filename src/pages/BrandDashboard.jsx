@@ -21,7 +21,7 @@ import { useFeatureEnabled } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
-import { saveProfile } from '../lib/profile'
+import { saveProfile, getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
@@ -2437,7 +2437,7 @@ function WalletTab() {
 
   async function reload(uid) {
     const [profileRes, collabsRes, topupsRes] = await Promise.all([
-      supabase.from('profiles').select('wallet_balance').eq('id', uid).single(),
+      getMyPrivateProfile(),  // own wallet_balance (owner-only) via RPC
       supabase.from('collabs')
         .select('id, total_amount, payment_status, content_type, created_at, creator_id')   // collabs.creator_id → auth.users: no profiles join
         .eq('brand_id', uid)
@@ -2911,7 +2911,12 @@ function SettingsTab() {
             creators: new Set(data.map(c => c.creator_id)).size,
           })
         })
-      const { data: profile } = await supabase.from('profiles').select('company_name, owner_name, industry, website, full_name').eq('id', user.id).maybeSingle()
+      // Public fields from the table; own website (owner-only) via get_my_private_profile()
+      const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
+        supabase.from('profiles').select('company_name, owner_name, industry, full_name').eq('id', user.id).maybeSingle(),
+        getMyPrivateProfile(),
+      ])
+      const profile = profilePub ? { ...profilePub, website: profilePriv?.website ?? null } : null
       const meta = user.user_metadata || {}
       setForm({
         companyName: profile?.company_name || meta.brand_name || meta.full_name || '',
@@ -2964,7 +2969,7 @@ function SettingsTab() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not signed in')
       const [{ data: profile }, { data: notifications }, { data: collabs }] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        getMyFullProfile(user.id).then(data => ({ data })),  // public + own private fields (no select('*'))
         supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
         supabase.from('collabs').select('*').eq('brand_id', user.id).order('created_at', { ascending: false }),
       ])

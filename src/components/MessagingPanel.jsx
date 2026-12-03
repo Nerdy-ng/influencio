@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { getMyPrivateProfile } from '../lib/profile'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -324,7 +325,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   const [userType, setUserType] = useState(userTypeProp)
   useEffect(() => {
     if (!userId) return
-    supabase.from('profiles').select('active_workspace').eq('id', userId).maybeSingle()
+    // active_workspace is owner-only: the signed-in user's own value via get_my_private_profile()
+    getMyPrivateProfile()
       .then(({ data }) => {
         const ws = data?.active_workspace
         if (ws === 'brand')   setUserType('brand')

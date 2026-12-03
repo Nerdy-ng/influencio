@@ -838,7 +838,10 @@ export default function TalentProfilePage() {
       try {
         // Detect UUID vs handle to avoid Postgres cast error on the id column
         const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profileId)
-        const query = supabase.from('profiles').select('*')
+        // Public columns only (security Phase 1) — exactly what the page renders below.
+        const query = supabase.from('profiles').select(
+          'id, full_name, handle, location, bio, avatar_url, niches, tier, avg_rating, '
+          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio')
         // Stored handles aren't normalised (some have a leading "@" or a trailing space, which
         // browsers drop from links), so match the common variants of a handle link.
         const h = String(profileId).trim().replace(/^@/, '')

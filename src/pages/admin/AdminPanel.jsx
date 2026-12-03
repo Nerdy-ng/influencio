@@ -63,8 +63,7 @@ import { LOGO_SLOTS, getLogo, uploadLogoFile, removeLogoFromDB } from "../../lib
 import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue, KEYS as SETTING_KEYS } from "../../lib/siteSettings";
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
-import { adminDb } from "../../lib/adminDb";
-import { saveProfile } from "../../lib/profile";
+import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -1114,7 +1113,7 @@ export default function AdminPanel() {
     const { profile, amount, reason } = pitchAdjust
     const current = profile.extra_pitches || 0
     const newTotal = Math.max(0, current + Number(amount))
-    await saveProfile(profile.id, { extra_pitches: newTotal })
+    await adminUpdateProfile(profile.id, { extra_pitches: newTotal })
     await adminDb.from('notifications').insert({
       user_id: profile.id,
       title:   'Pitches added to your account',
@@ -1213,10 +1212,10 @@ export default function AdminPanel() {
     const item = approvals.find((a) => a.id === id);
     if (action === 'approved' && item) {
       if (item.type === 'Verify Talent' && item.targetId) {
-        await saveProfile(item.targetId, { verified: true })
+        await adminUpdateProfile(item.targetId, { verified: true })
         setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, verified: true } : u))
       } else if (item.type === 'Suspend User' && item.targetId) {
-        await saveProfile(item.targetId, { status: 'suspended' })
+        await adminUpdateProfile(item.targetId, { status: 'suspended' })
         setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, status: 'suspended' } : u))
       } else if (item.type === 'Process Refund') {
         showToast(`Refund initiated for ${item.target}.`, 'info')
@@ -1236,7 +1235,7 @@ export default function AdminPanel() {
       message: "Are you sure you want to permanently ban this user? This action cannot be undone.",
       onConfirm: async () => {
         setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "banned" } : u));
-        await saveProfile(userId, { status: 'banned' })
+        await adminUpdateProfile(userId, { status: 'banned' })
         auditLog('ban_user', 'user', userId, target?.name);
         setConfirmModal(null);
         showToast("User has been banned.");
@@ -1248,7 +1247,7 @@ export default function AdminPanel() {
     const user = users.find(u => u.id === userId)
     const newStatus = user?.status === "suspended" ? "active" : "suspended"
     setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: newStatus } : u));
-    await saveProfile(userId, { status: newStatus })
+    await adminUpdateProfile(userId, { status: newStatus })
     auditLog(newStatus === 'suspended' ? 'suspend_user' : 'unsuspend_user', 'user', userId, user?.name);
     showToast("User status updated.");
   };
@@ -1256,14 +1255,14 @@ export default function AdminPanel() {
   const handleVerifyUser = async (userId) => {
     const target = users.find(u => u.id === userId);
     setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, verified: true } : u));
-    await saveProfile(userId, { verified: true })
+    await adminUpdateProfile(userId, { verified: true })
     auditLog('verify_user', 'user', userId, target?.name);
     showToast("User verified successfully.");
   };
 
   const handleSaveUser = async () => {
     setUsers(prev => prev.map(u => u.id === editUser.id ? editUser : u));
-    await saveProfile(editUser.id, {
+    await adminUpdateProfile(editUser.id, {
       full_name: editUser.name,
       location: editUser.location,
       status: editUser.status,
@@ -1279,7 +1278,7 @@ export default function AdminPanel() {
       title: "Delete Account",
       message: `Permanently delete ${target?.name}'s account? This sets their profile to deleted and cannot be undone.`,
       onConfirm: async () => {
-        await saveProfile(userId, { status: 'deleted' });
+        await adminUpdateProfile(userId, { status: 'deleted' });
         setUsers(prev => prev.filter(u => u.id !== userId));
         auditLog('delete_user', 'user', userId, target?.name);
         setConfirmModal(null);
@@ -1301,7 +1300,7 @@ export default function AdminPanel() {
 
   const handleForceLogout = async (userId) => {
     const target = users.find(u => u.id === userId);
-    await saveProfile(userId, { force_logout_at: new Date().toISOString() });
+    await adminUpdateProfile(userId, { force_logout_at: new Date().toISOString() });
     auditLog('force_logout', 'user', userId, target?.name);
     showToast(`${target?.name} will be logged out on next app open.`);
   };
@@ -1310,7 +1309,7 @@ export default function AdminPanel() {
     const target = users.find(u => u.id === userId);
     const current = target?._raw?.restrictions || {};
     const updated = { ...current, [key]: !current[key] };
-    await saveProfile(userId, { restrictions: updated });
+    await adminUpdateProfile(userId, { restrictions: updated });
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, _raw: { ...u._raw, restrictions: updated } } : u));
     auditLog('toggle_restriction', 'user', userId, target?.name, { key, value: updated[key] });
     showToast(`${key} ${updated[key] ? "disabled" : "enabled"} for ${target?.name}`);

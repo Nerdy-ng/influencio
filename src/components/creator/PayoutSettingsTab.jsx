@@ -6,6 +6,7 @@ import {
   ShieldCheck, Building2, CreditCard, Lock, Edit3, HelpCircle,
   Clock, Wallet, Mail, Hash, Eye, EyeOff,
 } from 'lucide-react'
+import { getMyPrivateProfile } from '../../lib/profile'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
@@ -77,7 +78,7 @@ export default function PayoutSettingsTab() {
     ;(async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setLoadingAccounts(false); return }
-      const { data } = await supabase.from('profiles').select('payout_accounts').eq('id', user.id).single()
+      const { data } = await getMyPrivateProfile()  // own payout accounts (owner-only) via RPC
       if (data?.payout_accounts) setAccounts(data.payout_accounts)
       setLoadingAccounts(false)
     })()

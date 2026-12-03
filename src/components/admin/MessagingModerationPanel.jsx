@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { adminDb } from "../../lib/adminDb";
-import { saveProfile } from "../../lib/profile";
+import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
 import {
   MessageSquare, Search, RotateCcw, Flag, ShieldOff, ShieldCheck,
   Trash2, Lock, AlertTriangle, Send, Shield,
@@ -221,7 +220,7 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
     const { data: p } = await adminDb.from("profiles").select("restrictions").eq("id", userId).single();
     const r = p?.restrictions || {};
     r.messaging = !isCurrentlyBlocked;
-    saveProfile(userId, { restrictions: r });
+    adminUpdateProfile(userId, { restrictions: r });
     auditLog?.(isCurrentlyBlocked ? "unblock_messaging" : "block_messaging", "profile", userId, displayName);
     showToast(isCurrentlyBlocked ? "Messaging restored" : "Messaging blocked");
     load();

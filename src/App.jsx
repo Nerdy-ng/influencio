@@ -9,6 +9,7 @@ import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
 import CreatorBottomNav from './components/CreatorBottomNav'
 import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
+import { getMyRoutingProfile } from './lib/profile'
 
 // Wraps React.lazy so that a stale-chunk 404 (after a Vercel redeploy) silently
 // reloads the page once instead of showing the ErrorBoundary. A sessionStorage flag
@@ -250,11 +251,8 @@ export default function App() {
               navigate(completeUrl, { replace: true })
             } else if (serverRole) {
               // Existing user: route via server-authoritative profile capabilities
-              const { data: profile } = await supabase
-                .from('profiles')
-                .select('active_workspace, has_brand_access, has_creator_access')
-                .eq('id', session.user.id)
-                .maybeSingle()
+              // active_workspace is owner-only: read via get_my_private_profile() (getMyRoutingProfile)
+              const profile = await getMyRoutingProfile(session.user.id)
               const dest = resolveWorkspaceDestination(profile, serverRole)
               if (dest.workspace) localStorage.setItem('brandiór_workspace', dest.workspace)
               localStorage.setItem('brandiór_role', dest.role)
@@ -277,11 +275,8 @@ export default function App() {
                 sessionStorage.setItem('brandiór_completing', completeUrl)
                 navigate(completeUrl, { replace: true })
               } else {
-                const { data: profile } = await supabase
-                  .from('profiles')
-                  .select('active_workspace, has_brand_access, has_creator_access')
-                  .eq('id', session.user.id)
-                  .maybeSingle()
+                // active_workspace is owner-only: read via get_my_private_profile() (getMyRoutingProfile)
+                const profile = await getMyRoutingProfile(session.user.id)
                 const dest = resolveWorkspaceDestination(profile, metaRole)
                 if (dest.workspace) localStorage.setItem('brandiór_workspace', dest.workspace)
                 localStorage.setItem('brandiór_role', dest.role)
@@ -308,11 +303,8 @@ export default function App() {
           const hasWorkspace = !!localStorage.getItem('brandiór_workspace')
           if (!hasRole || !hasWorkspace) {
             // Fetch profile to populate role and/or workspace if missing
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('active_workspace, has_brand_access, has_creator_access, role')
-              .eq('id', session.user.id)
-              .maybeSingle()
+            // active_workspace is owner-only: read via get_my_private_profile() (getMyRoutingProfile)
+            const profile = await getMyRoutingProfile(session.user.id)
             if (!hasRole) {
               const dest = resolveWorkspaceDestination(profile, metaRole)
               if (!profile && !metaRole) {

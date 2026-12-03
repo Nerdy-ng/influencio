@@ -6,6 +6,7 @@ import {
   ShieldCheck, Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
   CreditCard, CheckCircle, Loader2, X, Clock, ChevronRight,
 } from 'lucide-react'
+import { getMyPrivateProfile } from '../../lib/profile'
 
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -93,7 +94,12 @@ export default function TransactionsTab() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setTxLoading(false); setRubiesLoading(false); return }
       setTxUser(user)
-      const { data: prof } = await supabase.from('profiles').select('full_name, role, payout_accounts, identity_verified').eq('id', user.id).maybeSingle()
+      // Public fields from the table; payout accounts (owner-only) via get_my_private_profile()
+      const [{ data: pub }, { data: priv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, role, identity_verified').eq('id', user.id).maybeSingle(),
+        getMyPrivateProfile(),
+      ])
+      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null } : null
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
       if (prof?.payout_accounts) {

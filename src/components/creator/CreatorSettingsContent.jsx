@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import AvailabilityToggle from './AvailabilityToggle'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { getMyFullProfile } from '../../lib/profile'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -453,7 +454,7 @@ export default function CreatorSettingsContent() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not signed in')
       const [{ data: profileRow }, { data: notifications }, { data: collabs }] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        getMyFullProfile(user.id).then(data => ({ data })),  // public + own private fields (no select('*'))
         supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
         supabase.from('collabs').select('*').eq('creator_id', user.id).order('created_at', { ascending: false }),
       ])

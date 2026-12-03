@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { ShieldCheck, Loader2, AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import SecretNumberInput from './SecretNumberInput'
+import { getMyPrivateProfile } from '../../lib/profile'
 
 const darkPurple = '#4c1d95'
 
@@ -26,7 +27,7 @@ export default function IdentityVerificationCard() {
         if (!user) return
         const [{ data: kycData }, { data: profData }, { data: legal }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('phone').eq('id', user.id).maybeSingle(),
+          getMyPrivateProfile(),  // own phone (owner-only) via RPC
           // Legal name: only a name the provider already verified for this user (written by
           // rubies-create-wallet / rubies-kyc on success). The Brandior display name
           // (profiles.full_name) and Google/Auth metadata are NOT a legal name and are never used.

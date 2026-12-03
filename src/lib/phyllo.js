@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { getMyPrivateProfile } from './profile'
 
 // Phyllo work platform IDs (staging + production)
 export const PHYLLO_PLATFORMS = {
@@ -19,11 +20,9 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
 
   // Check if we already stored the phyllo_user_id in DB
   try {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('phyllo_user_id')
-      .eq('id', supabaseUserId)
-      .maybeSingle()
+    // Owner-only field: read via get_my_private_profile() (always the signed-in user, which is
+    // the only caller of this helper — TalentDashboard passes user.id).
+    const { data: profile } = await getMyPrivateProfile()
 
     if (profile?.phyllo_user_id) {
       localStorage.setItem('brandior_phyllo_user_id', profile.phyllo_user_id)

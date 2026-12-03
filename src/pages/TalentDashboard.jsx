@@ -19,6 +19,7 @@ import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import { supabase } from '../lib/supabase'
+import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
@@ -486,7 +487,7 @@ function MyPitchesTab({ setActiveTab }) {
     const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0)
     const [settingsRes, profileRes, countRes] = await Promise.all([
       supabase.from('site_settings').select('value').eq('key', 'app_config').single(),
-      supabase.from('profiles').select('extra_pitches, rubies_account_number, kyc_verified').eq('id', uid).single(),
+      getMyPrivateProfile(),  // own owner-only fields via RPC (security Phase 1)
       supabase.from('job_applications').select('id', { count: 'exact', head: true })
         .eq('creator_id', uid).gte('created_at', start.toISOString()),
     ])
@@ -2406,7 +2407,7 @@ export default function TalentDashboard() {
         // (migration not yet applied) cannot break KYC form pre-population.
         const [{ data: kycData }, { data: profData }, { data: badgeData }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('full_name, phone, identity_verified').eq('id', user.id).maybeSingle(),
+          supabase.from('profiles').select('full_name, identity_verified').eq('id', user.id).maybeSingle(),  // phone was selected but unused
           supabase.from('profiles').select('identifyorg_verified').eq('id', user.id).maybeSingle(),
         ])
         setKycSubmission(kycData || null)
@@ -2455,7 +2456,7 @@ export default function TalentDashboard() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not signed in')
       const [{ data: profileRow }, { data: notifications }, { data: collabs }] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        getMyFullProfile(user.id).then(data => ({ data })),  // public + own private fields (no select('*'))
         supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
         supabase.from('collabs').select('*').eq('creator_id', user.id).order('created_at', { ascending: false }),
       ])
@@ -2623,7 +2624,12 @@ export default function TalentDashboard() {
         socials: toSocialList(m.socials),
       }))
       // Load portfolio, avatar, and tier from profiles table
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, socials, available_for_hire').eq('id', user.id).single()
+      // Public fields from the table; own socials (owner-only) via get_my_private_profile()
+      const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire').eq('id', user.id).single(),
+        getMyPrivateProfile(),
+      ])
+      const profileRow = profilePub ? { ...profilePub, socials: profilePriv?.socials ?? null } : null
       // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
       // is only a fallback when the profile name is empty — so saving settings never copies
       // the Google name over the creator's chosen name.
@@ -4563,7 +4569,12 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setTxLoading(false); setRubiesLoading(false); return }
       setTxUser(user)
-      const { data: prof } = await supabase.from('profiles').select('full_name, role, payout_accounts, identity_verified, identifyorg_verified').eq('id', user.id).maybeSingle()
+      // Public fields from the table; payout accounts (owner-only) via get_my_private_profile()
+      const [{ data: pub }, { data: priv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, role, identity_verified, identifyorg_verified').eq('id', user.id).maybeSingle(),
+        getMyPrivateProfile(),
+      ])
+      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null } : null
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
       setIdentifyorgVerifiedTx(prof?.identifyorg_verified ?? false)
@@ -5944,7 +5955,7 @@ function PayoutSettingsTab() {
     ;(async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setLoadingAccounts(false); return }
-      const { data } = await supabase.from('profiles').select('payout_accounts').eq('id', user.id).single()
+      const { data } = await getMyPrivateProfile()  // own payout accounts (owner-only) via RPC
       if (data?.payout_accounts) setAccounts(data.payout_accounts)
       setLoadingAccounts(false)
     })()

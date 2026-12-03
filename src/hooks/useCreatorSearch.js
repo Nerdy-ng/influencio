@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { toSocialList } from '../lib/socials'
 import { supabase } from '../lib/supabase'
 import { rankCreators, loadAlgoConfig, rankingFieldsFromProfile } from '../lib/algoRanking'
 import {
@@ -7,6 +6,13 @@ import {
 } from '../lib/creatorFilters'
 
 export { PAGE_SIZE }
+
+// Everything the Find Creators cards, filters and ranking read — public profile columns only.
+// Social accounts are not included: brands must contact creators through Brandior.
+const CREATOR_SEARCH_COLUMNS = 'id, full_name, handle, location, bio, avatar_url, creator_avatar_url, '
+  + 'niches, platforms, content_types, languages, tier, avg_rating, total_followers, avg_engagement, '
+  + 'completed_campaigns, identity_verified, spark_earned, updated_at, created_at, min_price, '
+  + 'available_for_hire, gender, age, featured_video, portfolio'
 
 export function useCreatorSearch() {
   const [talents, setTalents] = useState([])
@@ -39,7 +45,8 @@ export function useCreatorSearch() {
       // Ranking settings from Admin → Algorithm Control (cached after the first load). Awaited so
       // the first page load already uses them instead of racing the defaults.
       const algoConfig = await loadAlgoConfig(supabase)
-      let query = supabase.from('profiles').select('*').eq('has_creator_access', true)
+      // Public columns only (security Phase 1) — never select('*') on another user's profile.
+      let query = supabase.from('profiles').select(CREATOR_SEARCH_COLUMNS).eq('has_creator_access', true)
 
       if (availableOnly)           query = query.eq('available_for_hire', true)
       if (selectedTiers.length)    query = query.in('tier', selectedTiers)
@@ -93,7 +100,6 @@ export function useCreatorSearch() {
         gender: p.gender,
         age: p.age,
         featuredVideo: p.featured_video,
-        socials: toSocialList(p.socials),  // accepts legacy array or manual handle map
       }))
 
       // Client-side filters (not supported as Supabase array operators)

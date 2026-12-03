@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { saveProfile } from "../../lib/profile";
 import { supabase } from "../../lib/supabase";
-import { adminDb } from "../../lib/adminDb";
+import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
 import { Shield, RotateCcw, Search, AlertTriangle, Ban, Eye } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -100,7 +99,7 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
 
   async function banUser(userId, name) {
     setBusy(userId);
-    saveProfile(userId, { status: "banned" });
+    adminUpdateProfile(userId, { status: "banned" });
     auditLog?.("ban_user", "profile", userId, name);
     showToast(`${name} banned`);
     load();

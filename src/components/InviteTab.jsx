@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
-import { saveProfile } from '../lib/profile'
+import { getMyReferralCode } from '../lib/profile'
 import { useFeatureEnabled } from '../lib/siteSettings'
 
 const purple     = '#7c3aed'
@@ -59,15 +59,10 @@ function InviteTabContent({ userType }) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setLoadingRef(false); return }
 
-      // Load or generate referral code
-      let { data: prof } = await supabase.from('profiles').select('referral_code').eq('id', user.id).single()
-      let code = prof?.referral_code
-      if (!code) {
-        const prefix = isTalent ? 'CR' : 'BR'
-        code = `BRANDIOR-${prefix}-${user.id.replace(/-/g,'').slice(0,6).toUpperCase()}`
-        await saveProfile(user.id, { referral_code: code })
-      }
-      setReferralCode(code)
+      // Referral code is owned by the database: returns the stored code, or generates a unique one
+      // on first use (ensure_my_referral_code). Never generated or written by the browser.
+      const code = await getMyReferralCode()
+      if (code) setReferralCode(code)
 
       // Load referral history
       const { data: refs } = await supabase

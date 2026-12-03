@@ -5,6 +5,7 @@ import {
   Plus, Wallet, CreditCard, Shield, Loader2,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { getMyPrivateProfile } from '../../lib/profile'
 
 const pink   = '#F72585'
 const purple = '#7c3aed'
@@ -70,7 +71,7 @@ export default function MyPitchesTab() {
     const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0)
     const [settingsRes, profileRes, countRes] = await Promise.all([
       supabase.from('site_settings').select('value').eq('key', 'app_config').single(),
-      supabase.from('profiles').select('extra_pitches, rubies_account_number, kyc_verified').eq('id', uid).single(),
+      getMyPrivateProfile(),  // own owner-only fields via RPC (security Phase 1)
       supabase.from('job_applications').select('id', { count: 'exact', head: true })
         .eq('creator_id', uid).gte('created_at', start.toISOString()),
     ])

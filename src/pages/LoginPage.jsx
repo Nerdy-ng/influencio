@@ -6,6 +6,7 @@ import { getLogo } from '../lib/brandSettings'
 import { resolveWorkspaceDestination } from '../lib/workspace'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { getSetting } from '../lib/siteSettings'
+import { getMyRoutingProfile } from '../lib/profile'
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
@@ -454,11 +455,8 @@ export default function LoginPage() {
       return
     }
     localStorage.setItem('brandiór_user', data.user.id)
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('active_workspace, has_brand_access, has_creator_access')
-      .eq('id', data.user.id)
-      .maybeSingle()
+    // active_workspace is owner-only: read via get_my_private_profile() (getMyRoutingProfile)
+    const profile = await getMyRoutingProfile(data.user.id)
     const dest = resolveWorkspaceDestination(profile, data.user.app_metadata?.role)
     if (dest.workspace) localStorage.setItem('brandiór_workspace', dest.workspace)
     localStorage.setItem('brandiór_role', dest.role)

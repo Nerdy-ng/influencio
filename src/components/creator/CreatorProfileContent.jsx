@@ -7,6 +7,7 @@ import {
   Save, Camera, Upload, CheckCircle, Edit3, Star,
   Tag, MapPin, Globe, ExternalLink,
 } from 'lucide-react'
+import { getMyPrivateProfile } from '../../lib/profile'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const pink = '#F72585'
@@ -102,7 +103,12 @@ export default function CreatorProfileContent() {
         socials:          toSocialMap(m.socials),
       }))
       // profiles.socials is the shared source of truth (mobile app writes it too)
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, socials').eq('id', user.id).single()
+      // Public fields from the table; own socials (owner-only) via get_my_private_profile()
+      const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier').eq('id', user.id).single(),
+        getMyPrivateProfile(),
+      ])
+      const profileRow = profilePub ? { ...profilePub, socials: profilePriv?.socials ?? null } : null
       // Display name: profiles.full_name is canonical. Auth metadata (which Google sign-in
       // rewrites) is only a fallback when the profile name is empty.
       setProfile(p => ({ ...p, nickname: profileRow?.full_name?.trim() || m.full_name || m.name || m.nickname || p.nickname }))
