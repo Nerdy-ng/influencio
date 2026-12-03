@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import AvailabilityToggle from './AvailabilityToggle'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import {
@@ -397,7 +398,7 @@ export default function CreatorSettingsContent() {
         pricing:          m.pricing ? { ...m.pricing, rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' })) } : p.pricing,
         socials:          m.socials || p.socials,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified, available_for_hire').eq('id', user.id).single()
       // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
       // is only a fallback when the profile name is empty — so saving settings never copies
       // the Google name over the creator's chosen name.
@@ -410,6 +411,8 @@ export default function CreatorSettingsContent() {
           avatar:    profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier:      profileRow.tier || null,
           walletReady: !!profileRow.identity_verified,
+          // the profile's live value wins over the copy in account metadata (which can be stale)
+          availableForHire: typeof profileRow.available_for_hire === 'boolean' ? profileRow.available_for_hire : p.availableForHire,
         }))
       }
       supabase.from('collabs').select('brand_id').eq('creator_id', user.id).eq('status', 'completed').eq('payment_status', 'released')
@@ -725,25 +728,8 @@ export default function CreatorSettingsContent() {
               </div>
             </div>
 
-            {/* Available for hire */}
-            <div className="flex items-center justify-between py-4 px-5 rounded-2xl"
-              style={{ backgroundColor: '#0d0020', border: `1px solid ${profile.availableForHire ? 'rgba(34,197,94,0.25)' : 'rgba(255,255,255,0.08)'}` }}>
-              <div>
-                <p className="text-sm font-semibold text-white">Available for hire</p>
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Brands can see you're open to new campaigns</p>
-              </div>
-              <button onClick={async () => {
-                const next = !profile.availableForHire
-                setProfile(p => ({ ...p, availableForHire: next }))
-                const { data: { user } } = await supabase.auth.getUser()
-                if (user) await supabase.from('profiles').upsert({ id: user.id, available_for_hire: next }, { onConflict: 'id' })
-              }}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex-shrink-0"
-                style={{ backgroundColor: profile.availableForHire ? '#22c55e' : 'rgba(255,255,255,0.1)', color: profile.availableForHire ? '#fff' : 'rgba(255,255,255,0.4)', boxShadow: profile.availableForHire ? '0 0 12px rgba(34,197,94,0.35)' : 'none' }}>
-                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: profile.availableForHire ? '#fff' : 'rgba(255,255,255,0.3)' }} />
-                {profile.availableForHire ? 'Open' : 'Closed'}
-              </button>
-            </div>
+            {/* Open to new campaigns (available for hire) */}
+            <AvailabilityToggle value={profile.availableForHire} onChange={v => setProfile(p => ({ ...p, availableForHire: v }))} />
           </div>
 
           {/* Hashtags */}
