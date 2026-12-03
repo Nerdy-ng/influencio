@@ -5927,6 +5927,10 @@ const SECURITY_QUESTIONS_LIST = [
 function PayoutSettingsTab() {
   const [accounts, setAccounts] = useState([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
+  // Payout accounts are saved as a whole list, so never write unless they were read successfully —
+  // otherwise a failed read would look like an empty list and a save would overwrite the real ones.
+  const [accountsLoaded, setAccountsLoaded] = useState(false)
+  const [accountsLoadError, setAccountsLoadError] = useState('')
   const [saving, setSaving] = useState(false)
 
   const [showAddModal, setShowAddModal] = useState(false)
@@ -5951,20 +5955,30 @@ function PayoutSettingsTab() {
 
   const [deleteTarget, setDeleteTarget] = useState(null)
 
-  useEffect(() => {
-    ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { setLoadingAccounts(false); return }
-      const { data } = await getMyPrivateProfile()  // own payout accounts (owner-only) via RPC
+  async function loadAccounts() {
+    setLoadingAccounts(true); setAccountsLoadError('')
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setLoadingAccounts(false); return }
+    const { data, error } = await getMyPrivateProfile()  // own payout accounts (owner-only) via RPC
+    if (error) {
+      setAccountsLoaded(false)
+      setAccountsLoadError("Couldn't load your bank accounts.")
+    } else {
+      setAccountsLoaded(true)
       if (data?.payout_accounts) setAccounts(data.payout_accounts)
-      setLoadingAccounts(false)
-    })()
-  }, [])
+    }
+    setLoadingAccounts(false)
+  }
+
+  useEffect(() => { loadAccounts() }, [])
 
   async function persistAccounts(next) {
+    if (!accountsLoaded) return
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    await supabase.from('profiles').upsert({ id: user.id, payout_accounts: next }, { onConflict: 'id' })
+    // Targeted update of the caller's own row. (An upsert sends ON CONFLICT DO UPDATE, which needs
+    // read access to payout_accounts — not available to clients once profiles is locked down.)
+    await supabase.from('profiles').update({ payout_accounts: next }).eq('id', user.id)
   }
 
   function resetForm() {
@@ -6001,6 +6015,7 @@ function PayoutSettingsTab() {
 
   async function handleSaveAccount() {
     if (!verified || !newBank || saving) return
+    if (!accountsLoaded) return
     setSaving(true)
     const isFirst = accounts.length === 0
     const next = [
@@ -6013,12 +6028,14 @@ function PayoutSettingsTab() {
   }
 
   async function setDefault(id) {
+    if (!accountsLoaded) return
     const next = accounts.map(a => ({ ...a, isDefault: a.id === id }))
     setAccounts(next)
     await persistAccounts(next)
   }
 
   async function removeAccount(id) {
+    if (!accountsLoaded) return
     const next = accounts.filter(a => a.id !== id)
     if (next.length > 0 && !next.some(a => a.isDefault)) next[0].isDefault = true
     setAccounts(next)
@@ -6072,6 +6089,13 @@ function PayoutSettingsTab() {
           <div className="flex items-center gap-2 py-6 text-brand-dark/30 text-sm">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading…
           </div>
+        ) : accountsLoadError ? (
+          <div className="rounded-2xl p-6 text-center" style={{ border: '1.5px dashed #e9d5ff' }}>
+            <p className="text-xs font-semibold text-red-500 mb-3">{accountsLoadError}</p>
+            <button onClick={loadAccounts} className="text-xs font-bold px-4 py-2 rounded-lg" style={{ border: '1.5px solid #e9d5ff', color: darkPurple }}>
+              Try again
+            </button>
+          </div>
         ) : accounts.length === 0 ? (
           <div className="rounded-2xl p-8 text-center" style={{ border: '1.5px dashed #e9d5ff' }}>
             <CreditCard className="w-10 h-10 mx-auto mb-3 text-brand-dark/20" />
@@ -6115,9 +6139,9 @@ function PayoutSettingsTab() {
           </div>
         )}
 
-        <button onClick={() => { resetForm(); setShowAddModal(true) }}
+        <button disabled={!accountsLoaded} onClick={() => { resetForm(); setShowAddModal(true) }}
           className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold transition-colors hover:bg-[rgba(124,58,237,0.06)]"
-          style={{ border: '1.5px dashed #c084fc', color: darkPurple }}>
+          style={{ border: '1.5px dashed #c084fc', color: darkPurple , opacity: accountsLoaded ? 1 : 0.4 }}>
           <Plus className="w-4 h-4" /> Add bank account
         </button>
       </div>
