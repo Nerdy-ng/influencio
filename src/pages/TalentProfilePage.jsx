@@ -987,7 +987,7 @@ export default function TalentProfilePage() {
 
           <div className="px-6 md:px-8 pb-6">
             {/* Avatar row */}
-            <div className="flex flex-wrap items-end justify-between gap-4 -mt-12 mb-4">
+            <div className="flex flex-wrap items-start justify-between gap-4 -mt-12 mb-4">
               <div className="relative">
                 <img
                   src={c.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=7c3aed&color=fff&size=96`}
@@ -998,44 +998,46 @@ export default function TalentProfilePage() {
                 <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-400 ring-2 ring-white" />
               </div>
               {!isPreview && (
-                <div className="flex flex-col items-end gap-2 pb-1">
-                  <div className="flex items-center gap-2">
-                    {/* Heart icon — no label */}
-                    <button
-                      // Brand-wide shortlist (database). Logged-out: nothing is attempted — go to login.
-                      onClick={async () => { const r = await toggle(c); if (r?.reason === 'login') navigate('/login') }}
-                      className="p-2 rounded-xl border transition-all"
-                      style={{
-                        backgroundColor: isFav(c._id || c.id) ? '#fff0f5' : 'white',
-                        borderColor: isFav(c._id || c.id) ? pink : '#e9d5ff',
-                      }}
-                      title={isFav(c._id || c.id) ? 'Saved' : 'Save'}
-                    >
-                      <Heart className="w-4 h-4" fill={isFav(c._id || c.id) ? pink : 'none'}
-                        style={{ color: isFav(c._id || c.id) ? pink : 'rgba(15,0,32,0.4)' }} />
-                    </button>
-                    {/* Primary CTA: Collab */}
-                    <button
-                      onClick={startCollab}
-                      className="flex items-center gap-1.5 text-sm font-bold px-5 py-2.5 rounded-xl text-white transition-opacity hover:opacity-90"
-                      style={{ backgroundColor: darkPurple }}
-                    >
-                      <Users className="w-4 h-4" />
-                      Collab
-                    </button>
-                  </div>
+                // One row: Save · Message (secondary) · Collab (primary). Same 40px height, sits
+                // just below the banner on desktop; full width under the avatar on mobile.
+                <div className="flex items-center gap-2 w-full sm:w-auto sm:mt-[68px]">
+                  {/* Save (heart) */}
+                  <button
+                    // Brand-wide shortlist (database). Logged-out: nothing is attempted — go to login.
+                    onClick={async () => { const r = await toggle(c); if (r?.reason === 'login') navigate('/login') }}
+                    className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border transition-all hover:shadow-sm"
+                    style={{
+                      backgroundColor: isFav(c._id || c.id) ? '#fff0f5' : 'white',
+                      borderColor: isFav(c._id || c.id) ? pink : '#e9d5ff',
+                    }}
+                    title={isFav(c._id || c.id) ? 'Saved' : 'Save'}
+                    aria-label={isFav(c._id || c.id) ? 'Saved' : 'Save creator'}
+                  >
+                    <Heart className="w-4 h-4" fill={isFav(c._id || c.id) ? pink : 'none'}
+                      style={{ color: isFav(c._id || c.id) ? pink : 'rgba(15,0,32,0.4)' }} />
+                  </button>
                   {/* Secondary CTA: Message */}
                   <button
                     // There is no chat window on this page (openChat only set hidden state) — open the
                     // brand's Messages tab targeted at this creator instead (MessagingPanel draft flow).
                     onClick={() => navigate(`/brand-dashboard?tab=messages&to=${c._id || c.id}`)}
-                    className="flex items-center justify-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl border transition-colors w-full"
-                    style={{ borderColor: '#e9d5ff', color: purple, backgroundColor: 'rgba(124,58,237,0.04)' }}
-                    onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.08)' }}
-                    onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.04)' }}
+                    className="h-10 flex-1 sm:flex-none flex items-center justify-center gap-2 text-sm font-bold px-5 rounded-xl border-2 bg-white transition-colors"
+                    style={{ borderColor: purple, color: purple }}
+                    onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'rgba(124,58,237,0.06)' }}
+                    onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'white' }}
+                    title={`Message ${String(c.name || 'Creator').trim().split(/\s+/)[0]}`}
                   >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    Message {String(c.name || 'Creator').trim().split(/\s+/)[0]}
+                    <MessageSquare className="w-4 h-4" />
+                    Message
+                  </button>
+                  {/* Primary CTA: Collab */}
+                  <button
+                    onClick={startCollab}
+                    className="h-10 flex-1 sm:flex-none flex items-center justify-center gap-2 text-sm font-bold px-6 rounded-xl text-white shadow-md transition-all hover:opacity-90 hover:shadow-lg"
+                    style={{ backgroundColor: purple }}
+                  >
+                    <Users className="w-4 h-4" />
+                    Collab
                   </button>
                 </div>
               )}
