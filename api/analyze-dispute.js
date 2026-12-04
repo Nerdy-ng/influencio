@@ -1,11 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
+import { checkAdminSession } from './_lib/adminSession.js'
 
-const SUPABASE_URL          = process.env.SUPABASE_URL
-const SUPABASE_SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY
-const ANTHROPIC_API_KEY     = process.env.ANTHROPIC_API_KEY
-const ANTHROPIC_MODEL       = 'claude-sonnet-4-6'
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+// AI dispute analysis for the admin panel. It reads a dispute's collaboration, messages and deliverables and
+// writes the AI fields with the service role, so it runs only for a current administrator: an x-admin-token
+// session checked against admin_sessions / admin_users on every call, roles admin and manager (the same roles
+// as admin-dispute-resolve). Configuration is read per request; a missing key fails closed with 503 instead of
+// crashing at import. Errors never return internal details.
+const ANTHROPIC_MODEL = 'claude-sonnet-4-6'
+export const DISPUTE_ROLES = new Set(['admin', 'manager'])
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function fmtMessages(messages) {
   if (!messages?.length) return '(no messages exchanged)'
@@ -76,12 +79,12 @@ Weigh the agreed brief/requirements against what was actually delivered and comm
 }`
 }
 
-async function callClaude(prompt) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+async function callClaude(prompt, apiKey, fetchFn = fetch) {
+  const res = await fetchFn('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': ANTHROPIC_API_KEY,
+      'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -103,17 +106,24 @@ async function callClaude(prompt) {
   return JSON.parse(jsonMatch[0])
 }
 
-export default async function handler(req, res) {
+export function createHandler({ env = process.env, fetchFn = fetch, createSupabase = createClient } = {}) {
+  return async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Headers', 'content-type')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, x-admin-token')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
 
   if (req.method === 'OPTIONS') return res.status(200).end()
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
+  const url = env.SUPABASE_URL, serviceKey = env.SUPABASE_SERVICE_ROLE_KEY, anthropicKey = env.ANTHROPIC_API_KEY
+  const auth = await checkAdminSession(req.headers?.['x-admin-token'], { url, serviceKey, allowedRoles: DISPUTE_ROLES, fetchFn })
+  if (auth.error) return res.status(auth.status).json({ error: auth.error })
+  if (!anthropicKey) return res.status(503).json({ error: 'not_configured' })
+
   try {
-    const { disputeId } = req.body
-    if (!disputeId) return res.status(400).json({ error: 'disputeId is required' })
+    const disputeId = req.body?.disputeId
+    if (!disputeId || !UUID_RE.test(String(disputeId))) return res.status(400).json({ error: 'A valid disputeId is required' })
+    const supabase = createSupabase(url, serviceKey, { auth: { persistSession: false } })
 
     const { data: dispute, error: disputeErr } = await supabase
       .from('disputes')
@@ -155,7 +165,7 @@ export default async function handler(req, res) {
     }
 
     const prompt = buildPrompt({ dispute, collab, messages, deliverables })
-    const analysis = await callClaude(prompt)
+    const analysis = await callClaude(prompt, anthropicKey, fetchFn)
 
     const { data: updated, error: updateErr } = await supabase
       .from('disputes')
@@ -172,9 +182,13 @@ export default async function handler(req, res) {
       .single()
     if (updateErr) throw updateErr
 
+    console.log('[analyze-dispute] analysed dispute', disputeId, 'for', auth.admin.email)
     return res.status(200).json(updated)
   } catch (err) {
     console.error('[analyze-dispute] error:', err)
-    return res.status(500).json({ error: err.message })
+    return res.status(500).json({ error: 'Analysis failed' })
+  }
   }
 }
+
+export default createHandler()
