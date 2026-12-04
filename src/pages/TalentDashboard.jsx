@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { loadCreatorEarnings } from '../lib/creatorEarnings'
+import { earningsCards } from '../lib/creatorEarningsView'
 import AvailabilityToggle from '../components/creator/AvailabilityToggle'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
@@ -4586,8 +4587,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   }, [])
 
   // Amounts come from creator_earnings_summary (server-side rules), not from the wallet balance.
-  const lockedTotal    = Number(earnings?.wip ?? 0) + Number(earnings?.in_review ?? 0)
-  const availableTotal = Number(earnings?.available ?? 0)
+  const { locked: lockedTotal, available: availableTotal, withdrawn: withdrawnTotal } = earningsCards(earnings).dashboard
   const selectedAccount = payoutAccounts.find(a => a.id === selectedAccountId)
 
   async function confirmWithdraw() {
@@ -4760,7 +4760,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             key: 'withdrawn',
             label: 'Withdrawn',
             sub: 'Already paid out',
-            value: Number(earnings?.withdrawn ?? 0),
+            value: withdrawnTotal,
             icon: ArrowUpRight,
             color: 'rgba(15,0,32,0.4)',
             bg: 'rgba(15,0,32,0.4)0d',

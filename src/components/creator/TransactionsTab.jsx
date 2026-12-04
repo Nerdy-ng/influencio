@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
 import { loadCreatorEarnings } from '../../lib/creatorEarnings'
+import { earningsCards } from '../../lib/creatorEarningsView'
 
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -97,10 +98,7 @@ export default function TransactionsTab() {
   }, [])
 
   // Amounts come from creator_earnings_summary (server-side rules), not from the wallet balance.
-  const wipTotal       = Number(earnings?.wip ?? 0)
-  const reviewTotal    = Number(earnings?.in_review ?? 0)
-  const availableTotal = Number(earnings?.available ?? 0)
-  const withdrawnTotal = Number(earnings?.withdrawn ?? 0)
+  const { wip: wipTotal, inReview: reviewTotal, available: availableTotal, withdrawn: withdrawnTotal } = earningsCards(earnings).transactionsPage
   const selectedAccount = payoutAccounts.find(a => a.id === selectedAccountId)
 
   async function confirmWithdraw() {
