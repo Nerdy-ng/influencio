@@ -124,9 +124,8 @@ function WelcomeVisual({ role }) {
       <div className="absolute w-36 h-36 rounded-full opacity-10 animate-ping" style={{ backgroundColor: '#c084fc', animationDuration: '2s' }} />
       <div className="absolute w-28 h-28 rounded-full opacity-15" style={{ backgroundColor: '#7c3aed' }} />
       {/* Logo */}
-      <div className="relative w-20 h-20 rounded-2xl flex items-center justify-center shadow-2xl"
-        style={{ background: 'linear-gradient(135deg, #7c3aed, #c084fc)' }}>
-        <Zap className="w-10 h-10 text-white" />
+      <div className="relative w-20 h-20 rounded-2xl flex items-center justify-center shadow-2xl bg-white">
+        <img src="/brandior-mark.png" alt="Brandior" className="w-12 h-12" />
       </div>
       {/* Floating badges */}
       <div className="absolute top-4 right-8 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg animate-bounce"

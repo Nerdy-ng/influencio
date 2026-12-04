@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
   const [captchaToken, setCaptchaToken] = useState('')
   const turnstileRef = useRef(null)
   const turnstileWidgetId = useRef(null)
-  const logo = getLogo('light')
+  const logo = '/brandior-logo-dark.png'   // purple-text logo for this light page
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) return

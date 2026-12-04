@@ -941,8 +941,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               onMouseLeave={e => { if (activeConvId !== 'welcome') e.currentTarget.style.backgroundColor = '' }}
               onClick={() => { setActiveConvId('welcome'); setMobileView('thread') }}
             >
-              <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-white text-sm font-bold"
-                style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>B</div>
+              <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-white border border-purple-100">
+                <img src="/brandior-mark.png" alt="Brandior" className="w-6 h-6" />
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between mb-0.5">
                   <p className="text-sm font-bold" style={{ color: '#0F0020' }}>Brandior</p>
@@ -994,8 +995,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 onClick={() => setMobileView('list')}>
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0"
-                style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>B</div>
+              <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-white border border-purple-100">
+                <img src="/brandior-mark.png" alt="Brandior" className="w-6 h-6" />
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-sm" style={{ color: '#0F0020' }}>Brandior</p>
                 <p className="text-xs" style={{ color: purple }}>Platform team</p>
@@ -1010,8 +1012,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             </div>
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-6">
               <div className="flex gap-3 max-w-lg">
-                <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-xs font-bold"
-                  style={{ background: 'linear-gradient(135deg, #7c3aed, #ec4899)' }}>B</div>
+                <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center bg-white border border-purple-100">
+                  <img src="/brandior-mark.png" alt="Brandior" className="w-5 h-5" />
+                </div>
                 <div className="rounded-2xl rounded-tl-none px-4 py-3 max-w-sm"
                   style={{ backgroundColor: 'rgba(124,58,237,0.06)', border: '1px solid #e9d5ff' }}>
                   {WELCOME_BODY.split('\n').map((line, i) => (
