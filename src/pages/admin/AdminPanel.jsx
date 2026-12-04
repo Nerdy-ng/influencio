@@ -18,6 +18,7 @@ import { getModerationStats } from "../../utils/moderationEngine";
 import CmsEditor from "../../components/admin/CmsEditor";
 import PushNotificationPanel from "../../components/admin/PushNotificationPanel";
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
+import UserActivityPanel, { activityMeta, timeAgo as activityTimeAgo } from "../../components/admin/UserActivityPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
 import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
@@ -225,6 +226,7 @@ const NAV_ITEMS = [
   { id: "app-config",     label: "App Config",    Icon: Smartphone },
   { id: "push",           label: "Push",          Icon: Send },
   { id: "rate-cards",     label: "Rate Cards",    Icon: StarIcon },
+  { id: "activity",       label: "User Activity", Icon: Activity },
   { id: "audit",          label: "Audit Log",     Icon: ClipboardList },
   { id: "security",       label: "Security",      Icon: Shield },
   { id: "roles",          label: "Roles",         Icon: ShieldCheck },
@@ -235,7 +237,7 @@ const NAV_ITEMS = [
 ];
 
 const NAV_GROUPS = [
-  { title: "Dashboard", items: ["overview", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
+  { title: "Dashboard", items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { title: "Community", items: ["users", "rankings", "jobs", "job-posts", "pitches", "messaging"] },
   { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "pitch-settings", "payments", "refunds", "commission"] },
   { title: "Trust",     items: ["disputes2", "reviews", "ai-police", "trust-safety", "kyc", "fraud", "marketplace", "referrals2"] },
@@ -246,7 +248,7 @@ const NAV_GROUPS = [
 // ─── TWO-LEVEL NAVIGATION ─────────────────────────────────────────────────────
 
 const NAV_DOMAINS = [
-  { id: "overview",     label: "Overview",        items: ["overview", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
+  { id: "overview",     label: "Overview",        items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { id: "users",        label: "Users",           items: ["users", "kyc", "referrals2"] },
   { id: "collabs",      label: "Collabs",         items: ["job-posts", "jobs", "pitches", "messaging", "disputes2"] },
   { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "payments"] },
@@ -381,6 +383,19 @@ export default function AdminPanel() {
   const [approvals, setApprovals] = useState([]);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [activityFeed, setActivityFeed] = useState([]);
+  // Live Activity: latest events from activity_log (web + mobile, recorded by DB triggers), refreshed every 30s
+  useEffect(() => {
+    let cancelled = false
+    const loadFeed = async () => {
+      const { data, error } = await adminDb.from('activity_log')
+        .select('id, created_at, category, summary')
+        .order('created_at', { ascending: false }).limit(6)
+      if (!cancelled && !error) setActivityFeed((data || []).map(r => ({ id: r.id, text: r.summary, time: activityTimeAgo(r.created_at), type: r.category })))
+    }
+    loadFeed()
+    const t = setInterval(() => { if (document.visibilityState === 'visible') loadFeed() }, 30000)
+    return () => { cancelled = true; clearInterval(t) }
+  }, []);
   const [brandFee, setBrandFee] = useState(() => getAllSettings().brandFee || "10");
   const [creatorFee, setCreatorFee] = useState(() => getAllSettings().creatorFee || "5");
   const [legalDocs, setLegalDocs] = useState({ terms: DEFAULT_TERMS, privacy: DEFAULT_PRIVACY, cookies: DEFAULT_COOKIES })
@@ -943,24 +958,7 @@ export default function AdminPanel() {
         })))
       }
 
-      // Activity feed from recent platform events
-      const actSince = new Date(); actSince.setHours(actSince.getHours() - 72)
-      const [{ data: recentUsers }, { data: recentCollabsAct }] = await Promise.all([
-        adminDb.from('profiles').select('full_name, company_name, role, created_at').gte('created_at', actSince.toISOString()).order('created_at', { ascending: false }).limit(10),
-        adminDb.from('collabs').select('content_type, status, created_at, updated_at').gte('updated_at', actSince.toISOString()).order('updated_at', { ascending: false }).limit(10),
-      ])
-      const toRelative = ts => {
-        const diff = Date.now() - new Date(ts).getTime()
-        if (diff < 3600000) return `${Math.max(1, Math.round(diff/60000))} min ago`
-        if (diff < 86400000) return `${Math.round(diff/3600000)} hr ago`
-        return `${Math.round(diff/86400000)} days ago`
-      }
-      const STATUS_LABEL = { in_progress: 'started', delivered: 'submitted work on', completed: 'completed', cancelled: 'cancelled', revision_requested: 'requested revision on' }
-      const feed = [
-        ...(recentUsers || []).map(u => ({ text: `New ${u.role === 'brand' ? 'brand' : 'creator'} ${u.full_name || u.company_name || 'user'} joined`, time: toRelative(u.created_at), type: 'new' })),
-        ...(recentCollabsAct || []).map(c => ({ text: `Collab ${STATUS_LABEL[c.status] || c.status} (${c.content_type || 'collab'})`, time: toRelative(c.updated_at || c.created_at), type: c.status === 'completed' ? 'complete' : c.status === 'cancelled' ? 'flag' : 'approve' })),
-      ].sort((a, b) => 0).slice(0, 8)
-      setActivityFeed(feed.length > 0 ? feed : [{ text: 'No recent activity', time: '', type: 'new' }])
+      // Live Activity is loaded from activity_log by its own effect (next to the activityFeed state)
     }
     fetchRealData()
   }, [])
@@ -1626,15 +1624,15 @@ export default function AdminPanel() {
             <div className="rounded-2xl p-5" style={{ backgroundColor: T.card, border: `1px solid ${T.cardBd}` }}>
               <div className="flex items-center justify-between mb-4">
                 <p style={{ fontSize: 14, fontWeight: 800, color: T.text }}>Live Activity</p>
-                <button onClick={() => setActiveTab("audit")} style={{ fontSize: 11, color: "#7c3aed", fontWeight: 700, background: "none", border: "none", cursor: "pointer" }}>View all</button>
+                <button onClick={() => setActiveTab("activity")} style={{ fontSize: 11, color: "#7c3aed", fontWeight: 700, background: "none", border: "none", cursor: "pointer" }}>View all</button>
               </div>
               <div className="space-y-2.5">
                 {activityFeed.length === 0 ? (
                   <p style={{ fontSize: 12, color: T.textMuted }}>No recent activity</p>
                 ) : activityFeed.slice(0, 6).map((a) => {
-                  const dotColor = a.type === "flag" ? "#ef4444" : a.type === "approve" ? "#10b981" : "#7c3aed"
-                  const icons = { flag: ShieldAlert, approve: CheckCircle, signup: Users, collab: Layers, pitch: Send, wallet: Wallet }
-                  const AIcon = icons[a.type] || Activity
+                  const meta = activityMeta(a.type)
+                  const dotColor = meta.color
+                  const AIcon = meta.icon
                   return (
                     <div key={a.id} className="flex items-center gap-2.5">
                       <div style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: dotColor + "15", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -3098,6 +3096,7 @@ export default function AdminPanel() {
     settings:         renderSettings,
     "app-config":     renderAppConfig,
     push:             renderPush,
+    activity:         () => <UserActivityPanel />,
     audit:            renderAudit,
     "rate-cards":     renderRateCards,
     security:         () => <AdminSecurityPanel showToast={showToast} auditLog={auditLog} />,
