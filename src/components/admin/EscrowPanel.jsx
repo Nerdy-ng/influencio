@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
+import { WALLET_ADJUSTMENTS_ENABLED, WALLET_ADJUSTMENTS_DISABLED_MESSAGE } from "../../lib/walletPolicy";
 import { Lock, RotateCcw, Search, Unlock, ArrowDownLeft, Split } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -94,6 +95,13 @@ export default function EscrowPanel({ showToast, auditLog }) {
     const total        = Number(selected.total_amount);
     const brandShare   = Math.round(total * (splitPct / 100));
     const creatorShare = total - brandShare;
+
+    // The brand's share would be a manual wallet credit, which is disabled. Refuse before anything moves,
+    // rather than paying the creator and silently dropping the brand's share.
+    if (brandShare > 0 && !WALLET_ADJUSTMENTS_ENABLED) {
+      showToast(`Split not started: the brand's share (${fmtMoney(brandShare)}) cannot be credited. ${WALLET_ADJUSTMENTS_DISABLED_MESSAGE}`, "error");
+      setBusy(false); return;
+    }
 
     // Release creator's portion via Rubies internalTransfer
     if (creatorShare > 0) {

@@ -1,13 +1,26 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { getAdminToken } from "../../lib/adminAuth";
 import {
   CheckCircle, XCircle, Clock, RefreshCw, Loader2,
-  ChevronDown, ChevronUp, AlertCircle, DollarSign,
+  ChevronDown, ChevronUp, AlertCircle, DollarSign, ShieldCheck, ShieldOff, Scale,
 } from "lucide-react";
 
 const fmtMoney = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const fmtDate  = (d) => d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+// Creator withdrawal verification: all three stages must be verified, unrevoked and within 12 months.
+const STAGES = [["rubies_bvn", "BVN"], ["rubies_nin", "NIN"], ["identifyorg", "IdentifyOrg"]];
+const VSTYLE = {
+  verified: { bg: "#d1fae5", text: "#065f46" }, pending: { bg: "#fef3c7", text: "#92400e" },
+  review: { bg: "#fef3c7", text: "#92400e" }, awaiting_funds: { bg: "#fef3c7", text: "#92400e" },
+  failed: { bg: "#fee2e2", text: "#991b1b" }, expired: { bg: "#fee2e2", text: "#991b1b" },
+  revoked: { bg: "#fee2e2", text: "#991b1b" }, none: { bg: "#f3f4f6", text: "#6b7280" },
+};
+const stageStatus = (row) => !row ? "none"
+  : row.status === "verified" && row.expires_at && new Date(row.expires_at) <= new Date() ? "expired" : row.status;
+const isEligible = (rows) => STAGES.every(([k]) => stageStatus(rows?.[k]) === "verified" && !rows[k].revoked_at);
 
 const STATUS = {
   pending:    { bg: "#fef3c7", text: "#92400e", border: "#fde68a",  label: "Pending Approval" },
@@ -25,6 +38,9 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   const [rejectReason, setRejectReason] = useState("");
   const [processing, setProcessing]     = useState(null);
   const [adminName, setAdminName]       = useState("Admin");
+  const [verif, setVerif]               = useState({});   // user_id -> { stage: row }
+  const [earn, setEarn]                 = useState({});   // user_id -> { inReview, available }
+  const [recon, setRecon]               = useState(null); // latest escrow reconciliation run
 
   useEffect(() => {
     try {
@@ -48,7 +64,41 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     const { data, error } = await q;
     if (error) showToast?.("Failed to load payout requests", "error");
     setRequests(data || []);
+    const ids = [...new Set((data || []).map(r => r.user_id).filter(Boolean))];
+    const [vRes, eRes, rRes] = await Promise.all([
+      ids.length ? adminDb.from("creator_verifications").select("user_id, stage, status, expires_at, revoked_at, revoke_reason, id_last4").in("user_id", ids) : Promise.resolve({ data: [] }),
+      ids.length ? adminDb.from("rubies_transactions").select("user_id, amount, status, available_at").eq("type", "escrow_release").in("status", ["held", "claiming"]).in("user_id", ids) : Promise.resolve({ data: [] }),
+      adminDb.from("escrow_reconciliation_runs").select("*").order("run_at", { ascending: false }).limit(1),
+    ]);
+    const v = {};
+    for (const row of vRes.data || []) (v[row.user_id] ||= {})[row.stage] = row;
+    setVerif(v);
+    const e = {};
+    const now = Date.now();
+    for (const row of eRes.data || []) {
+      const t = (e[row.user_id] ||= { inReview: 0, available: 0 });
+      const ready = row.available_at && new Date(row.available_at).getTime() <= now && isEligible(v[row.user_id]);
+      t[ready ? "available" : "inReview"] += Number(row.amount || 0);
+    }
+    setEarn(e);
+    setRecon((rRes.data || [])[0] || null);
     setLoading(false);
+  }
+
+  // Suspends withdrawal eligibility immediately (all three stages). Audit-logged by admin-db.
+  async function handleSuspend(req) {
+    const reason = window.prompt(`Suspend verification for ${req.creator_name || "this creator"}? Enter the reason:`);
+    if (!reason || !reason.trim()) return;
+    // Revocation goes through the dedicated admin-verification-revoke function (admin-db cannot write
+    // verification stages); it revokes all three stages.
+    const { data, error } = await supabase.functions.invoke("admin-verification-revoke", {
+      body: { user_id: req.user_id, reason: reason.trim().slice(0, 500) },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (error || !data?.ok) { showToast?.("Could not suspend verification", "error"); return; }
+    auditLog?.("verification_revoke", { user_id: req.user_id, creator: req.creator_name, reason: reason.trim() });
+    showToast?.(`Verification suspended for ${req.creator_name || "creator"}`);
+    load();
   }
 
   async function handleApprove(req) {
@@ -214,6 +264,32 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
         ))}
       </div>
 
+      {/* Escrow reconciliation (daily job) */}
+      <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+        <div className="flex items-center gap-2 mb-2">
+          <Scale className="w-4 h-4 text-gray-500" />
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Escrow Reconciliation</p>
+          {recon && (
+            <span className="ml-auto text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+              style={{ backgroundColor: recon.ok ? "#d1fae5" : "#fee2e2", color: recon.ok ? "#065f46" : "#991b1b" }}>
+              {recon.ok ? "Reconciled" : recon.escrow_balance == null ? "Balance unavailable" : "Shortfall"}
+            </span>
+          )}
+        </div>
+        {!recon ? (
+          <p className="text-sm text-gray-400">No reconciliation run yet.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
+            <InfoRow label="Escrow balance" value={recon.escrow_balance == null ? "—" : fmtMoney(recon.escrow_balance)} />
+            <InfoRow label="Total owed" value={fmtMoney(recon.total_owed)} />
+            <InfoRow label="Shortfall" value={fmtMoney(recon.shortfall)} />
+            <InfoRow label="Held creator earnings" value={fmtMoney(recon.liabilities?.held_earnings)} />
+            <InfoRow label="Held · creator unverified" value={fmtMoney(recon.liabilities?.unclaimed_unverified)} />
+            <p className="col-span-2 sm:col-span-5 text-[11px] text-gray-400">Last run {fmtDate(recon.run_at)}</p>
+          </div>
+        )}
+      </div>
+
       {/* Filter tabs */}
       <div className="flex gap-2 flex-wrap">
         {["pending", "approved", "rejected", "all"].map(f => {
@@ -308,10 +384,46 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                       )}
                     </div>
 
+                    {/* Withdrawal verification (all three required) + creator earnings */}
+                    <div className="rounded-2xl p-4 space-y-3 bg-white" style={{ border: "1px solid #e5e7eb" }}>
+                      <div className="flex items-center gap-2">
+                        {isEligible(verif[req.user_id]) ? <ShieldCheck className="w-4 h-4 text-emerald-600" /> : <ShieldOff className="w-4 h-4 text-red-600" />}
+                        <p className="text-xs font-bold uppercase tracking-wider" style={{ color: isEligible(verif[req.user_id]) ? "#065f46" : "#991b1b" }}>
+                          {isEligible(verif[req.user_id]) ? "Eligible to withdraw" : "Not eligible to withdraw"}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {STAGES.map(([k, label]) => {
+                          const row = verif[req.user_id]?.[k];
+                          const st = stageStatus(row);
+                          const c = VSTYLE[st] || VSTYLE.none;
+                          return (
+                            <div key={k} className="rounded-xl p-2.5" style={{ backgroundColor: c.bg }}>
+                              <p className="text-[11px] font-semibold text-gray-500">{label}{row?.id_last4 ? ` ·····${row.id_last4}` : ""}</p>
+                              <p className="text-xs font-bold capitalize" style={{ color: c.text }}>{st.replace("_", " ")}</p>
+                              {row?.expires_at && st === "verified" && <p className="text-[10px] text-gray-500">until {new Date(row.expires_at).toLocaleDateString("en-GB")}</p>}
+                              {st === "revoked" && row?.revoke_reason && <p className="text-[10px] text-gray-600">{row.revoke_reason}</p>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <InfoRow label="Earnings in review (hold / verification)" value={fmtMoney(earn[req.user_id]?.inReview)} />
+                        <InfoRow label="Earnings available (in escrow)" value={fmtMoney(earn[req.user_id]?.available)} />
+                      </div>
+                      <button onClick={() => handleSuspend(req)}
+                        className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold border border-red-200 text-red-700 hover:bg-red-50">
+                        <ShieldOff className="w-3.5 h-3.5" /> Suspend verification
+                      </button>
+                    </div>
+
                     {/* Actions — only for pending */}
                     {req.status === "pending" && (
                       <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "#e5e7eb" }}>
-                        <button onClick={() => handleApprove(req)} disabled={busy}
+                        {!isEligible(verif[req.user_id]) && (
+                          <p className="w-full text-xs text-red-600">This creator has not completed BVN, NIN and IdentifyOrg verification — the withdrawal will be refused.</p>
+                        )}
+                        <button onClick={() => handleApprove(req)} disabled={busy || !isEligible(verif[req.user_id])}
                           className="flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50"
                           style={{ backgroundColor: "#059669" }}>
                           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}

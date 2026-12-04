@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
+import { loadCreatorEarnings } from '../lib/creatorEarnings'
+import { earningsCards } from '../lib/creatorEarningsView'
 import AvailabilityToggle from '../components/creator/AvailabilityToggle'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
@@ -4497,17 +4499,6 @@ function TalentAnalyticsTab() {
   )
 }
 
-function mapCollabToTx(c) {
-  const brandName = c.brand?.company_name || c.brand?.full_name || 'Brand'
-  const label = c.content_type ? `${c.content_type} — ${brandName}` : `Collab — ${brandName}`
-  const date = new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  const short = c.id.replace(/-/g, '').slice(-6).toUpperCase()
-  let status = 'locked'
-  if (c.payment_status === 'released') status = 'available'
-  else if (c.payment_status === 'refunded' || c.status === 'cancelled') status = 'withdrawn'
-  else if (c.payment_status === 'paid') status = 'locked'
-  return { id: `C-${short}`, date, type: 'credit', desc: label, amount: c.creator_payout || 0, status }
-}
 
 const TX_STATUS = {
   'locked':    { label: 'Locked Earnings',  color: '#7c3aed', bg: '#7c3aed12', dot: '#7c3aed' },
@@ -4531,6 +4522,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   const [payoutAccounts, setPayoutAccounts] = useState([])
   const [selectedAccountId, setSelectedAccountId] = useState(null)
   const [identityVerified, setIdentityVerified] = useState(null)
+  const [earnings, setEarnings] = useState(null)
   const [identifyorgVerifiedTx, setIdentifyorgVerifiedTx] = useState(null)
 
   function isAccountRestricted(acc) {
@@ -4544,29 +4536,11 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   }
 
   async function loadData(uid) {
-    const [collabsRes, payoutsRes] = await Promise.all([
-      supabase.from('collabs')
-        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(company_name, full_name)')
-        .eq('creator_id', uid)
-        .neq('payment_status', 'unpaid')
-        .order('created_at', { ascending: false }),
-      supabase.from('rubies_transactions')
-        .select('id, amount, destination, status, created_at')
-        .eq('user_id', uid)
-        .eq('type', 'payout')
-        .order('created_at', { ascending: false }),
-    ])
-    const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
-    const payoutTxs = (payoutsRes.data || []).map(p => ({
-      id: 'payout-' + p.id,
-      desc: `Withdrawal to ${p.destination || 'Bank'}`,
-      amount: p.amount,
-      date: new Date(p.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }),
-      status: 'withdrawn',
-      type: 'debit',
-    }))
-    const all = [...collabTxs, ...payoutTxs].sort((a, b) => new Date(b.date) - new Date(a.date))
-    setTransactions(all)
+    // Server-side earnings rules (creator_earnings_summary): 'in-review' is shown here under the
+    // existing "Locked Earnings" card; 'available' and 'withdrawn' map to their existing cards.
+    const { summary, transactions: txs } = await loadCreatorEarnings(uid)
+    setEarnings(summary)
+    setTransactions(txs.map(t => (t.status === 'in-review' || t.status === 'wip' ? { ...t, status: 'locked' } : t)))
     setTxLoading(false)
   }
 
@@ -4612,8 +4586,8 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
     return () => { if (channel) supabase.removeChannel(channel) }
   }, [])
 
-  const lockedTotal    = transactions.filter(t => t.status === 'locked').reduce((s, t) => s + t.amount, 0)
-  const availableTotal = rubiesBalance !== null ? rubiesBalance : transactions.filter(t => t.status === 'available').reduce((s, t) => s + t.amount, 0)
+  // Amounts come from creator_earnings_summary (server-side rules), not from the wallet balance.
+  const { locked: lockedTotal, available: availableTotal, withdrawn: withdrawnTotal } = earningsCards(earnings).dashboard
   const selectedAccount = payoutAccounts.find(a => a.id === selectedAccountId)
 
   async function confirmWithdraw() {
@@ -4666,9 +4640,10 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   }
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
-  const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const showKycPrompt = hasReleasedEarning && identityVerified === false
-  const showIdentifyorgPrompt = hasReleasedEarning && identityVerified === true && identifyorgVerifiedTx === false
+  // Earnings exist but verification is incomplete: Rubies (BVN/NIN) first, then IdentifyOrg.
+  const hasEarnings = Number(earnings?.in_review ?? 0) + Number(earnings?.available ?? 0) > 0
+  const showKycPrompt = hasEarnings && earnings?.payout_eligible === false && identityVerified === false
+  const showIdentifyorgPrompt = hasEarnings && earnings?.payout_eligible === false && identityVerified === true && identifyorgVerifiedTx === false
 
   return (
     <div className="space-y-5">
@@ -4785,7 +4760,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             key: 'withdrawn',
             label: 'Withdrawn',
             sub: 'Already paid out',
-            value: transactions.filter(t => t.status === 'withdrawn').reduce((s, t) => s + t.amount, 0),
+            value: withdrawnTotal,
             icon: ArrowUpRight,
             color: 'rgba(15,0,32,0.4)',
             bg: 'rgba(15,0,32,0.4)0d',

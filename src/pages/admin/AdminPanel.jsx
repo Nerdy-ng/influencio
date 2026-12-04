@@ -60,11 +60,13 @@ import RefundWorkflowPanel      from "../../components/admin/RefundWorkflowPanel
 import SystemHealthPanel        from "../../components/admin/SystemHealthPanel";
 import CommissionPanel          from "../../components/admin/CommissionPanel";
 import EmailNotificationsPanel  from "../../components/admin/EmailNotificationsPanel";
+import PaymentInfrastructurePanel from "../../components/admin/PaymentInfrastructurePanel";
 import { LOGO_SLOTS, getLogo, uploadLogoFile, removeLogoFromDB } from "../../lib/brandSettings";
 import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue, KEYS as SETTING_KEYS } from "../../lib/siteSettings";
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { WALLET_ADJUSTMENTS_ENABLED, WALLET_ADJUSTMENTS_DISABLED_MESSAGE, NON_CREATOR_PAYOUT_MESSAGE } from "../../lib/walletPolicy";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -234,12 +236,22 @@ const NAV_ITEMS = [
   { id: "health",         label: "System Health", Icon: Activity },
   { id: "commission",     label: "Commission",    Icon: Percent },
   { id: "settings",       label: "Settings",      Icon: Settings },
+  // Payment Infrastructure (Rubies escrow, In Review hold, withdrawals, reconciliation)
+  { id: "pi-overview",     label: "Overview",              Icon: LayoutDashboard },
+  { id: "pi-transactions", label: "Transactions",          Icon: ListFilter },
+  { id: "pi-escrow",       label: "Escrow & Holds",        Icon: Wallet },
+  { id: "pi-review",       label: "Earnings Review",       Icon: Timer },
+  { id: "pi-payouts",      label: "Withdrawals & Payouts", Icon: ArrowUpRight },
+  { id: "pi-recon",        label: "Reconciliation",        Icon: Scale },
+  { id: "pi-providers",    label: "Payment Providers",     Icon: CreditCard },
+  { id: "pi-audit",        label: "Audit Logs",            Icon: ClipboardList },
 ];
 
 const NAV_GROUPS = [
   { title: "Dashboard", items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { title: "Community", items: ["users", "rankings", "jobs", "job-posts", "pitches", "messaging"] },
   { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "pitch-settings", "payments", "refunds", "commission"] },
+  { title: "Payment Infrastructure", items: ["pi-overview", "pi-transactions", "pi-escrow", "pi-review", "pi-payouts", "pi-recon", "pi-providers", "pi-audit"] },
   { title: "Trust",     items: ["disputes2", "reviews", "ai-police", "trust-safety", "kyc", "fraud", "marketplace", "referrals2"] },
   { title: "Platform",  items: ["announcements", "promo-codes", "notifications2", "cms2", "push", "ai-controls", "discovery", "categories", "support2", "rate-cards", "email-log", "email-notifs"] },
   { title: "Admin",     items: ["team", "approvals", "content", "features", "legal", "app-config", "system", "analytics2", "audit", "security", "roles", "settings"] },
@@ -251,6 +263,7 @@ const NAV_DOMAINS = [
   { id: "overview",     label: "Overview",        items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { id: "users",        label: "Users",           items: ["users", "kyc", "referrals2"] },
   { id: "collabs",      label: "Collabs",         items: ["job-posts", "jobs", "pitches", "messaging", "disputes2"] },
+  { id: "payment-infra", label: "Payment Infrastructure", items: ["pi-overview", "pi-transactions", "pi-escrow", "pi-review", "pi-payouts", "pi-recon", "pi-providers", "pi-audit"] },
   { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "payments"] },
   { id: "marketplace",  label: "Marketplace",     items: ["marketplace", "rate-cards", "categories", "algo-control", "reviews"] },
   { id: "comms",        label: "Comms",           items: ["announcements", "promo-codes", "notifications2", "push", "email-notifs", "email-log"] },
@@ -1096,6 +1109,7 @@ export default function AdminPanel() {
     if (!walletAdjust) return
     const { profile, delta, reason } = walletAdjust
     const n = Number(delta)
+    if (!WALLET_ADJUSTMENTS_ENABLED) { showToast(WALLET_ADJUSTMENTS_DISABLED_MESSAGE, 'error'); setWalletAdjust(null); return }
     const { error } = await supabase.functions.invoke('admin-adjust-wallet', {
       body: { action: n >= 0 ? 'credit' : 'debit', user_id: profile.id, amount: Math.abs(n), note: reason || undefined }
     })
@@ -1158,14 +1172,9 @@ export default function AdminPanel() {
           return
         }
       } else {
-        const { data, error } = await supabase.functions.invoke('payout-transfer', {
-          body: { amount: amt, target_profile_id: payoutTarget.id },
-          headers: { 'x-admin-token': adminToken },
-        })
-        if (error || !data?.ok) {
-          showToast(data?.error || error?.message || 'Transfer failed', 'error')
-          return
-        }
+        // The former non-creator route (payout-transfer → Paystack/Monnify) is retired: Rubies only.
+        showToast(NON_CREATOR_PAYOUT_MESSAGE, 'error')
+        return
       }
 
       showToast(`Transferred ₦${amt.toLocaleString()} to ${pName(payoutTarget)}`)
@@ -3104,6 +3113,8 @@ export default function AdminPanel() {
     refunds:          () => <RefundWorkflowPanel showToast={showToast} auditLog={auditLog} />,
     health:           () => <SystemHealthPanel showToast={showToast} />,
     commission:       () => <CommissionPanel showToast={showToast} auditLog={auditLog} />,
+    ...Object.fromEntries(["pi-overview", "pi-transactions", "pi-escrow", "pi-review", "pi-payouts", "pi-recon", "pi-providers", "pi-audit"].map(id =>
+      [id, () => <PaymentInfrastructurePanel section={id} showToast={showToast} auditLog={auditLog} setActiveTab={setActiveTab} />])),
   };
 
   if (!adminUser) return null;
