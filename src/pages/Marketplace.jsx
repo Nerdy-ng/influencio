@@ -571,7 +571,7 @@ export function FilterSidebar({
       {opts.hasGender && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Gender</p>
         <div className="flex gap-2">
-          {GENDERS.map(g => (
+          {(opts.genders?.length ? opts.genders : GENDERS).map(g => (
             <button key={g} onClick={() => toggleGender(g)}
               className="flex-1 text-xs py-1.5 rounded-xl border transition-colors font-medium"
               style={selectedGenders.includes(g)
