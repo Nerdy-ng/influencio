@@ -1,14 +1,53 @@
 import { useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, Zap, ShieldCheck, Lock, ArrowRight, BadgeCheck } from 'lucide-react'
+import { ChevronLeft, Zap, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const darkPurple = '#4c1d95'
-const PLATFORM_FEE_RATE = 0.10
 
 function fmt(n) {
   return '₦' + Number(n || 0).toLocaleString('en')
+}
+
+// One idempotency key per distinct checkout, kept until the server confirms the hire request.
+// A retry after a network failure reuses it, so hire-pay returns the request it already created
+// instead of charging the wallet twice. A changed selection or brief is a new checkout (new key).
+function idempotencyKeyFor(fingerprint) {
+  const storageKey = 'brandior_hire_idem:' + fingerprint
+  try {
+    const existing = sessionStorage.getItem(storageKey)
+    if (existing) return { key: existing, storageKey }
+  } catch { /* storage unavailable — fall through to a fresh key */ }
+  const key = crypto.randomUUID()
+  try { sessionStorage.setItem(storageKey, key) } catch { /* ignore */ }
+  return { key, storageKey }
+}
+
+// Edge Function errors arrive as a non-2xx response; the JSON body is on error.context.
+async function readFunctionError(error, data) {
+  if (data?.error) return data
+  try { return (await error?.context?.json?.()) || {} } catch { return {} }
+}
+
+function hireErrorMessage(body) {
+  const code = body?.error || ''
+  if (code === 'kyc_required') return { kind: 'kyc', text: 'Verify your identity before booking a creator. It only takes a minute.' }
+  if (code === 'Insufficient wallet balance') {
+    return { kind: 'funds', text: `Your wallet balance is ${fmt(body.available)}. Add at least ${fmt(body.shortfall)} to book this package (${fmt(body.required)}).` }
+  }
+  if (code === 'price_mismatch') {
+    return { kind: 'price', text: `The creator's prices have changed — this package is now ${fmt(body.expected)}. Go back to their rate card and select it again.` }
+  }
+  if (['service_not_available', 'content_type_not_offered', 'rate_card_not_found'].includes(code)) {
+    return { kind: 'price', text: 'This package is no longer offered by the creator. Go back to their rate card and choose another option.' }
+  }
+  if (code === 'self_hire_not_allowed') return { text: "You can't book yourself." }
+  if (code === 'creator_role_required' || code === 'creator_not_found') return { text: 'This creator account cannot be booked right now.' }
+  if (code === 'feature_disabled' || code === 'feature_check_failed') return { text: 'Bookings are temporarily unavailable. Please try again later.' }
+  if (code === 'Unauthorized') return { text: 'Your session has expired. Please sign in again.' }
+  if (/must be at least|minimum/i.test(code)) return { text: code }   // server states the ₦20,000 new-booking rule
+  return { text: 'Payment could not be completed. Nothing was charged unless you see the booking in your Collabs — please try again.' }
 }
 
 export default function CollabReviewPage() {
@@ -18,9 +57,10 @@ export default function CollabReviewPage() {
 
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(null)       // { kind?, text }
+  const [hired, setHired] = useState(null)       // hire-pay success payload
 
-  if (!collab) {
+  if (!collab || !collab.creatorId || !collab.contentType || !collab.durationLabel || !(Number(collab.total) > 0)) {
     return (
       <div className="min-h-screen flex items-center justify-center px-6 text-center" style={{ backgroundColor: '#f3eeff' }}>
         <div>
@@ -35,50 +75,87 @@ export default function CollabReviewPage() {
 
   const { creator, creatorId, contentType, total, typeLabel, durationLabel, platforms = [], addons = [], brief, breakdown } = collab
 
+  // Same server workflow as the mobile app (HirePayScreen): hire-pay validates the selection
+  // against the creator's stored rate card, derives the price, debits the brand's wallet into
+  // escrow and creates a hire request the creator must accept. The collab itself is created
+  // server-side only when the creator accepts; decline or expiry refunds the wallet.
+  const deliverables = [
+    `${typeLabel || contentType} · ${durationLabel}`,
+    ...platforms.map(p => `${p} posting`),
+    ...addons.map(a => a.label),
+  ]
+  const briefText = [
+    brief?.productName && `Product: ${brief.productName}`,
+    brief?.goal && `Goal: ${brief.goal}`,
+    brief?.instructions && `Instructions: ${brief.instructions}`,
+    brief?.deadline && `Deadline: ${brief.deadline}`,
+  ].filter(Boolean).join('\n')
+  const payload = {
+    creator_id:   creatorId,
+    content_type: contentType,
+    timeline:     durationLabel,
+    platform:     platforms.length ? platforms.join(', ') : null,
+    addons:       addons.map(a => ({ id: a.id, label: a.label })),
+    deliverables,
+    brief:        briefText || null,
+    total_amount: total,   // echoed only — hire-pay rejects it unless it equals the server-derived price
+  }
+
   async function submit() {
     if (!agreed || submitting) return
     setSubmitting(true)
     setError(null)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) { setError({ text: 'Please sign in to book this creator.' }); return }
 
-    const productionCost = breakdown?.[0]?.amount ?? total ?? 0
-    const postingCost = (breakdown || [])
-      .filter(b => b.label.includes('posting'))
-      .reduce((s, b) => s + b.amount, 0)
-    const addonsCost = Math.max((total ?? 0) - productionCost - postingCost, 0)
-    const platformFee = Math.round((total ?? 0) * PLATFORM_FEE_RATE)
-    const { data: { user: authUser } } = await supabase.auth.getUser()
-    if (!authUser) { setError('You must be signed in to create a collab.'); setSubmitting(false); return }
-    const brandId = authUser.id
+      const { key, storageKey } = idempotencyKeyFor(JSON.stringify(payload))
+      const { data, error: fnError } = await supabase.functions.invoke('hire-pay', {
+        body: { ...payload, idempotency_key: key },
+      })
+      if (fnError || !data?.ok) {
+        setError(hireErrorMessage(await readFunctionError(fnError, data)))
+        return
+      }
+      try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+      setHired(data)
+    } catch {
+      setError(hireErrorMessage({}))
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
-    const { error: dbError } = await supabase.from('collabs').insert({
-      brand_id: brandId,
-      creator_id: creatorId,
-      content_type: contentType,
-      duration_label: durationLabel,
-      duration_price: productionCost,
-      platforms,
-      addons,
-      production_cost: productionCost,
-      posting_cost: postingCost,
-      addons_cost: addonsCost,
-      total_amount: total ?? 0,
-      platform_fee: platformFee,
-      creator_payout: (total ?? 0) - platformFee,
-      brief: brief || {},
-      agreed_to_terms: true,
-      agreed_to_terms_at: new Date().toISOString(),
-      status: 'pending',
-      payment_status: 'unpaid',
-    })
-
-    setSubmitting(false)
-    if (dbError) { setError(dbError.message); return }
-
-    // New-brief email to the creator can't be sent from the browser: profiles has no email/username
-    // columns (that lookup always failed), the address lives in auth.users, and send-email only
-    // accepts welcome emails from clients. It belongs server-side (planned, with an admin toggle).
-
-    navigate('/brand-dashboard?tab=collabs', { state: { collabCreated: true } })
+  if (hired) {
+    const expires = hired.expires_at ? new Date(hired.expires_at) : null
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: '#f3eeff' }}>
+        <Helmet><title>Hire Request Sent | Brandior</title></Helmet>
+        <Navbar />
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+          <div className="rounded-2xl p-6 text-center" style={{ backgroundColor: '#fff', border: '1px solid #e9d5ff' }}>
+            <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
+            <h1 className="text-xl font-black mb-2" style={{ color: '#0F0020' }}>Hire request sent</h1>
+            <p className="text-sm leading-relaxed mb-4" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              {fmt(total)} is held securely in escrow. {creator?.name || 'The creator'} has been notified and can accept or decline.
+            </p>
+            {expires && (
+              <p className="flex items-center justify-center gap-1.5 text-sm font-semibold mb-4" style={{ color: darkPurple }}>
+                <Clock className="w-4 h-4" />
+                Awaiting response until {expires.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </p>
+            )}
+            <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.45)' }}>
+              If the creator declines or doesn't respond in time, the full amount is refunded to your wallet automatically.
+            </p>
+            <button onClick={() => navigate('/brand-dashboard?tab=collabs')}
+              className="px-6 py-3 rounded-2xl text-white text-sm font-bold" style={{ backgroundColor: darkPurple }}>
+              View in Collabs
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -175,7 +252,20 @@ export default function CollabReviewPage() {
           </span>
         </label>
 
-        {error && <p className="text-sm text-red-500 mb-4">{error}</p>}
+        {error && (
+          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+            <p>{error.text}</p>
+            {error.kind === 'funds' && (
+              <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Fund your wallet →</Link>
+            )}
+            {error.kind === 'kyc' && (
+              <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Verify your identity →</Link>
+            )}
+            {error.kind === 'price' && (
+              <button onClick={() => navigate(-2)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
+            )}
+          </div>
+        )}
 
         <button
           onClick={submit}
@@ -184,7 +274,7 @@ export default function CollabReviewPage() {
           style={{ backgroundColor: darkPurple, boxShadow: agreed ? '0 4px 20px rgba(76,29,149,0.3)' : 'none' }}
         >
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
-          {submitting ? 'Creating collab…' : agreed ? `Confirm Collab · ${fmt(total)}` : 'Agree to terms to continue'}
+          {submitting ? 'Securing payment…' : agreed ? `Pay & Send Hire Request · ${fmt(total)}` : 'Agree to terms to continue'}
           {agreed && !submitting && <ArrowRight className="w-4 h-4" />}
         </button>
       </div>

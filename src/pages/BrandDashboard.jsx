@@ -28,6 +28,7 @@ import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
+import BrandIdentityVerificationCard from '../components/brand/BrandIdentityVerificationCard'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -1054,6 +1055,7 @@ export default function BrandDashboard() {
                   {activeTab === 'analytics' && <BrandAnalyticsTab />}
                   {activeTab === 'collabs' && (
                     <>
+                      <BrandHireRequestsPanel />
                       <BrandCustomOffersPanel />
                       <CampaignsTab
                         activeOrders={activeOrders}
@@ -2446,7 +2448,7 @@ function WalletTab() {
         .limit(20),
       supabase.from('wallet_topups')
         .select('id, amount, status, created_at')
-        .eq('profile_id', uid)
+        .eq('user_id', uid)   // wallet_topups is keyed by user_id (there is no profile_id column)
         .order('created_at', { ascending: false })
         .limit(20)
     ])
@@ -2534,6 +2536,9 @@ function WalletTab() {
   return (
     <div className="space-y-6 max-w-2xl">
       <h2 className="text-xl font-black text-brand-dpurple">Wallet</h2>
+
+      {/* Identity verification — required to pay for collaborations (kyc_required otherwise) */}
+      <BrandIdentityVerificationCard />
 
       {/* Balance card */}
       <div className="rounded-2xl p-6 text-white" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)' }}>
@@ -3407,6 +3412,71 @@ function BrandNotificationsTab() {
           })}
         </div>
       )}
+      </div>
+    </div>
+  )
+}
+
+// ── Brand's rate-card hire requests (hire-pay) ───────────────────────────────
+// Payment is already in escrow; the collab appears below once the creator accepts. Decline or
+// expiry refunds the wallet server-side. Read-only here — RLS limits rows to this brand.
+function BrandHireRequestsPanel() {
+  const [requests, setRequests] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    ;(async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) { setLoading(false); return }
+      const { data } = await supabase
+        .from('hire_requests')
+        .select('id, content_type, deliverables, total_amount, status, payment_status, expires_at, created_at, creator:profiles!creator_id(id, full_name, avatar_url)')
+        .eq('brand_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20)
+      setRequests(data || [])
+      setLoading(false)
+    })()
+  }, [])
+
+  if (loading || requests.length === 0) return null
+
+  const label = (r) => {
+    if (r.status === 'accepted') return { text: 'Accepted · in progress', bg: '#dcfce7', color: '#15803d' }
+    if (r.status === 'declined') return { text: 'Declined · refunded', bg: '#fef2f2', color: '#991b1b' }
+    if (r.status === 'expired')  return { text: 'Expired · refunded', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
+    if (new Date(r.expires_at) <= new Date()) return { text: 'Expired · refund pending', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
+    return { text: 'Awaiting creator', bg: '#fef9c3', color: '#854d0e' }
+  }
+
+  return (
+    <div className="mb-6">
+      <div className="flex items-center gap-2 mb-3">
+        <ShoppingBag className="w-4 h-4" style={{ color: purple }} />
+        <p className="font-black text-sm" style={{ color: '#0F0020' }}>Hire Requests</p>
+        <span className="text-xs font-medium" style={{ color: 'rgba(15,0,32,0.4)' }}>Paid bookings from creators' rate cards</span>
+      </div>
+      <div className="space-y-3">
+        {requests.map(r => {
+          const s = label(r)
+          const title = (Array.isArray(r.deliverables) && r.deliverables[0]) || r.content_type
+          return (
+            <div key={r.id} className="rounded-2xl bg-white p-4 flex items-start justify-between gap-3" style={{ border: '1px solid #e9d5ff' }}>
+              <div className="min-w-0">
+                <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{title}</p>
+                <p className="text-xs mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>
+                  {r.creator?.full_name || 'Creator'} · {new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  {r.status === 'pending' && new Date(r.expires_at) > new Date() &&
+                    ` · respond by ${new Date(r.expires_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+                </p>
+              </div>
+              <div className="text-right flex-shrink-0">
+                <p className="font-black text-sm" style={{ color: '#0F0020' }}>{formatNGN(r.total_amount)}</p>
+                <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: s.bg, color: s.color }}>{s.text}</span>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

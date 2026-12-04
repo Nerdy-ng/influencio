@@ -6,6 +6,7 @@ import {
   Clock, Mail, FileText, ChevronRight,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import HireRequestsInbox from './HireRequestsInbox'
 
 const pink       = '#F72585'
 const purple     = '#7c3aed'
@@ -202,6 +203,7 @@ export default function MyCollabsTab() {
   const [completion, setCompletion] = useState(100)
   const [collabs, setCollabs] = useState([])
   const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)   // bumped when a hire request is accepted
   const [expanded, setExpanded] = useState(null)
   const [deliverCollab, setDeliverCollab] = useState(null)
   const [deliverFile, setDeliverFile] = useState(null)
@@ -278,7 +280,7 @@ export default function MyCollabsTab() {
     }
     fetchCollabs()
     return () => { if (realtimeSub) supabase.removeChannel(realtimeSub) }
-  }, [])
+  }, [reloadKey])
 
   async function uploadDeliverable() {
     if (!deliverCollab) return
@@ -383,6 +385,8 @@ export default function MyCollabsTab() {
   if (collabs.length === 0) return (
     <div className="space-y-5">
       <NewUserWelcomeBanner completion={completion} />
+      {/* A creator's first booking arrives here before they have any collabs */}
+      <HireRequestsInbox onAccepted={() => setReloadKey(k => k + 1)} />
       <div className="text-center py-16">
         <Inbox className="w-12 h-12 mx-auto mb-4 opacity-30" style={{ color: purple }} />
         <p className="font-semibold mb-1" style={{ color: darkPurple }}>No collabs yet</p>
@@ -394,6 +398,9 @@ export default function MyCollabsTab() {
   return (
     <div className="max-w-2xl mx-auto">
       <NewUserWelcomeBanner completion={completion} />
+
+      {/* Paid rate-card bookings awaiting accept/decline */}
+      <HireRequestsInbox onAccepted={() => setReloadKey(k => k + 1)} />
 
       {/* Incoming custom offers */}
       <CustomOffersInbox />

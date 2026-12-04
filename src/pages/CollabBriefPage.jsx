@@ -20,11 +20,13 @@ export default function CollabBriefPage() {
   const [instructions, setInstructions] = useState('')
   const [deadline, setDeadline] = useState('')
 
-  if (!collab) {
+  // A booking needs a real rate-card selection (service + duration + price). Anything else —
+  // e.g. a stale link or a direct visit — goes back to pick a package.
+  if (!collab || !collab.creatorId || !collab.contentType || !collab.durationLabel || !(Number(collab.total) > 0)) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center px-6 text-center">
         <div>
-          <p className="text-gray-500 mb-4">No collab in progress.</p>
+          <p className="text-gray-500 mb-4">Choose a package from the creator's rate card to start a booking.</p>
           <button onClick={() => navigate('/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
             Back to Marketplace
           </button>

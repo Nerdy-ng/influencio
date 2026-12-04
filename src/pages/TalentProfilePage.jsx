@@ -102,7 +102,7 @@ const MOCK_CREATOR = {
 // ── Rate Card ordering widget ─────────────────────────────────────────────────
 // Shows ONLY prices the creator saved on their own rate card. There is no fallback price list:
 // a creator who hasn't set their rates gets a "not set yet" note instead of made-up numbers.
-function RateCardOrder({ talent, isPreview, navigate }) {
+function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
   const creatorId = talent._id || talent.id
 
   const [status, setStatus] = useState('loading')   // 'loading' | 'ready' | 'none'
@@ -142,9 +142,12 @@ function RateCardOrder({ talent, isPreview, navigate }) {
     return () => { cancelled = true }
   }, [creatorId])
 
+  // Lets the profile header decide where "Collab" goes (rate card vs. custom offer).
+  useEffect(() => { onStatus?.(status) }, [status, onStatus])
+
   if (status !== 'ready') {
     return (
-      <div className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
+      <div id="rate-card" className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-brand-lav">
           <h2 className="font-bold" style={{ color: '#0F0020' }}>Rate Card</h2>
         </div>
@@ -180,6 +183,9 @@ function RateCardOrder({ talent, isPreview, navigate }) {
     setActiveAddons(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   }
 
+  // Carries the exact rate-card selection into checkout. The total shown here is only echoed to
+  // hire-pay, which re-derives the price from the creator's stored rate card and rejects any
+  // mismatch — the browser's figure is never what gets charged.
   function goToCollab() {
     const typeLabel = contentTypes.find(t => t.id === selectedType)?.label
     const breakdown = [
@@ -198,13 +204,15 @@ function RateCardOrder({ talent, isPreview, navigate }) {
         typeLabel,
         durationLabel: durationItem.label,
         platforms: isInfluencer ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).map(p => p.label) : [],
+        // hire-pay matches built-in add-ons by id and custom ones ("custom_*") by label.
+        addons: addonItems.map(a => ({ id: a.id, label: a.label })),
         breakdown,
       },
     })
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
+    <div id="rate-card" className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-brand-lav">
         <h2 className="font-bold" style={{ color: '#0F0020' }}>Rate Card</h2>
       </div>
@@ -332,7 +340,15 @@ function RateCardOrder({ talent, isPreview, navigate }) {
           </div>
         </div>
 
-        {/* Rate card is browse-only; Collab CTA is in the profile header */}
+        {!isPreview && (
+          <button
+            onClick={goToCollab}
+            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm text-white transition-opacity hover:opacity-90"
+            style={{ backgroundColor: darkPurple }}
+          >
+            Book · {formatNGN(total)}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -688,6 +704,7 @@ export default function TalentProfilePage() {
   const TIMELINES_LIST = ['Less than a week', '1 week', '2 weeks', '1 month', '2 months', '3 months']
   const CONTENT_TYPES_LIST = ['Instagram Reel', 'TikTok Video', 'YouTube Video', 'Instagram Stories', 'Photo Post', 'Blog Post', 'Podcast Mention', 'UGC (unposted)']
   const [showOfferModal, setShowOfferModal] = useState(false)
+  const [rateCardStatus, setRateCardStatus] = useState('loading') // reported by RateCardOrder
   const [offerForm, setOfferForm] = useState({ title: '', brief: '', budget: '', timeline: '', deliverables: [] })
   const [offerSending, setOfferSending] = useState(false)
   const [offerSent, setOfferSent] = useState(false)
@@ -756,10 +773,15 @@ export default function TalentProfilePage() {
 
   async function startConversation() { openChat() }
 
+  // "Collab" never starts a priced checkout on its own (that used to create a ₦0 collab). With a
+  // rate card, it takes the brand to the card to pick a package; without one, the custom-offer
+  // flow is the only way to agree a price.
   function startCollab() {
-    navigate('/collab/brief', {
-      state: { creator: talent, creatorId: talent?._id || talent?.id, typeLabel: '', durationLabel: '', total: 0 }
-    })
+    if (rateCardStatus === 'ready') {
+      document.getElementById('rate-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (rateCardStatus === 'none') {
+      setShowOfferModal(true)
+    }
   }
 
   async function sendChatMessage(e) {
@@ -1126,15 +1148,15 @@ export default function TalentProfilePage() {
           <div className="lg:col-span-2 space-y-5">
 
             {/* Rate Card */}
-            <RateCardOrder talent={c} isPreview={isPreview} navigate={navigate} />
+            <RateCardOrder talent={c} isPreview={isPreview} navigate={navigate} onStatus={setRateCardStatus} />
 
-            {/* Custom Offer CTA */}
+            {/* Custom Offer CTA — separate workflow for anything outside the rate card */}
             {!isPreview && (
               <button onClick={() => setShowOfferModal(true)}
                 className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm transition-all hover:opacity-90"
                 style={{ background: 'linear-gradient(135deg, #7c3aed, #F72585)', color: '#fff', border: 'none' }}>
                 <Send className="w-4 h-4" />
-                Send a Custom Offer
+                Propose a Custom Offer
               </button>
             )}
 

@@ -18,6 +18,7 @@ import {
 import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
+import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
@@ -1491,6 +1492,7 @@ const COLLAB_STATUS = {
 function MyCollabsTab({ completion = 100, setActiveTab }) {
   const [collabs, setCollabs] = useState([])
   const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)   // bumped when a hire request is accepted
   const [expanded, setExpanded] = useState(null)
   const [deliverCollab, setDeliverCollab] = useState(null)
   const [deliverFile, setDeliverFile] = useState(null)
@@ -1553,7 +1555,7 @@ function MyCollabsTab({ completion = 100, setActiveTab }) {
     }
     fetchCollabs()
     return () => { if (realtimeSub) supabase.removeChannel(realtimeSub) }
-  }, [])
+  }, [reloadKey])
 
   async function uploadDeliverable() {
     if (!deliverCollab) return
@@ -1660,6 +1662,8 @@ function MyCollabsTab({ completion = 100, setActiveTab }) {
   if (collabs.length === 0) return (
     <div className="space-y-5">
       <NewUserWelcomeBanner completion={completion} setActiveTab={setActiveTab} />
+      {/* A creator's first booking arrives here before they have any collabs */}
+      <HireRequestsInbox onAccepted={() => setReloadKey(k => k + 1)} />
       <div className="text-center py-16">
         <Inbox className="w-12 h-12 mx-auto mb-4 opacity-30" style={{ color: purple }} />
         <p className="font-semibold mb-1" style={{ color: darkPurple }}>No collabs yet</p>
@@ -1671,6 +1675,9 @@ function MyCollabsTab({ completion = 100, setActiveTab }) {
   return (
     <div className="max-w-2xl mx-auto">
       <NewUserWelcomeBanner completion={completion} setActiveTab={setActiveTab} />
+
+      {/* Paid rate-card bookings awaiting accept/decline */}
+      <HireRequestsInbox onAccepted={() => setReloadKey(k => k + 1)} />
 
       {/* Incoming custom offers */}
       <CustomOffersInbox />
