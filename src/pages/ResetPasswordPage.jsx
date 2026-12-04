@@ -17,7 +17,7 @@ export default function ResetPasswordPage() {
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
-  const logo = getLogo('light')
+  const logo = '/brandior-logo-dark.png'   // purple-text logo for this light page
 
   useEffect(() => {
     let done = false

@@ -3142,7 +3142,7 @@ export default function AdminPanel() {
       }}>
         {/* Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginRight: 8 }}>
-          <img src="/Brandiör-2.png" alt="Brandior" style={{ width: 26, height: 26, objectFit: "contain" }} />
+          <img src="/brandior-mark.png" alt="Brandior" style={{ width: 24, height: 24, objectFit: "contain" }} />
           <span style={{ fontSize: 14, fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>Brandior</span>
         </div>
 

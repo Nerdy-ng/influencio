@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, Zap, ArrowRight } from 'lucide-react'
+import { ChevronLeft, ArrowRight } from 'lucide-react'
 
 const darkPurple = '#4c1d95'
 
@@ -146,10 +146,7 @@ function Navbar() {
     <nav className="sticky top-0 z-50 bg-white border-b border-gray-100 shadow-sm">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: darkPurple }}>
-            <Zap className="w-4 h-4 text-orange-400" />
-          </div>
-          <span className="text-xl font-bold tracking-tight" style={{ color: darkPurple }}>Brandior</span>
+          <img src="/brandior-logo-dark.png" alt="Brandior" className="h-7 w-auto" />
         </Link>
       </div>
     </nav>

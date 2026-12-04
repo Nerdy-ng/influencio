@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Shield, Mail, AlertCircle, Loader2, CheckCircle } from "lucide-react";
+import { Mail, AlertCircle, Loader2, CheckCircle } from "lucide-react";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -268,9 +268,7 @@ function Screen({ children }) {
     <div className="min-h-screen flex items-center justify-center px-4" style={{ backgroundColor: "#0f172a" }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4" style={{ backgroundColor: "#4f46e5" }}>
-            <Shield className="w-8 h-8 text-white" />
-          </div>
+          <img src="/brandior-mark.png" alt="Brandior" className="inline-block w-16 h-16 mb-4" />
           <h1 className="text-3xl font-bold text-white tracking-tight">Brandior</h1>
           <div className="inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold tracking-widest uppercase"
             style={{ backgroundColor: "#1e3a5f", color: "#60a5fa" }}>

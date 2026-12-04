@@ -95,7 +95,7 @@ function PhoneScreen({ variant = 'main' }) {
       <div style={{ padding: '0 4px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {/* header row */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <img src="/logo.png" alt="" style={{ width: variant === 'side' ? 18 : 22, height: variant === 'side' ? 18 : 22, objectFit: 'contain' }} />
+          <img src="/brandior-mark.png" alt="" style={{ width: variant === 'side' ? 18 : 22, height: variant === 'side' ? 18 : 22, objectFit: 'contain' }} />
           <span style={{ fontSize: variant === 'side' ? 9 : 11, fontWeight: 800, color: '#fff', letterSpacing: '0.08em', fontFamily: 'Inter,sans-serif' }}>BRANDIOR</span>
           <div style={{ width: 20, height: 20, borderRadius: 6, background: 'rgba(124,58,237,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" strokeWidth="2.5"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>

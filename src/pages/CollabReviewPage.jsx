@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, Zap, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock } from 'lucide-react'
+import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const darkPurple = '#4c1d95'
@@ -297,10 +297,7 @@ function Navbar() {
     <nav className="sticky top-0 z-50" style={{ backgroundColor: '#0d0020', borderBottom: '1px solid rgba(192,132,252,0.15)' }}>
       <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#4c1d95' }}>
-            <Zap className="w-3.5 h-3.5 text-orange-400" />
-          </div>
-          <span className="text-base font-bold tracking-tight text-white">Brandior</span>
+          <img src="/brandior-logo-light.png" alt="Brandior" className="h-6 w-auto" />
         </Link>
       </div>
     </nav>

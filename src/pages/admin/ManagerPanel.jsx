@@ -811,9 +811,7 @@ export default function ManagerPanel() {
       <aside className="w-60 flex-shrink-0 flex flex-col" style={{ backgroundColor: "#0f172a", minHeight: "100vh" }}>
         <div className="px-5 py-5 border-b" style={{ borderColor: "#1e293b" }}>
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "#7c3aed" }}>
-              <Shield className="w-4 h-4 text-white" />
-            </div>
+            <img src="/brandior-mark.png" alt="Brandior" className="w-8 h-8" />
             <div>
               <p className="text-white font-bold text-sm leading-none">Brandior</p>
               <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>Manager Portal</p>

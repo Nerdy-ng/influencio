@@ -288,7 +288,7 @@ export default function ComingSoon() {
       <div className="cs-body">
         <div className="cs-page">
           <div className="cs-wordmark">
-            <img src="/logo.png" alt="Brandior logo" style={{width:'32px',height:'32px',objectFit:'contain'}} />
+            <img src="/brandior-mark.png" alt="Brandior logo" style={{width:'32px',height:'32px',objectFit:'contain'}} />
             Brandior
           </div>
 
