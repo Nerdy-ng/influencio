@@ -7,22 +7,10 @@ import {
   CreditCard, CheckCircle, Loader2, X, Clock, ChevronRight,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { loadCreatorEarnings } from '../../lib/creatorEarnings'
 
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
-
-function mapCollabToTx(c) {
-  const brandName = c.brand?.company_name || c.brand?.full_name || 'Brand'
-  const label = c.content_type ? `${c.content_type} — ${brandName}` : `Collab — ${brandName}`
-  const date = new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  const short = c.id.replace(/-/g, '').slice(-6).toUpperCase()
-  let status = 'wip'
-  if (c.payment_status === 'released' || c.status === 'completed') status = 'available'
-  else if (c.status === 'delivered' || c.status === 'revision_requested') status = 'in-review'
-  else if (c.status === 'in_progress') status = 'wip'
-  else if (c.status === 'cancelled') status = 'withdrawn'
-  return { id: `C-${short}`, date, type: 'credit', desc: label, amount: c.creator_payout || 0, status }
-}
 
 const TX_STATUS = {
   'wip':       { label: 'Work in Progress', color: '#0a0a0a', bg: '#0a0a0a08', dot: '#0a0a0a' },
@@ -48,6 +36,7 @@ export default function TransactionsTab() {
   const [payoutAccounts, setPayoutAccounts] = useState([])
   const [selectedAccountId, setSelectedAccountId] = useState(null)
   const [identityVerified, setIdentityVerified] = useState(null)
+  const [earnings, setEarnings] = useState(null)
 
   const hasRubies = rubiesBalance !== null
 
@@ -62,29 +51,9 @@ export default function TransactionsTab() {
   }
 
   async function loadData(uid) {
-    const [collabsRes, payoutsRes] = await Promise.all([
-      supabase.from('collabs')
-        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(company_name, full_name)')
-        .eq('creator_id', uid)
-        .neq('payment_status', 'unpaid')
-        .order('created_at', { ascending: false }),
-      supabase.from('rubies_transactions')
-        .select('id, amount, destination, status, created_at')
-        .eq('user_id', uid)
-        .eq('type', 'payout')
-        .order('created_at', { ascending: false }),
-    ])
-    const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
-    const payoutTxs = (payoutsRes.data || []).map(p => ({
-      id: 'payout-' + p.id,
-      desc: `Withdrawal to ${p.destination || 'Bank'}`,
-      amount: p.amount,
-      date: new Date(p.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }),
-      status: 'withdrawn',
-      type: 'debit',
-    }))
-    const all = [...collabTxs, ...payoutTxs].sort((a, b) => new Date(b.date) - new Date(a.date))
-    setTransactions(all)
+    const { summary, transactions: txs } = await loadCreatorEarnings(uid)
+    setEarnings(summary)
+    setTransactions(txs)
     setTxLoading(false)
   }
 
@@ -114,6 +83,7 @@ export default function TransactionsTab() {
       channel = supabase
         .channel('creator-txns-' + user.id)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'collabs', filter: `creator_id=eq.${user.id}` }, () => loadData(user.id))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'creator_verifications', filter: `user_id=eq.${user.id}` }, () => loadData(user.id))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'rubies_transactions', filter: `user_id=eq.${user.id}` }, () => {
           loadData(user.id)
           supabase.functions.invoke('rubies-balance').then(({ data: rb }) => { if (rb?.ok) setRubiesBalance(rb.balance) })
@@ -126,9 +96,11 @@ export default function TransactionsTab() {
     return () => { if (channel) supabase.removeChannel(channel) }
   }, [])
 
-  const wipTotal       = transactions.filter(t => t.status === 'wip').reduce((s, t) => s + t.amount, 0)
-  const reviewTotal    = transactions.filter(t => t.status === 'in-review').reduce((s, t) => s + t.amount, 0)
-  const availableTotal = rubiesBalance !== null ? rubiesBalance : transactions.filter(t => t.status === 'available').reduce((s, t) => s + t.amount, 0)
+  // Amounts come from creator_earnings_summary (server-side rules), not from the wallet balance.
+  const wipTotal       = Number(earnings?.wip ?? 0)
+  const reviewTotal    = Number(earnings?.in_review ?? 0)
+  const availableTotal = Number(earnings?.available ?? 0)
+  const withdrawnTotal = Number(earnings?.withdrawn ?? 0)
   const selectedAccount = payoutAccounts.find(a => a.id === selectedAccountId)
 
   async function confirmWithdraw() {
@@ -160,8 +132,8 @@ export default function TransactionsTab() {
   }
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
-  const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const showKycPrompt = hasReleasedEarning && identityVerified === false
+  // Earnings exist but at least one of BVN / NIN / IdentifyOrg is incomplete.
+  const showKycPrompt = !!earnings && earnings.payout_eligible === false && reviewTotal > 0
 
   return (
     <div className="space-y-5">
@@ -238,7 +210,7 @@ export default function TransactionsTab() {
           { key: 'in-review', label: 'In Review',        sub: 'Security hold — awaiting approval', value: reviewTotal, icon: Eye,         color: '#0a0a0a', bg: '#0a0a0a08', border: '#ddd6fe', muted: false },
           { key: 'available', label: 'Available',        sub: 'Ready to withdraw now',           value: availableTotal, icon: Wallet,      color: '#0a0a0a', bg: '#0a0a0a08', border: '#ddd6fe', muted: false },
           { key: 'withdrawn', label: 'Withdrawn',        sub: 'Already paid out',
-            value: transactions.filter(t => t.status === 'withdrawn').reduce((s, t) => s + t.amount, 0),
+            value: withdrawnTotal,
             icon: ArrowUpRight, color: 'rgba(15,0,32,0.4)', bg: 'rgba(15,0,32,0.4)0d', border: '#e5e7eb', muted: true },
         ].map(({ key, label, sub, value, icon: Icon, color, bg, border, muted }) => (
           <button key={key} onClick={() => setFilter(key === filter ? 'all' : key)}
