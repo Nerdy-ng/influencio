@@ -4540,7 +4540,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
     // existing "Locked Earnings" card; 'available' and 'withdrawn' map to their existing cards.
     const { summary, transactions: txs } = await loadCreatorEarnings(uid)
     setEarnings(summary)
-    setTransactions(txs.map(t => (t.status === 'in-review' ? { ...t, status: 'locked' } : t)))
+    setTransactions(txs.map(t => (t.status === 'in-review' || t.status === 'wip' ? { ...t, status: 'locked' } : t)))
     setTxLoading(false)
   }
 

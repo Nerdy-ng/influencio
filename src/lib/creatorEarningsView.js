@@ -1,12 +1,13 @@
 // Pure view logic for the creator earnings dashboards (no network, no framework imports) so the
 // same rules can be tested against real server summaries. Server rules: creator_earnings_summary.
 //
-//   in-review : brand payment confirmed — through the 7-day hold (counted from the payment) and while
-//               BVN / NIN / IdentifyOrg verification is incomplete
+//   wip       : active, funded collaborations still being worked on (not yet delivered)
+//   in-review : delivered / under revision / disputed, or released and still inside the 7-day hold
+//               (counted from the brand's payment) or awaiting BVN / NIN / IdentifyOrg verification
 //   available : hold elapsed AND all three verifications complete (withdrawal still needs a request
 //               and admin approval; nothing is transferred automatically)
 //   withdrawn : ONLY payouts Rubies confirmed (status 'completed'). Pending and failed payouts never count.
-//   wip       : not used by these rules (0)
+// Unaccepted hire requests are not earnings; they stay in the hire-request inbox.
 
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
@@ -39,7 +40,7 @@ export function buildEarningsRows({ summary, collabs = [], payouts = [] }) {
       type: 'credit',
       desc,
       amount: Number(it.amount) || 0,
-      status: it.bucket === 'available' ? 'available' : 'in-review',
+      status: it.bucket === 'available' ? 'available' : it.bucket === 'wip' ? 'wip' : 'in-review',
       availableAt: it.available_at,
     }
   })
