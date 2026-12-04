@@ -105,6 +105,8 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
     const r = data.result;
     const msg = r.outcome === "completed" ? "Rubies confirmed the transfer — payout completed."
       : r.outcome === "failed" ? "Rubies reports the transfer failed — payout marked failed (the creator's earnings stay available)."
+      : r.detail === "tsq_no_record_investigate"
+        ? "Rubies has no record of this transfer after 30 minutes. It stays pending: a missing record is never assumed to mean failed, so the money cannot be paid twice. Ask Rubies to confirm; if they confirm it failed, two super admins can record that below with the Rubies reference."
       : `Still pending at Rubies (${r.detail}). Checked automatically again later.`;
     setCheckResult({ outcome: r.outcome, msg, conflict: r.conflict, error: r.error });
     auditLog?.("payout_checked_with_rubies", "rubies_transaction", selected.id, selected.creatorName, { outcome: r.outcome, detail: r.detail });

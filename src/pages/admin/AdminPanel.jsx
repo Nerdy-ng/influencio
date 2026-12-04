@@ -66,6 +66,7 @@ import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSet
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { WALLET_ADJUSTMENTS_ENABLED, WALLET_ADJUSTMENTS_DISABLED_MESSAGE, NON_CREATOR_PAYOUT_MESSAGE } from "../../lib/walletPolicy";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -1108,6 +1109,7 @@ export default function AdminPanel() {
     if (!walletAdjust) return
     const { profile, delta, reason } = walletAdjust
     const n = Number(delta)
+    if (!WALLET_ADJUSTMENTS_ENABLED) { showToast(WALLET_ADJUSTMENTS_DISABLED_MESSAGE, 'error'); setWalletAdjust(null); return }
     const { error } = await supabase.functions.invoke('admin-adjust-wallet', {
       body: { action: n >= 0 ? 'credit' : 'debit', user_id: profile.id, amount: Math.abs(n), note: reason || undefined }
     })
@@ -1170,14 +1172,9 @@ export default function AdminPanel() {
           return
         }
       } else {
-        const { data, error } = await supabase.functions.invoke('payout-transfer', {
-          body: { amount: amt, target_profile_id: payoutTarget.id },
-          headers: { 'x-admin-token': adminToken },
-        })
-        if (error || !data?.ok) {
-          showToast(data?.error || error?.message || 'Transfer failed', 'error')
-          return
-        }
+        // The former non-creator route (payout-transfer → Paystack/Monnify) is retired: Rubies only.
+        showToast(NON_CREATOR_PAYOUT_MESSAGE, 'error')
+        return
       }
 
       showToast(`Transferred ₦${amt.toLocaleString()} to ${pName(payoutTarget)}`)

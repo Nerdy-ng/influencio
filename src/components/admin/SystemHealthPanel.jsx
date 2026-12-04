@@ -214,11 +214,9 @@ export default function SystemHealthPanel({ showToast }) {
             },
             {
               Icon: CreditCard,
-              label: "Payment Gateway",
-              desc:  "Paystack / Flutterwave for card payments",
+              label: "Payment Provider",
+              desc:  "Rubies MFB: wallets, escrow, card payments and payouts (see Payment Infrastructure)",
               status: "unknown",
-              link:  "https://status.paystack.com",
-              linkLabel: "Check status →",
             },
           ].map((s, i) => (
             <div key={s.label} className={`flex items-center gap-4 px-5 py-4 flex-wrap ${i > 0 ? "border-t" : ""}`}

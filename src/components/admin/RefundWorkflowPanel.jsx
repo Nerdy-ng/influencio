@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
+import { WALLET_ADJUSTMENTS_ENABLED, WALLET_ADJUSTMENTS_DISABLED_MESSAGE } from "../../lib/walletPolicy";
 import {
   RotateCcw, RefreshCw, Loader2, Search, ChevronDown, ChevronUp,
   Check, X, AlertTriangle, Clock, User, DollarSign, FileText,
@@ -87,6 +88,12 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
   async function resolve(r, approved) {
     if (!resolveNote.trim() && !approved) {
       showToast?.("Add a note explaining the rejection", "error");
+      return;
+    }
+    // Approving would mark the request approved and then credit the wallet, which is disabled: the request
+    // would be left approved but unpaid. Refuse before anything changes.
+    if (approved && r.user_id && r.amount && !WALLET_ADJUSTMENTS_ENABLED) {
+      showToast?.(`Not approved: the refund would be a wallet credit. ${WALLET_ADJUSTMENTS_DISABLED_MESSAGE}`, "error");
       return;
     }
     setActionLoading(true);
@@ -421,13 +428,19 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
                             {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
                             Reject
                           </button>
-                          <button onClick={() => resolve(r, true)} disabled={actionLoading}
+                          <button onClick={() => resolve(r, true)} disabled={actionLoading || (!WALLET_ADJUSTMENTS_ENABLED && !!r.user_id && !!r.amount)}
+                            title={!WALLET_ADJUSTMENTS_ENABLED ? WALLET_ADJUSTMENTS_DISABLED_MESSAGE : undefined}
                             className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
                             style={{ backgroundColor: "#059669" }}>
                             {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                             Approve & Credit Wallet
                           </button>
                         </div>
+                        {!WALLET_ADJUSTMENTS_ENABLED && (
+                          <p data-testid="refund-credit-disabled" className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                            {WALLET_ADJUSTMENTS_DISABLED_MESSAGE}
+                          </p>
+                        )}
                       </div>
                     )}
 
