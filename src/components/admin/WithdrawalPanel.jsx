@@ -21,6 +21,18 @@ const FILTERS = [
   { key: "failed",    label: "Failed" },
 ];
 
+// Returns null on success, or an error message.
+async function setPayoutStatus(transactionId, status, note) {
+  const { data, error } = await supabase.functions.invoke("admin-payout-status", {
+    body: { transaction_id: transactionId, status, note },
+    headers: { "x-admin-token": getAdminToken() },
+  });
+  if (!error && data?.ok) return null;
+  let body = data;
+  if (error) { try { body = await error.context.json(); } catch { body = null; } }
+  return body?.error || error?.message || "unknown error";
+}
+
 export default function WithdrawalPanel({ showToast, auditLog }) {
   const [payouts, setPayouts]         = useState([]);
   const [selected, setSelected]       = useState(null);
@@ -65,10 +77,9 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
   async function handleMarkComplete() {
     if (!selected) return;
     setBusy(true);
-    const { error } = await adminDb.from("rubies_transactions")
-      .update({ status: "completed", note: adminNote || selected.note || "Marked completed by admin" })
-      .eq("id", selected.id);
-    if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }
+    // Ledger writes go through the dedicated admin-payout-status function (admin-db cannot write the ledger).
+    const error = await setPayoutStatus(selected.id, "completed", adminNote || selected.note || "Marked completed by admin");
+    if (error) { showToast("Update failed: " + error, "error"); setBusy(false); return; }
     auditLog?.("payout_mark_complete", "rubies_transaction", selected.id, selected.creatorName, { amount: selected.amount });
     showToast(`Payout marked as completed for ${selected.creatorName}`);
     setActionModal(null); setAdminNote("");
@@ -79,10 +90,8 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
   async function handleMarkFailed() {
     if (!selected) return;
     setBusy(true);
-    const { error } = await adminDb.from("rubies_transactions")
-      .update({ status: "failed", note: adminNote || "Marked failed by admin" })
-      .eq("id", selected.id);
-    if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }
+    const error = await setPayoutStatus(selected.id, "failed", adminNote || "Marked failed by admin");
+    if (error) { showToast("Update failed: " + error, "error"); setBusy(false); return; }
 
     if (refundWallet) {
       await supabase.functions.invoke("admin-adjust-wallet", {

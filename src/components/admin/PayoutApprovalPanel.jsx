@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { getAdminToken } from "../../lib/adminAuth";
 import {
   CheckCircle, XCircle, Clock, RefreshCw, Loader2,
   ChevronDown, ChevronUp, AlertCircle, DollarSign, ShieldCheck, ShieldOff, Scale,
@@ -88,11 +89,13 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   async function handleSuspend(req) {
     const reason = window.prompt(`Suspend verification for ${req.creator_name || "this creator"}? Enter the reason:`);
     if (!reason || !reason.trim()) return;
-    const now = new Date().toISOString();
-    const rows = STAGES.map(([stage]) => ({ user_id: req.user_id, stage, status: "revoked", revoked_at: now,
-      revoked_by: adminName, revoke_reason: reason.trim().slice(0, 500), updated_at: now }));
-    const { error } = await adminDb.from("creator_verifications").upsert(rows, { onConflict: "user_id,stage" });
-    if (error) { showToast?.("Could not suspend verification", "error"); return; }
+    // Revocation goes through the dedicated admin-verification-revoke function (admin-db cannot write
+    // verification stages); it revokes all three stages.
+    const { data, error } = await supabase.functions.invoke("admin-verification-revoke", {
+      body: { user_id: req.user_id, reason: reason.trim().slice(0, 500) },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (error || !data?.ok) { showToast?.("Could not suspend verification", "error"); return; }
     auditLog?.("verification_revoke", { user_id: req.user_id, creator: req.creator_name, reason: reason.trim() });
     showToast?.(`Verification suspended for ${req.creator_name || "creator"}`);
     load();
