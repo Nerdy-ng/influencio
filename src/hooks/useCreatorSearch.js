@@ -2,23 +2,13 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { supabase } from '../lib/supabase'
 import { rankCreators, loadAlgoConfig, rankingFieldsFromProfile } from '../lib/algoRanking'
 import { PAGE_SIZE } from '../lib/creatorFilters'
+import { applyCreatorFilters, buildFilterOptions } from '../lib/creatorFilterLogic'
 
 export { PAGE_SIZE }
 
-// Search text is matched in the browser against the creators already loaded (name, handle, niche),
-// so typing never triggers a database round-trip and characters like "," or "(" can't break a query.
-const normalize = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
-
-function matchesSearch(creator, term) {
-  const handleOnly = term.startsWith('@')            // "@ada" → handles only; handles are stored with and without "@"
-  const t = term.replace(/^@+/, '')
-  if (!t) return true
-  const handle = normalize(creator.handle).replace(/^@+/, '')
-  if (handleOnly) return handle.includes(t)
-  return normalize(creator.name).includes(t)
-    || handle.includes(t)
-    || (creator.niches || []).some(n => normalize(n).includes(t))
-}
+// All creators are loaded once; search, filters and sort then run in the browser (see
+// lib/creatorFilterLogic). Typing or ticking a filter never triggers a database round-trip, and the
+// filter options are built from the values creators actually saved.
 
 // Everything the Find Creators cards, filters and ranking read — public profile columns only.
 // Social accounts are not included: brands must contact creators through Brandior.
@@ -29,6 +19,7 @@ const CREATOR_SEARCH_COLUMNS = 'id, full_name, handle, location, bio, avatar_url
 
 export function useCreatorSearch() {
   const [allTalents, setAllTalents] = useState([])
+  const [algoConfig, setAlgoConfig] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -50,7 +41,7 @@ export function useCreatorSearch() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sentinelRef = useRef(null)
 
-  // Only the newest request may update state, so a slow earlier response can't overwrite newer filters.
+  // Only the newest request may update state, so a slow earlier response can't overwrite a newer one.
   const latestRequest = useRef(0)
 
   const fetchTalents = useCallback(async () => {
@@ -60,20 +51,10 @@ export function useCreatorSearch() {
     try {
       // Ranking settings from Admin → Algorithm Control (cached after the first load). Awaited so
       // the first page load already uses them instead of racing the defaults.
-      const algoConfig = await loadAlgoConfig(supabase)
+      const config = await loadAlgoConfig(supabase)
       // Public columns only (security Phase 1) — never select('*') on another user's profile.
-      let query = supabase.from('profiles').select(CREATOR_SEARCH_COLUMNS).eq('has_creator_access', true)
-
-      if (availableOnly)           query = query.eq('available_for_hire', true)
-      if (selectedTiers.length)    query = query.in('tier', selectedTiers)
-      if (selectedLocations.length)query = query.in('location', selectedLocations)
-      if (selectedGenders.length)  query = query.in('gender', selectedGenders)
-      if (selectedNiches.length)   query = query.overlaps('niches', selectedNiches)
-      if (selectedPlatforms.length)query = query.overlaps('platforms', selectedPlatforms)
-      if (selectedContentTypes.length) query = query.overlaps('content_types', selectedContentTypes)
-      if (selectedLanguages.length)    query = query.overlaps('languages', selectedLanguages)
-
-      const { data, error: err } = await query
+      const { data, error: err } = await supabase.from('profiles')
+        .select(CREATOR_SEARCH_COLUMNS).eq('has_creator_access', true)
       if (err) throw err
 
       const creatorIds = (data || []).map(p => p.id)
@@ -89,7 +70,7 @@ export function useCreatorSearch() {
         })
       }
 
-      let mapped = (data || []).map(p => ({
+      const mapped = (data || []).map(p => ({
         ...rankingFieldsFromProfile(p, p.id in cheapestByCreator),
         _id: p.id,
         name: p.full_name,
@@ -117,38 +98,36 @@ export function useCreatorSearch() {
         featuredVideo: p.featured_video,
       }))
 
-      // Client-side filters (not supported as Supabase array operators)
-      if (minPrice) mapped = mapped.filter(c => c.minPrice >= Number(minPrice))
-      if (maxPrice) mapped = mapped.filter(c => c.minPrice <= Number(maxPrice))
-      if (selectedFollowerRanges.length)
-        mapped = mapped.filter(c => selectedFollowerRanges.some(r => c.totalFollowers >= r.min && c.totalFollowers <= r.max))
-      if (selectedAgeRanges.length)
-        mapped = mapped.filter(c => c.age && selectedAgeRanges.some(r => c.age >= r.min && c.age <= r.max))
-
-      if (sort === 'relevant')            mapped = rankCreators(mapped, algoConfig)
-      else if (sort === 'highest-rated')  mapped.sort((a, b) => b.avgRating - a.avgRating)
-      else if (sort === 'lowest-price')   mapped.sort((a, b) => a.minPrice - b.minPrice)
-      else if (sort === 'most-campaigns') mapped.sort((a, b) => b.completedCampaigns - a.completedCampaigns)
-
       // No demo/mock fallback: an empty result means a real "No creators found".
-      if (requestId === latestRequest.current) setAllTalents(mapped)
+      if (requestId === latestRequest.current) { setAlgoConfig(config); setAllTalents(mapped) }
     } catch {
       if (requestId === latestRequest.current) setError(true)
     } finally {
       if (requestId === latestRequest.current) setLoading(false)
     }
-  }, [
-    selectedNiches, selectedPlatforms, minPrice, maxPrice, selectedTiers, availableOnly,
-    selectedLocations, selectedGenders, selectedAgeRanges, selectedFollowerRanges,
-    selectedContentTypes, selectedLanguages, sort,
-  ])
+  }, [])
 
   useEffect(() => { fetchTalents() }, [fetchTalents])
 
+  const filterOptions = useMemo(() => buildFilterOptions(allTalents), [allTalents])
+
   const talents = useMemo(() => {
-    const term = normalize(search)
-    return term ? allTalents.filter(c => matchesSearch(c, term)) : allTalents
-  }, [allTalents, search])
+    const list = applyCreatorFilters(allTalents, {
+      search, availableOnly, minPrice, maxPrice,
+      niches: selectedNiches, platforms: selectedPlatforms, contentTypes: selectedContentTypes,
+      languages: selectedLanguages, tiers: selectedTiers, genders: selectedGenders,
+      locations: selectedLocations, followerRanges: selectedFollowerRanges, ageRanges: selectedAgeRanges,
+    })
+    if (sort === 'relevant')       return rankCreators(list, algoConfig)
+    if (sort === 'highest-rated')  return [...list].sort((a, b) => b.avgRating - a.avgRating)
+    if (sort === 'lowest-price')   return [...list].sort((a, b) => (a.minPrice || Infinity) - (b.minPrice || Infinity))   // unpriced last
+    if (sort === 'most-campaigns') return [...list].sort((a, b) => b.completedCampaigns - a.completedCampaigns)
+    return list
+  }, [
+    allTalents, algoConfig, search, availableOnly, minPrice, maxPrice, selectedNiches, selectedPlatforms,
+    selectedContentTypes, selectedLanguages, selectedTiers, selectedGenders, selectedLocations,
+    selectedFollowerRanges, selectedAgeRanges, sort,
+  ])
   const total = talents.length
 
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [
@@ -217,6 +196,6 @@ export function useCreatorSearch() {
     toggleNiche, toggleTier, togglePlatform, toggleLocation, toggleGender,
     toggleAge, toggleFollower, toggleContent, toggleLanguage,
     resetFilters, clearAll, fetchTalents,
-    activeFilterCount,
+    activeFilterCount, filterOptions,
   }
 }

@@ -12,8 +12,8 @@ import { useFavorites } from '../hooks/useFavorites'
 import Navbar from '../components/Navbar'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
 import {
-  NICHES, NICHE_LABELS, LOCATIONS, GENDERS, AGE_RANGES,
-  FOLLOWER_RANGES, CONTENT_TYPES, LANGUAGES, SORT_OPTIONS,
+  NICHES, NICHE_LABELS, GENDERS, AGE_RANGES,
+  FOLLOWER_RANGES, SORT_OPTIONS,
   formatNGN, formatFollowers,
 } from '../lib/creatorFilters'
 import { getYouTubeId, youTubeThumb } from '../utils/youtube'
@@ -424,8 +424,17 @@ export function FilterSidebar({
   toggleNiche, toggleTier, togglePlatform, toggleLocation, toggleGender,
   toggleAge, toggleFollower, toggleContent, toggleLanguage,
   resetFilters, fetchTalents, setVisibleCount,
+  filterOptions,
   hideReset = false,
 }) {
+  // Options come from what creators actually saved (useCreatorSearch → buildFilterOptions). Sections
+  // with no creator data yet are hidden so brands never pick a filter that can only return nothing.
+  const opts = filterOptions || {}
+  const nicheOptions   = opts.niches?.length ? opts.niches : NICHE_LABELS
+  const contentOptions = opts.contentTypes?.length ? opts.contentTypes : []
+  const locationOptions = opts.locations || []
+  const languageOptions = opts.languages || []
+  const platformOptions = opts.platforms?.length ? PLATFORMS.filter(p => opts.platforms.includes(p.value)) : PLATFORMS
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
@@ -441,7 +450,7 @@ export function FilterSidebar({
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Niche</p>
         <div className="flex flex-wrap gap-1.5">
-          {NICHE_LABELS.map(n => (
+          {nicheOptions.map(n => (
             <button
               key={n}
               onClick={() => toggleNiche(n)}
@@ -462,7 +471,7 @@ export function FilterSidebar({
       <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Platform</p>
         <div className="flex flex-col gap-1.5">
-          {PLATFORMS.map(p => {
+          {platformOptions.map(p => {
             const active = selectedPlatforms.includes(p.value)
             return (
               <button
@@ -513,7 +522,7 @@ export function FilterSidebar({
       </div>
 
       {/* Tier */}
-      <div>
+      {opts.hasTier && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Tier</p>
         <div className="flex flex-col gap-2">
           {TIERS.map(t => {
@@ -540,13 +549,13 @@ export function FilterSidebar({
             )
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Location */}
-      <div>
+      {locationOptions.length > 0 && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Location</p>
         <div className="flex flex-wrap gap-1.5">
-          {LOCATIONS.map(l => (
+          {locationOptions.map(l => (
             <button key={l} onClick={() => toggleLocation(l)}
               className="text-xs px-2.5 py-1 rounded-full border transition-colors"
               style={selectedLocations.includes(l)
@@ -556,10 +565,10 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Gender */}
-      <div>
+      {opts.hasGender && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Gender</p>
         <div className="flex gap-2">
           {GENDERS.map(g => (
@@ -572,10 +581,10 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Age Range */}
-      <div>
+      {opts.hasAge && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Creator Age</p>
         <div className="grid grid-cols-2 gap-1.5">
           {AGE_RANGES.map(a => (
@@ -588,10 +597,10 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Follower Range */}
-      <div>
+      {opts.hasFollowers && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Audience Size</p>
         <div className="flex flex-col gap-1.5">
           {FOLLOWER_RANGES.map(f => (
@@ -604,13 +613,13 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Content Type */}
-      <div>
+      {contentOptions.length > 0 && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Content Type</p>
         <div className="flex flex-wrap gap-1.5">
-          {CONTENT_TYPES.map(ct => (
+          {contentOptions.map(ct => (
             <button key={ct} onClick={() => toggleContent(ct)}
               className="text-xs px-2.5 py-1 rounded-full border transition-colors"
               style={selectedContentTypes.includes(ct)
@@ -620,13 +629,13 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Language */}
-      <div>
+      {languageOptions.length > 0 && <div>
         <p className="text-sm font-semibold mb-2" style={{ color: '#e9d5ff' }}>Language</p>
         <div className="flex flex-wrap gap-1.5">
-          {LANGUAGES.map(l => (
+          {languageOptions.map(l => (
             <button key={l} onClick={() => toggleLanguage(l)}
               className="text-xs px-2.5 py-1 rounded-full border transition-colors"
               style={selectedLanguages.includes(l)
@@ -636,7 +645,7 @@ export function FilterSidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Available only */}
       <div>
