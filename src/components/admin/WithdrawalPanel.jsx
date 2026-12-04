@@ -21,17 +21,23 @@ const FILTERS = [
   { key: "failed",    label: "Failed" },
 ];
 
-// Returns null on success, or an error message.
-async function setPayoutStatus(transactionId, status, note) {
-  const { data, error } = await supabase.functions.invoke("admin-payout-status", {
-    body: { transaction_id: transactionId, status, note },
-    headers: { "x-admin-token": getAdminToken() },
-  });
-  if (!error && data?.ok) return null;
-  let body = data;
-  if (error) { try { body = await error.context.json(); } catch { body = null; } }
-  return body?.error || error?.message || "unknown error";
+// Calls an admin edge function with the admin session; returns { data, error } with the function's error body.
+async function adminFn(name, body) {
+  const { data, error } = await supabase.functions.invoke(name, { body, headers: { "x-admin-token": getAdminToken() } });
+  if (!error) return { data, error: null };
+  let b = null; try { b = await error.context.json(); } catch { b = null; }
+  return { data: b, error: b?.error || error.message || "unknown error" };
 }
+
+const CONFIRMED_BY = {
+  rubies_webhook: "Rubies (webhook)", rubies_tsq: "Rubies (status check)", rubies_tsq_no_record: "Rubies had no record (failed)",
+  submission_declined: "Rubies declined at submission", manual_override: "Manual override (two super admins)",
+};
+const OVERRIDE_ERRORS = {
+  forbidden: "Only super admins can request or decide overrides.", second_approver_required: "A different super admin must approve this override.",
+  rubies_reference_required: "A Rubies transaction reference is required.", reason_required: "A reason of at least 10 characters is required.",
+  not_pending: "The payout is no longer pending — Rubies has settled it.", override_already_requested: "An override is already awaiting approval.",
+};
 
 export default function WithdrawalPanel({ showToast, auditLog }) {
   const [payouts, setPayouts]         = useState([]);
@@ -40,9 +46,11 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
   const [search, setSearch]           = useState("");
   const [loading, setLoading]         = useState(true);
   const [busy, setBusy]               = useState(false);
-  const [actionModal, setActionModal] = useState(null); // "complete" | "fail"
-  const [refundWallet, setRefundWallet] = useState(true);
-  const [adminNote, setAdminNote]     = useState("");
+  const [checkResult, setCheckResult] = useState(null);
+  const [overrides, setOverrides]     = useState([]);
+  const [ovr, setOvr]                 = useState({ status: "completed", ref: "", reason: "" });
+  let role = ""; try { role = (localStorage.getItem("brandiór_admin_role") || "").toLowerCase().trim(); } catch { role = ""; }
+  const isSuper = role === "super admin" || role === "superadmin";
 
   async function load() {
     setLoading(true);
@@ -74,37 +82,52 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
 
   useEffect(() => { load(); }, []);
 
-  async function handleMarkComplete() {
-    if (!selected) return;
-    setBusy(true);
-    // Ledger writes go through the dedicated admin-payout-status function (admin-db cannot write the ledger).
-    const error = await setPayoutStatus(selected.id, "completed", adminNote || selected.note || "Marked completed by admin");
-    if (error) { showToast("Update failed: " + error, "error"); setBusy(false); return; }
-    auditLog?.("payout_mark_complete", "rubies_transaction", selected.id, selected.creatorName, { amount: selected.amount });
-    showToast(`Payout marked as completed for ${selected.creatorName}`);
-    setActionModal(null); setAdminNote("");
-    setSelected(prev => ({ ...prev, status: "completed" }));
-    await load(); setBusy(false);
+  async function loadOverrides(txId) {
+    const { data } = await adminDb.from("payout_override_requests").select("*").eq("transaction_id", txId).order("created_at", { ascending: false });
+    setOverrides(data || []);
+  }
+  useEffect(() => { setCheckResult(null); setOvr({ status: "completed", ref: "", reason: "" }); if (selected?.id) loadOverrides(selected.id); else setOverrides([]); }, [selected?.id]);
+
+  async function refreshSelected(id) {
+    await load();
+    const { data } = await adminDb.from("rubies_transactions").select("*").eq("id", id).maybeSingle();
+    if (data) setSelected(prev => ({ ...prev, ...data }));
+    await loadOverrides(id);
   }
 
-  async function handleMarkFailed() {
+  // "Check with Rubies": records only what Rubies reports (admin-payout-check). Never marks Withdrawn by itself.
+  async function handleCheck() {
     if (!selected) return;
     setBusy(true);
-    const error = await setPayoutStatus(selected.id, "failed", adminNote || "Marked failed by admin");
-    if (error) { showToast("Update failed: " + error, "error"); setBusy(false); return; }
+    const { data, error } = await adminFn("admin-payout-check", { transaction_id: selected.id });
+    setBusy(false);
+    if (error && !data?.result) { showToast("Check failed: " + error, "error"); return; }
+    const r = data.result;
+    const msg = r.outcome === "completed" ? "Rubies confirmed the transfer — payout completed."
+      : r.outcome === "failed" ? "Rubies reports the transfer failed — payout marked failed (the creator's earnings stay available)."
+      : `Still pending at Rubies (${r.detail}). Checked automatically again later.`;
+    setCheckResult({ outcome: r.outcome, msg, conflict: r.conflict, error: r.error });
+    auditLog?.("payout_checked_with_rubies", "rubies_transaction", selected.id, selected.creatorName, { outcome: r.outcome, detail: r.detail });
+    await refreshSelected(selected.id);
+  }
 
-    if (refundWallet) {
-      await supabase.functions.invoke("admin-adjust-wallet", {
-        body: { action: "credit", user_id: selected.user_id, amount: Number(selected.amount), note: "Payout failed — funds returned by admin" },
-        headers: { "x-admin-token": getAdminToken() },
-      });
-    }
+  async function handleRequestOverride() {
+    setBusy(true);
+    const { error } = await adminFn("admin-payout-override", { action: "request", transaction_id: selected.id, status: ovr.status, rubies_reference: ovr.ref.trim(), reason: ovr.reason.trim() });
+    setBusy(false);
+    if (error) { showToast(OVERRIDE_ERRORS[error] || ("Override request failed: " + error), "error"); return; }
+    showToast("Override requested — a second super admin must approve it.");
+    setOvr({ status: "completed", ref: "", reason: "" });
+    await loadOverrides(selected.id);
+  }
 
-    auditLog?.("payout_mark_failed", "rubies_transaction", selected.id, selected.creatorName, { amount: selected.amount, refunded: refundWallet });
-    showToast(`Payout marked as failed${refundWallet ? " · funds returned to wallet" : ""}`);
-    setActionModal(null); setAdminNote(""); setRefundWallet(true);
-    setSelected(prev => ({ ...prev, status: "failed" }));
-    await load(); setBusy(false);
+  async function handleDecide(requestId, approve) {
+    setBusy(true);
+    const { error } = await adminFn("admin-payout-override", { action: approve ? "approve" : "reject", request_id: requestId });
+    setBusy(false);
+    if (error) { showToast(OVERRIDE_ERRORS[error] || ("Override decision failed: " + error), "error"); return; }
+    showToast(approve ? "Override approved and applied." : "Override rejected.");
+    await refreshSelected(selected.id);
   }
 
   const filtered = payouts.filter(r => {
@@ -123,7 +146,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Creator Payout History</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Creator-initiated withdrawals via Rubies · auto-processed</p>
+          <p className="text-sm text-gray-500 mt-0.5">Admin-approved withdrawals paid via Rubies · settled only when Rubies confirms</p>
         </div>
         <button onClick={load} disabled={loading}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">
@@ -135,7 +158,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
       <div className="flex items-start gap-2 bg-indigo-50 border border-indigo-100 rounded-xl p-3">
         <Info className="w-4 h-4 text-indigo-500 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-indigo-700 leading-relaxed">
-          Payouts are creator-initiated and processed automatically via Rubies external transfer to their linked bank account. No manual approval needed. Failed payouts should be investigated in the Rubies BaaS dashboard.
+          Withdrawals are paid after admin approval (Payout Queue). A payout's status changes only when Rubies confirms it — by webhook, by "Check with Rubies", or by the automatic check of payouts pending longer than 30 minutes.
         </p>
       </div>
 
@@ -215,17 +238,18 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
                   })()}
                 </div>
               </div>
-              {selected.status === "pending" && (
-                <div className="flex gap-2">
-                  <button onClick={() => setActionModal("complete")}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-50 text-green-700 border border-green-200">
-                    <CheckCircle className="w-3 h-3" /> Mark Completed
-                  </button>
-                  <button onClick={() => { setRefundWallet(true); setActionModal("fail"); }}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">
-                    <XCircle className="w-3 h-3" /> Mark Failed
-                  </button>
-                </div>
+              <div className="flex gap-2 items-center flex-wrap">
+                <button onClick={handleCheck} disabled={busy}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 disabled:opacity-50">
+                  <RotateCcw className="w-3 h-3" /> {busy ? "Checking…" : "Check with Rubies"}
+                </button>
+                <span className="text-xs text-gray-400">A payout is marked Withdrawn only when Rubies confirms it.</span>
+              </div>
+              {checkResult && (
+                <p data-testid="check-result" className="mt-2 text-xs font-semibold" style={{ color: checkResult.outcome === "completed" ? "#15803d" : checkResult.outcome === "failed" ? "#b91c1c" : "#92400e" }}>
+                  {checkResult.msg}{checkResult.conflict ? " (corrected an earlier manual/legacy status)" : ""}{checkResult.error && checkResult.error !== "conflict_not_applied" ? ` — ${checkResult.error}` : ""}
+                  {checkResult.error === "conflict_not_applied" ? " Rubies' answer contradicts an earlier Rubies confirmation — recorded for investigation, nothing changed." : ""}
+                </p>
               )}
             </div>
 
@@ -238,6 +262,8 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
                     ["Reference",      selected.reference   || "—"],
                     ["Amount",         fmtMoney(selected.amount)],
                     ["Status",         selected.status],
+                    ["Confirmed by",   selected.status === "pending" ? "Awaiting Rubies" : (CONFIRMED_BY[selected.confirmed_by] || "Before Rubies confirmation was required")],
+                    ["Last check",     selected.last_recovery_at ? `${fmtDate(selected.last_recovery_at)} · ${selected.last_recovery_outcome || ""}` : "—"],
                     ["Date",           fmtDate(selected.created_at)],
                     ["Note",           selected.note || "—"],
                   ].map(([l, v]) => (
@@ -272,7 +298,40 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
               {selected.status === "failed" && (
                 <div className="rounded-xl p-4 border" style={{ backgroundColor: "#fff7ed", borderColor: "#fed7aa" }}>
                   <p className="text-xs font-bold text-orange-700 mb-1">Failed Payout</p>
-                  <p className="text-xs text-orange-600">Check the Rubies BaaS dashboard for the reference <strong>{selected.reference}</strong> to investigate. The creator's wallet balance was not debited if the transfer failed.</p>
+                  <p className="text-xs text-orange-600">Check the Rubies BaaS dashboard for the reference <strong>{selected.reference}</strong> to investigate. The money stays in the creator's Rubies wallet and remains Available; they can request a new withdrawal.</p>
+                </div>
+              )}
+
+              {selected.status === "pending" && (isSuper || overrides.some(o => o.status === "pending")) && (
+                <div className="rounded-xl p-4 border space-y-2" style={{ backgroundColor: "#f8fafc", borderColor: "#e2e8f0" }} data-testid="override-section">
+                  <p className="text-xs font-bold text-gray-700">Exceptional manual override (super admins, two-person)</p>
+                  <p className="text-xs text-gray-500">Only when Rubies cannot confirm automatically. Requires the Rubies transaction reference as evidence and a reason; a different super admin must approve. A later Rubies confirmation still corrects it.</p>
+                  {overrides.filter(o => o.status === "pending").map(o => (
+                    <div key={o.id} className="rounded-lg bg-white border border-gray-200 p-2 text-xs text-gray-800">
+                      <p><strong>Requested:</strong> mark {o.requested_status} · Rubies ref <span className="font-mono">{o.rubies_reference}</span> · by {o.requested_by}</p>
+                      <p className="text-gray-500">{o.reason}</p>
+                      {isSuper && (
+                        <div className="flex gap-2 mt-1">
+                          <button onClick={() => handleDecide(o.id, true)} disabled={busy} className="px-2 py-1 rounded bg-green-600 text-white font-bold disabled:opacity-50">Approve</button>
+                          <button onClick={() => handleDecide(o.id, false)} disabled={busy} className="px-2 py-1 rounded bg-gray-100 text-gray-700 font-bold disabled:opacity-50">Reject</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {isSuper && !overrides.some(o => o.status === "pending") && (
+                    <div className="space-y-2">
+                      <select value={ovr.status} onChange={e => setOvr(v => ({ ...v, status: e.target.value }))} className="w-full px-2 py-1.5 rounded border border-gray-200 text-xs" aria-label="Override outcome">
+                        <option value="completed">Rubies shows it completed</option>
+                        <option value="failed">Rubies shows it failed</option>
+                      </select>
+                      <input value={ovr.ref} onChange={e => setOvr(v => ({ ...v, ref: stripInjection(e.target.value) }))} placeholder="Rubies transaction reference (required)"
+                        className="w-full px-2 py-1.5 rounded border border-gray-200 text-xs" aria-label="Rubies transaction reference" />
+                      <textarea value={ovr.reason} onChange={e => setOvr(v => ({ ...v, reason: stripInjection(e.target.value) }))} placeholder="Reason (required, at least 10 characters)"
+                        className="w-full px-2 py-1.5 rounded border border-gray-200 text-xs" rows={2} aria-label="Override reason" />
+                      <button onClick={handleRequestOverride} disabled={busy || ovr.ref.trim().length < 6 || ovr.reason.trim().length < 10}
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gray-800 text-white disabled:opacity-40">Request override</button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -294,66 +353,6 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
         )}
       </div>
 
-      {/* Mark Completed modal */}
-      {actionModal === "complete" && selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              </div>
-              <h3 className="font-bold text-gray-900">Mark as Completed</h3>
-            </div>
-            <p className="text-sm text-gray-500 mb-4">
-              Confirm that {fmtMoney(selected.amount)} was successfully transferred to {selected.creatorName}. This updates the record only — no funds move.
-            </p>
-            <input value={adminNote} onChange={e => setAdminNote(stripInjection(e.target.value))}
-              placeholder="Admin note (optional)…"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 mb-4" />
-            <div className="flex gap-3">
-              <button onClick={() => { setActionModal(null); setAdminNote(""); }}
-                className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleMarkComplete} disabled={busy}
-                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-green-600 disabled:opacity-50">
-                {busy ? "Saving…" : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Mark Failed modal */}
-      {actionModal === "fail" && selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
-              </div>
-              <h3 className="font-bold text-gray-900">Mark as Failed</h3>
-            </div>
-            <p className="text-sm text-gray-500 mb-4">
-              Mark this {fmtMoney(selected.amount)} payout for {selected.creatorName} as failed.
-            </p>
-            <input value={adminNote} onChange={e => setAdminNote(stripInjection(e.target.value))}
-              placeholder="Reason for failure (optional)…"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 mb-3" />
-            <label className="flex items-center gap-2 mb-4 cursor-pointer">
-              <input type="checkbox" checked={refundWallet} onChange={e => setRefundWallet(e.target.checked)}
-                className="w-4 h-4 accent-indigo-600" />
-              <span className="text-sm text-gray-700">Return {fmtMoney(selected.amount)} to creator's wallet</span>
-            </label>
-            <div className="flex gap-3">
-              <button onClick={() => { setActionModal(null); setAdminNote(""); setRefundWallet(true); }}
-                className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleMarkFailed} disabled={busy}
-                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-600 disabled:opacity-50">
-                {busy ? "Saving…" : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

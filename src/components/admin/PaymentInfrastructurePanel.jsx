@@ -410,12 +410,12 @@ function WithdrawalsSection({ showToast, auditLog }) {
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await adminDb.from("rubies_transactions").select("id, user_id, amount, status, reference, destination, created_at").eq("type", "payout").order("created_at", { ascending: false }).limit(200);
+    const { data } = await adminDb.from("rubies_transactions").select("id, user_id, amount, status, reference, destination, created_at, confirmed_by, last_recovery_outcome").eq("type", "payout").order("created_at", { ascending: false }).limit(200);
     setPayouts(await attachProfiles(data || [], "user_id", "creator", "full_name, handle")); setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
   return (
-    <Section title="Withdrawals & Payouts" subtitle="Minimum withdrawal ₦5,000 (enforced on the server). Every withdrawal needs admin approval; a payout counts as Withdrawn only when Rubies confirms it.">
+    <Section title="Withdrawals & Payouts" subtitle="Minimum withdrawal ₦5,000 (enforced on the server). Every withdrawal needs admin approval; a payout counts as Withdrawn only when Rubies confirms it (webhook, Check with Rubies in Finance → Withdrawals, or the automatic check).">
       <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
         <PayoutApprovalPanel showToast={showToast} auditLog={auditLog} />
       </div>
@@ -429,6 +429,7 @@ function WithdrawalsSection({ showToast, auditLog }) {
         { key: "amount", label: "Amount", render: r => fmtMoney(r.amount) },
         { key: "status", label: "Rubies status", render: r => <StatusChip s={r.status === "pending" ? "pending" : r.status} /> },
         { key: "shown", label: "Creator sees", render: r => r.status === "completed" ? "Withdrawn" : r.status === "pending" ? "Processing" : "Not listed (failed)" },
+        { key: "confirmed_by", label: "Confirmed by", render: r => r.status === "pending" ? <span className="text-xs text-gray-400">awaiting Rubies{r.last_recovery_outcome ? ` · ${r.last_recovery_outcome}` : ""}</span> : <span className="text-xs">{({ rubies_webhook: "Rubies webhook", rubies_tsq: "Rubies status check", rubies_tsq_no_record: "Rubies: no record", submission_declined: "Rubies declined", manual_override: "Two-person override" })[r.confirmed_by] || "legacy"}</span> },
         { key: "reference", label: "Reference", render: r => <span className="font-mono text-xs">{r.reference || "—"}</span> },
       ]} />
     </Section>
