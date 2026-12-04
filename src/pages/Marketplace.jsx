@@ -678,7 +678,7 @@ export default function Marketplace() {
     visibleCount, setVisibleCount,
     mobileFiltersOpen, setMobileFiltersOpen,
     sentinelRef,
-    resetFilters, fetchTalents,
+    clearAll, fetchTalents,
     activeFilterCount,
   } = hook
 
@@ -828,7 +828,7 @@ export default function Marketplace() {
                 <h3 className="font-bold mb-2" style={{ color: '#3b0764' }}>No talents found</h3>
                 <p className="text-sm mb-5" style={{ color: '#7c3aed' }}>Try adjusting your filters or search terms</p>
                 <button
-                  onClick={resetFilters}
+                  onClick={clearAll}
                   className="px-6 py-2.5 rounded-full text-white text-sm font-semibold"
                   style={{ backgroundColor: darkPurple }}
                 >

@@ -138,7 +138,7 @@ export function BrandFindCreatorsContent() {
     visibleCount, setVisibleCount,
     mobileFiltersOpen, setMobileFiltersOpen,
     sentinelRef,
-    resetFilters, fetchTalents,
+    clearAll, fetchTalents,
     activeFilterCount,
   } = hook
 
@@ -340,7 +340,7 @@ export function BrandFindCreatorsContent() {
               Try a different search or adjust your filters.
             </p>
             <button
-              onClick={resetFilters}
+              onClick={clearAll}
               className="px-6 py-2.5 rounded-full text-white text-sm font-bold transition-opacity hover:opacity-90"
               style={{ backgroundColor: darkPurple }}
             >

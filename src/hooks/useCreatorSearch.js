@@ -1,11 +1,24 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { supabase } from '../lib/supabase'
 import { rankCreators, loadAlgoConfig, rankingFieldsFromProfile } from '../lib/algoRanking'
-import {
-  PAGE_SIZE, MOCK_CREATORS,
-} from '../lib/creatorFilters'
+import { PAGE_SIZE } from '../lib/creatorFilters'
 
 export { PAGE_SIZE }
+
+// Search text is matched in the browser against the creators already loaded (name, handle, niche),
+// so typing never triggers a database round-trip and characters like "," or "(" can't break a query.
+const normalize = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+function matchesSearch(creator, term) {
+  const handleOnly = term.startsWith('@')            // "@ada" → handles only; handles are stored with and without "@"
+  const t = term.replace(/^@+/, '')
+  if (!t) return true
+  const handle = normalize(creator.handle).replace(/^@+/, '')
+  if (handleOnly) return handle.includes(t)
+  return normalize(creator.name).includes(t)
+    || handle.includes(t)
+    || (creator.niches || []).some(n => normalize(n).includes(t))
+}
 
 // Everything the Find Creators cards, filters and ranking read — public profile columns only.
 // Social accounts are not included: brands must contact creators through Brandior.
@@ -15,8 +28,7 @@ const CREATOR_SEARCH_COLUMNS = 'id, full_name, handle, location, bio, avatar_url
   + 'available_for_hire, gender, age, featured_video, portfolio'
 
 export function useCreatorSearch() {
-  const [talents, setTalents] = useState([])
-  const [total, setTotal] = useState(0)
+  const [allTalents, setAllTalents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -38,7 +50,11 @@ export function useCreatorSearch() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sentinelRef = useRef(null)
 
+  // Only the newest request may update state, so a slow earlier response can't overwrite newer filters.
+  const latestRequest = useRef(0)
+
   const fetchTalents = useCallback(async () => {
+    const requestId = ++latestRequest.current
     setLoading(true)
     setError(null)
     try {
@@ -56,7 +72,6 @@ export function useCreatorSearch() {
       if (selectedPlatforms.length)query = query.overlaps('platforms', selectedPlatforms)
       if (selectedContentTypes.length) query = query.overlaps('content_types', selectedContentTypes)
       if (selectedLanguages.length)    query = query.overlaps('languages', selectedLanguages)
-      if (search) query = query.or(`full_name.ilike.%${search}%,handle.ilike.%${search}%`)
 
       const { data, error: err } = await query
       if (err) throw err
@@ -115,47 +130,26 @@ export function useCreatorSearch() {
       else if (sort === 'lowest-price')   mapped.sort((a, b) => a.minPrice - b.minPrice)
       else if (sort === 'most-campaigns') mapped.sort((a, b) => b.completedCampaigns - a.completedCampaigns)
 
-      // Fall back to mock data when no real creator profiles exist yet
-      if (mapped.length === 0) {
-        let filtered = MOCK_CREATORS.filter(c => {
-          if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !c.handle.toLowerCase().includes(search.toLowerCase())) return false
-          if (selectedNiches.length && !selectedNiches.some(n => c.niches.includes(n))) return false
-          if (selectedPlatforms.length && !selectedPlatforms.some(p => (c.platforms || []).includes(p))) return false
-          if (minPrice && c.minPrice < Number(minPrice)) return false
-          if (maxPrice && c.minPrice > Number(maxPrice)) return false
-          if (selectedTiers.length && !selectedTiers.includes(c.tier)) return false
-          if (availableOnly && !c.availableForHire) return false
-          if (selectedLocations.length && !selectedLocations.includes(c.location)) return false
-          if (selectedGenders.length && !selectedGenders.includes(c.gender)) return false
-          if (selectedAgeRanges.length && !selectedAgeRanges.some(r => c.age >= r.min && c.age <= r.max)) return false
-          if (selectedFollowerRanges.length && !selectedFollowerRanges.some(r => c.totalFollowers >= r.min && c.totalFollowers <= r.max)) return false
-          if (selectedContentTypes.length && !selectedContentTypes.some(ct => (c.contentTypes || []).includes(ct))) return false
-          if (selectedLanguages.length && !selectedLanguages.some(l => (c.languages || []).includes(l))) return false
-          return true
-        })
-        if (sort === 'relevant')            filtered = rankCreators(filtered, algoConfig)
-        else if (sort === 'highest-rated')  filtered.sort((a, b) => b.avgRating - a.avgRating)
-        else if (sort === 'lowest-price')   filtered.sort((a, b) => a.minPrice - b.minPrice)
-        else if (sort === 'most-campaigns') filtered.sort((a, b) => b.completedCampaigns - a.completedCampaigns)
-        setTotal(filtered.length)
-        setTalents(filtered)
-        return
-      }
-
-      setTotal(mapped.length)
-      setTalents(mapped)
+      // No demo/mock fallback: an empty result means a real "No creators found".
+      if (requestId === latestRequest.current) setAllTalents(mapped)
     } catch {
-      setError(true)
+      if (requestId === latestRequest.current) setError(true)
     } finally {
-      setLoading(false)
+      if (requestId === latestRequest.current) setLoading(false)
     }
   }, [
-    search, selectedNiches, selectedPlatforms, minPrice, maxPrice, selectedTiers, availableOnly,
+    selectedNiches, selectedPlatforms, minPrice, maxPrice, selectedTiers, availableOnly,
     selectedLocations, selectedGenders, selectedAgeRanges, selectedFollowerRanges,
     selectedContentTypes, selectedLanguages, sort,
   ])
 
   useEffect(() => { fetchTalents() }, [fetchTalents])
+
+  const talents = useMemo(() => {
+    const term = normalize(search)
+    return term ? allTalents.filter(c => matchesSearch(c, term)) : allTalents
+  }, [allTalents, search])
+  const total = talents.length
 
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [
     search, selectedNiches, selectedPlatforms, minPrice, maxPrice,
@@ -201,6 +195,9 @@ export function useCreatorSearch() {
     setVisibleCount(PAGE_SIZE)
   }
 
+  // Empty-state "Clear filters": also clears the search text, otherwise the page stays empty.
+  const clearAll = () => { setSearch(''); resetFilters() }
+
   const activeFilterCount =
     selectedNiches.length + selectedPlatforms.length + selectedTiers.length + selectedLocations.length +
     selectedGenders.length + selectedAgeRanges.length + selectedFollowerRanges.length +
@@ -219,7 +216,7 @@ export function useCreatorSearch() {
     sentinelRef,
     toggleNiche, toggleTier, togglePlatform, toggleLocation, toggleGender,
     toggleAge, toggleFollower, toggleContent, toggleLanguage,
-    resetFilters, fetchTalents,
+    resetFilters, clearAll, fetchTalents,
     activeFilterCount,
   }
 }
