@@ -18,7 +18,9 @@ export const NICHE_LABELS = NICHES.map(n => n.label)
 
 export const LOCATIONS = ['Lagos', 'Abuja', 'Accra, Ghana', 'Kumasi, Ghana', 'Nairobi, Kenya', 'Mombasa, Kenya']
 
-export const GENDERS = ['Male', 'Female', 'Non-binary']
+// Creator profile choices (Settings → Public Info). Keep in sync with the mobile EditProfileScreen.
+// "Prefer not to say" is stored as null, so it never appears as a filter option.
+export const GENDERS = ['Female', 'Male']
 
 export const AGE_RANGES = [
   { label: '18–24', min: 18, max: 24 },
@@ -37,7 +39,10 @@ export const FOLLOWER_RANGES = [
 
 export const CONTENT_TYPES = ['Photo', 'Video', 'Reels', 'Stories', 'Podcast', 'Tutorial', 'Music']
 
-export const LANGUAGES = ['English', 'French', 'Swahili', 'Hausa', 'Yoruba', 'Igbo', 'Twi', 'Amharic']
+export const LANGUAGES = [
+  'English', 'Nigerian Pidgin', 'Yoruba', 'Igbo', 'Hausa', 'Efik', 'Ibibio', 'Edo',
+  'Urhobo', 'Ijaw', 'Tiv', 'French', 'Arabic',
+]
 
 export const SORT_OPTIONS = [
   { value: 'relevant',       label: 'Most Relevant'   },

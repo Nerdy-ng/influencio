@@ -50,6 +50,7 @@ export function buildFilterOptions(creators) {
     platforms:    tally(creators.flatMap(c => uniq(c.platforms))),
     languages:    tally(creators.flatMap(c => uniq(c.languages))),
     locations:    tally(creators.map(c => locationState(c.location))),
+    genders:      tally(creators.map(c => c.gender)),
     hasTier:      creators.some(c => c.tier),
     hasGender:    creators.some(c => c.gender),
     hasAge:       creators.some(c => c.age),

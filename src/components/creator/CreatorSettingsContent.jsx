@@ -3,6 +3,7 @@ import AvailabilityToggle from './AvailabilityToggle'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { getMyFullProfile } from '../../lib/profile'
+import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -71,6 +72,7 @@ const STATES = {
 const emptyProfile = {
   name: '', nickname: '', email: '', handle: '', location: '',
   niches: [], website: '', talentTypes: [], bio: '', initials: '?', avatar: '',
+  gender: '', languages: [],
   hashtags: [], contentStyles: [], availableForHire: true, tier: null, rating: 4.2,
   pricing: { type: 'negotiable', rates: [] }, portfolio: [], featuredVideo: '',
   socials: [
@@ -399,7 +401,7 @@ export default function CreatorSettingsContent() {
         pricing:          m.pricing ? { ...m.pricing, rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' })) } : p.pricing,
         socials:          m.socials || p.socials,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified, available_for_hire').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified, available_for_hire, gender, languages').eq('id', user.id).single()
       // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
       // is only a fallback when the profile name is empty — so saving settings never copies
       // the Google name over the creator's chosen name.
@@ -414,6 +416,8 @@ export default function CreatorSettingsContent() {
           walletReady: !!profileRow.identity_verified,
           // the profile's live value wins over the copy in account metadata (which can be stale)
           availableForHire: typeof profileRow.available_for_hire === 'boolean' ? profileRow.available_for_hire : p.availableForHire,
+          gender:    profileRow.gender || '',
+          languages: Array.isArray(profileRow.languages) ? profileRow.languages : [],
         }))
       }
       supabase.from('collabs').select('brand_id').eq('creator_id', user.id).eq('status', 'completed').eq('payment_status', 'released')
@@ -545,6 +549,7 @@ export default function CreatorSettingsContent() {
     await supabase.from('profiles').upsert({
       id: user.id, handle: profile.handle, full_name: profile.nickname, bio: profile.bio,
       location: profile.location, niches: profile.niches || [],
+      gender: profile.gender || null, languages: profile.languages || [],
       content_types: profile.contentStyles || [], talent_types: profile.talentTypes || [],
       hashtags: profile.hashtags || [], website: profile.website,
       available_for_hire: profile.availableForHire, pricing: profile.pricing || {},
@@ -718,6 +723,45 @@ export default function CreatorSettingsContent() {
                     profile.niches.length > 0
                       ? profile.niches.map(n => <span key={n} className="px-3 py-1.5 rounded-full text-xs font-medium" style={{ backgroundColor: darkPurple, color: 'white', border: `1px solid ${purple}` }}>{n}</span>)
                       : <p className="text-sm text-brand-dark/25 italic py-1">No niches selected</p>
+                  )}
+                </div>
+              </div>
+              {/* Gender — optional; "Prefer not to say" is saved as empty */}
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2">Gender</label>
+                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('gender')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
+                  {settingsEditMode ? [...GENDERS, ''].map(g => {
+                    const selected = (profile.gender || '') === g
+                    return (
+                      <button key={g || 'none'} type="button" onClick={() => updateField('gender', g)}
+                        className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+                        style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', color: selected ? 'white' : 'rgba(15,0,32,0.4)', border: selected ? `1px solid ${purple}` : '1px solid #e9d5ff' }}>
+                        {g || 'Prefer not to say'}
+                      </button>
+                    )
+                  }) : (
+                    <p className="text-sm font-medium text-brand-dark py-1">{profile.gender || <span className="text-brand-dark/30 italic">Not set</span>}</p>
+                  )}
+                </div>
+              </div>
+              {/* Languages — the languages the creator makes content in */}
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2">Languages you create content in</label>
+                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('languages')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
+                  {settingsEditMode ? LANGUAGES.map(l => {
+                    const selected = profile.languages.includes(l)
+                    return (
+                      <button key={l} type="button"
+                        onClick={() => setProfile(p => ({ ...p, languages: p.languages.includes(l) ? p.languages.filter(x => x !== l) : [...p.languages, l] }))}
+                        className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+                        style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', color: selected ? 'white' : 'rgba(15,0,32,0.4)', border: selected ? `1px solid ${purple}` : '1px solid #e9d5ff' }}>
+                        {l}
+                      </button>
+                    )
+                  }) : (
+                    profile.languages.length > 0
+                      ? profile.languages.map(l => <span key={l} className="px-3 py-1.5 rounded-full text-xs font-medium" style={{ backgroundColor: darkPurple, color: 'white', border: `1px solid ${purple}` }}>{l}</span>)
+                      : <p className="text-sm text-brand-dark/25 italic py-1">No languages selected</p>
                   )}
                 </div>
               </div>
