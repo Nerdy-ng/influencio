@@ -11,6 +11,7 @@ import {
   BarChart2, HelpCircle, MessageSquare, Clock, Send, CreditCard, ToggleLeft, ToggleRight, Layers,
   Scale, Sparkles, Smartphone, Tag, ListFilter, ClipboardList, GitBranch, Star as StarIcon, Wallet,
   Moon, Sun, PanelLeftClose, PanelLeftOpen, Mail, Megaphone, Ticket, TrendingDown, Timer, Download, ShieldCheck, Percent,
+  BookOpen,
 } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import AdminModerationDashboard from "../../components/AdminModerationDashboard";
@@ -60,6 +61,7 @@ import RefundWorkflowPanel      from "../../components/admin/RefundWorkflowPanel
 import SystemHealthPanel        from "../../components/admin/SystemHealthPanel";
 import CommissionPanel          from "../../components/admin/CommissionPanel";
 import EmailNotificationsPanel  from "../../components/admin/EmailNotificationsPanel";
+import OperationsDocsPanel      from "../../components/admin/OperationsDocsPanel";
 import { LOGO_SLOTS, getLogo, uploadLogoFile, removeLogoFromDB } from "../../lib/brandSettings";
 import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSetting, isFeatureEnabled, makeFeatureValue, KEYS as SETTING_KEYS } from "../../lib/siteSettings";
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
@@ -232,6 +234,8 @@ const NAV_ITEMS = [
   { id: "roles",          label: "Roles",         Icon: ShieldCheck },
   { id: "refunds",        label: "Refunds",       Icon: RotateCcw },
   { id: "health",         label: "System Health", Icon: Activity },
+  // Documentation only, super admins only (the API enforces the role; the nav item is hidden for everyone else)
+  { id: "ops-docs",       label: "Operations & Recovery", Icon: BookOpen, superOnly: true },
   { id: "commission",     label: "Commission",    Icon: Percent },
   { id: "settings",       label: "Settings",      Icon: Settings },
 ];
@@ -242,7 +246,7 @@ const NAV_GROUPS = [
   { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "pitch-settings", "payments", "refunds", "commission"] },
   { title: "Trust",     items: ["disputes2", "reviews", "ai-police", "trust-safety", "kyc", "fraud", "marketplace", "referrals2"] },
   { title: "Platform",  items: ["announcements", "promo-codes", "notifications2", "cms2", "push", "ai-controls", "discovery", "categories", "support2", "rate-cards", "email-log", "email-notifs"] },
-  { title: "Admin",     items: ["team", "approvals", "content", "features", "legal", "app-config", "system", "analytics2", "audit", "security", "roles", "settings"] },
+  { title: "Admin",     items: ["team", "approvals", "content", "features", "legal", "app-config", "system", "analytics2", "audit", "security", "roles", "settings", "ops-docs"] },
 ];
 
 // ─── TWO-LEVEL NAVIGATION ─────────────────────────────────────────────────────
@@ -257,7 +261,7 @@ const NAV_DOMAINS = [
   { id: "support",      label: "Support",         items: ["support2"] },
   { id: "content",      label: "Content",         items: ["cms2", "content", "legal", "analytics2"] },
   { id: "safety",       label: "Safety",          items: ["trust-safety", "ai-police", "fraud"] },
-  { id: "system",       label: "System",          items: ["ai-controls", "pitch-settings", "features", "app-config", "system", "settings", "team", "approvals", "audit", "security", "roles"] },
+  { id: "system",       label: "System",          items: ["ai-controls", "pitch-settings", "features", "app-config", "system", "settings", "team", "approvals", "audit", "security", "roles", "ops-docs"] },
 ];
 
 function getDomainForTab(tabId) {
@@ -3103,6 +3107,9 @@ export default function AdminPanel() {
     roles:            () => <AdminRolesPanel showToast={showToast} auditLog={auditLog} />,
     refunds:          () => <RefundWorkflowPanel showToast={showToast} auditLog={auditLog} />,
     health:           () => <SystemHealthPanel showToast={showToast} />,
+    "ops-docs":       () => isSuperAdmin
+      ? <OperationsDocsPanel />
+      : <p className="text-sm text-gray-500 text-center py-16">Operations &amp; Recovery documentation is restricted to super admins.</p>,
     commission:       () => <CommissionPanel showToast={showToast} auditLog={auditLog} />,
   };
 
@@ -3261,6 +3268,7 @@ export default function AdminPanel() {
             {(NAV_DOMAINS.find(d => d.id === activeDomain)?.items || []).map(id => {
               const item = navItemMap[id];
               if (!item) return null;
+              if (item.superOnly && !isSuperAdmin) return null;
               const { Icon, label, badge, badgeColor } = item;
               const active = activeTab === id;
               const badgeCount =
@@ -3458,7 +3466,7 @@ export default function AdminPanel() {
             <div style={{ maxHeight: 400, overflowY: "auto", padding: "8px 0" }}>
               {(() => {
                 const q = cmdQuery.toLowerCase().trim();
-                const results = NAV_ITEMS.filter(item => item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
+                const results = NAV_ITEMS.filter(item => (!item.superOnly || isSuperAdmin) && (item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)));
                 if (results.length === 0) return (
                   <p style={{ fontSize: 13, color: "#9ca3af", textAlign: "center", padding: "32px 0" }}>No panels match "{cmdQuery}"</p>
                 );
