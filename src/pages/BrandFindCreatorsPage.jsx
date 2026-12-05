@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { getCreatorTier } from '../lib/creatorTiers'
-import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck } from 'lucide-react'
+import { Search, SlidersHorizontal, X, Users, Heart, BadgeCheck, MapPin } from 'lucide-react'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
 import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketplace'
 import { useNavigate } from 'react-router-dom'
@@ -16,6 +16,28 @@ function formatDisplayName(fullName) {
   const parts = fullName.trim().split(/\s+/)
   if (parts.length === 1) return parts[0]
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+}
+
+// Display-only tidy of free-text fields (stored values are untouched).
+// ", Nigeria" → "Nigeria", "Enugu, Nigeria." → "Enugu, Nigeria", "Uyo,Nigeria" → "Uyo, Nigeria"
+function formatLocation(loc) {
+  return String(loc ?? '')
+    .split(',')
+    .map(s => s.trim().replace(/\.+$/, ''))
+    .filter(Boolean)
+    .join(', ')
+}
+const formatBio = (bio) => String(bio ?? '').replace(/\s+/g, ' ').trim()
+
+// Card preview: at most 80 characters, cut at the last whole word, then "…".
+// Array.from counts emoji as one character so they are never split in half.
+const BIO_PREVIEW_MAX = 80
+function previewBio(bio) {
+  const chars = Array.from(bio)
+  if (chars.length <= BIO_PREVIEW_MAX) return bio
+  const cut = chars.slice(0, BIO_PREVIEW_MAX).join('')
+  const lastSpace = cut.lastIndexOf(' ')
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).replace(/[\s.,;:!-]+$/, '') + '…'
 }
 
 const darkPurple = '#4c1d95'
@@ -35,6 +57,8 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
     || null // fall through to initials
 
   const tierInfo = getCreatorTier(talent.tier)   // null = no tier yet → no badge
+  const bio = formatBio(talent.bio)
+  const location = formatLocation(talent.location)
 
   function handleClick() {
     navigate(creatorPath(talent), { state: { from } })
@@ -85,7 +109,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
       </div>
 
       {/* Info */}
-      <div className="p-4 flex flex-col gap-2">
+      <div className="p-4 flex flex-col gap-2 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1">
@@ -110,6 +134,19 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
             </span>
           )
         })()}
+
+        {bio && (
+          <p className="text-sm leading-snug break-words" style={{ color: '#4b5563' }} title={bio}>
+            {previewBio(bio)}
+          </p>
+        )}
+
+        {location && (
+          <p className="flex items-center gap-1 text-xs font-medium min-w-0" style={{ color: '#6b7280' }}>
+            <MapPin className="w-3.5 h-3.5 flex-shrink-0" style={{ color: purple }} />
+            <span className="truncate">{location}</span>
+          </p>
+        )}
 
         <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between pt-2 mt-auto"
           style={{ borderTop: '1px solid rgba(124,58,237,0.08)' }}>
