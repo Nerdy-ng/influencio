@@ -28,7 +28,6 @@ import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
-import BrandIdentityVerificationCard from '../components/brand/BrandIdentityVerificationCard'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -2536,9 +2535,6 @@ function WalletTab() {
   return (
     <div className="space-y-6 max-w-2xl">
       <h2 className="text-xl font-black text-brand-dpurple">Wallet</h2>
-
-      {/* Identity verification — required to pay for collaborations (kyc_required otherwise) */}
-      <BrandIdentityVerificationCard />
 
       {/* Balance card */}
       <div className="rounded-2xl p-6 text-white" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)' }}>
