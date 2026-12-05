@@ -277,9 +277,14 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
                     style={{ borderColor: active ? p.color : '#e9d5ff', backgroundColor: active ? p.color + '10' : '#fff', color: active ? p.color : 'rgba(15,0,32,0.5)' }}
                   >
                     <span>{p.label}</span>
-                    {(p.followers ?? 0) > 0 && (
+                    {Number(p.followers) > 0 ? (
                       <span className="font-normal text-[11px]" style={{ color: active ? p.color + 'cc' : 'rgba(15,0,32,0.4)' }}>
-                        {formatFollowers(p.followers)} followers
+                        {formatFollowers(Number(p.followers))} followers
+                      </span>
+                    ) : (
+                      // Say so explicitly, so the brand knows the creator hasn't shared their audience size.
+                      <span className="font-normal italic text-[11px]" style={{ color: 'rgba(15,0,32,0.35)' }}>
+                        Followers not shared
                       </span>
                     )}
                     <span className="font-normal" style={{ color: active ? p.color : 'rgba(15,0,32,0.4)' }}>+{formatNGN(p.fee)}</span>
