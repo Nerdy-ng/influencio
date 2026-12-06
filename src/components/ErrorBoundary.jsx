@@ -26,12 +26,18 @@ export default class ErrorBoundary extends Component {
     // Stale JS chunk after a new Vercel deploy — reload silently to get fresh files.
     if (isChunkError(error)) {
       window.location.reload()
+      return
+    }
+    // Minified React invariant (e.g. #310 "element type undefined") often means a stale
+    // inter-chunk import after a fresh deploy. Reload once; the sessionStorage flag stops loops.
+    if (error?.message?.includes('Minified React error') && !sessionStorage.getItem('_render_error_reload')) {
+      sessionStorage.setItem('_render_error_reload', '1')
+      window.location.reload()
     }
   }
 
   render() {
     if (this.state.hasError) {
-      const msg = this.state.error?.message
       return (
         <div className="min-h-screen flex items-center justify-center px-6" style={{ backgroundColor: '#f3eeff' }}>
           <div className="text-center max-w-sm">
@@ -42,11 +48,8 @@ export default class ErrorBoundary extends Component {
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
             </div>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">Something went wrong</h2>
-            <p className="text-gray-500 text-sm mb-2">This section ran into a problem.</p>
-            {msg && (
-              <p className="text-xs text-gray-400 font-mono mb-4 break-all">{msg}</p>
-            )}
+            <h2 className="text-xl font-bold text-gray-900 mb-2">We hit a snag</h2>
+            <p className="text-gray-500 text-sm mb-6">This page didn't load correctly. It's usually temporary — try reloading.</p>
             <div className="flex gap-3 justify-center">
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}
