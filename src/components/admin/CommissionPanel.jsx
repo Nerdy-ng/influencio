@@ -56,7 +56,7 @@ function Preview({ type, value, side, sampleAmount = 35000 }) {
       {side === "creator"
         ? <>the creator receives <span className="font-bold text-gray-700">{fmtNaira(Math.max(sampleAmount - fee, 0))}</span> (commission {fmtNaira(Math.min(fee, sampleAmount))})</>
         : side === "brand"
-          ? <>the brand pays <span className="font-bold text-gray-700">{fmtNaira(sampleAmount + fee)}</span> (Brandior fee {fmtNaira(fee)})</>
+          ? <>the brand pays <span className="font-bold text-gray-700">{fmtNaira(sampleAmount + fee)}</span> (service fee {fmtNaira(fee)})</>
           : <>this user's fee is <span className="font-bold text-gray-700">{fmtNaira(fee)}</span></>}
     </p>
   );
@@ -203,7 +203,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Commission Settings</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Brandior fee charged to brands and commission deducted from creators. Changes apply to new payments only; existing bookings keep the fees they were charged.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Service fee charged to brands and Brandior commission deducted from creators. Changes apply to new payments only; existing bookings keep the fees they were charged.</p>
         </div>
         <button onClick={() => { loadDefaults(); loadOverrides(); }}
           className="p-2 rounded-xl hover:bg-gray-100 transition-colors">
@@ -233,7 +233,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-blue-500" />
-                <p className="text-sm font-bold text-gray-700">Brandior fee — paid by the brand on top of the price</p>
+                <p className="text-sm font-bold text-gray-700">Service fee — paid by the brand on top of the price</p>
               </div>
               <TypeToggle value={defaults.brand_type} onChange={v => setDefaults(d => ({ ...d, brand_type: v }))} />
               <div className="relative">
@@ -256,7 +256,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <User className="w-4 h-4 text-purple-500" />
-                <p className="text-sm font-bold text-gray-700">Creator commission — deducted from the creator's earnings</p>
+                <p className="text-sm font-bold text-gray-700">Brandior commission — deducted from the creator's earnings</p>
               </div>
               <TypeToggle value={defaults.creator_type} onChange={v => setDefaults(d => ({ ...d, creator_type: v }))} />
               <div className="relative">
@@ -291,7 +291,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
       <div className="space-y-3">
         <div>
           <p className="text-sm font-bold text-gray-900">Per-user overrides</p>
-          <p className="text-xs text-gray-400 mt-0.5">A custom rate replaces this user's own side: their Brandior fee when they pay as a brand, or their commission when they earn as a creator.</p>
+          <p className="text-xs text-gray-400 mt-0.5">A custom rate replaces this user's own side: their service fee when they pay as a brand, or their Brandior commission when they earn as a creator.</p>
         </div>
 
         {/* Search */}
