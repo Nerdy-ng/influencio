@@ -48,12 +48,10 @@ async function run(payload) {
 // Many panel handlers await a write without checking { error } and then show a success toast, so a
 // refused write looked like it worked. Every failed write is announced here; the panels listen for
 // 'brandior:admin-write-failed' and show it (see useAdminWriteFailures in AdminPanel/ManagerPanel/StaffPanel).
-// Excluded: audit-log inserts (they run after the action, not something the admin acted on) and
-// email_logs (best-effort side log written after KYC/payout decisions; the table does not exist in
-// production, so reporting it would show a false "Not saved" after a decision that did save).
+// Excluded: audit-log inserts (they run after the action, not something the admin acted on).
 export const ADMIN_WRITE_FAILED = 'brandior:admin-write-failed'
 const WRITE_OPS = new Set(['insert', 'update', 'upsert', 'delete'])
-const NOT_REPORTED = new Set(['admin_audit_log', 'email_logs'])
+const NOT_REPORTED = new Set(['admin_audit_log'])
 async function runAndReport(payload) {
   const out = await run(payload)
   if (out.error && WRITE_OPS.has(payload.op) && !NOT_REPORTED.has(payload.table) && typeof window !== 'undefined') {
