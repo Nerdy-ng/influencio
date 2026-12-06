@@ -4,7 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock, CreditCard, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
-import { loadRubiesCheckout } from '../lib/rubiesCheckout'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
 
@@ -119,7 +119,7 @@ export default function CollabReviewPage() {
       await new Promise(r => setTimeout(r, 3000))
     }
     setConfirming(false)
-    setError({ kind: 'confirming', text: "Your payment went through and we're confirming it with Rubies. Your booking will appear on your dashboard as \"Brief needed\" within a few minutes, and we'll remind you to send the brief." })
+    setError({ kind: 'confirming', text: "We're confirming your payment with Rubies. If you completed it, your booking will appear on your dashboard as \"Brief needed\" within a few minutes and we'll remind you to send the brief. If you closed the window without paying, nothing was charged." })
   }
 
   // Primary: pay by card / transfer / other methods in the Rubies checkout.
@@ -142,15 +142,17 @@ export default function CollabReviewPage() {
         navigate(`/collab/brief?hire=${encodeURIComponent(data.hire_request_id)}`, { replace: true })
         return
       }
-      await loadRubiesCheckout()
-      if (!window.PaymentEngine) { setError({ text: 'The payment window could not open. Please refresh and try again.' }); return }
-      opened = true
-      window.PaymentEngine.init({
-        ...data.inline,
-        onSuccess: () => { busyRef.current = false; waitForBooking(key, storageKey) },
-        onError:   () => { busyRef.current = false; setError({ text: 'The payment did not go through. You have not been charged — please try again.' }) },
-        onClose:   () => { busyRef.current = false },
+      // Rubies checkout (inline-checkout.js / webpayCheckout). onComplete fires when it closes — paid, declined
+      // or cancelled; the booking is made only when Rubies confirms the payment to the server.
+      await openRubiesCheckout(data.inline, (response) => {
+        busyRef.current = false
+        if (checkoutOutcome(response) === 'not_completed') {
+          setError({ text: "The payment wasn't completed, so you haven't been charged. You can try again." })
+          return
+        }
+        waitForBooking(key, storageKey)
       })
+      opened = true
       return
     } catch (e) {
       setError({ text: e?.message?.includes('payment SDK') ? e.message : hireErrorMessage({}).text })
