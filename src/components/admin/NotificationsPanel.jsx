@@ -1,32 +1,7 @@
 import { useState, useEffect } from "react";
-import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { sendAdminPush, pushErrorText, pushResultText } from "../../lib/adminPush";
 import { Bell, Send, RotateCcw, Clock, Users } from "lucide-react";
-
-const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
-
-async function deliverPush(audience, userId, title, body) {
-  let query = adminDb.from("profiles").select("id, push_token, role").not("push_token", "is", null);
-  if (audience === "brand")   query = query.in("role", ["brand", "Brand"]);
-  if (audience === "creator") query = query.in("role", ["creator", "Talent", "talent"]);
-  if (audience === "individual" && userId) query = query.eq("id", userId);
-  const { data: profiles } = await query;
-  if (!profiles?.length) return 0;
-  const messages = profiles.map(p => ({ to: p.push_token, title, body, sound: "default" }));
-  let sent = 0;
-  for (let i = 0; i < messages.length; i += 100) {
-    try {
-      const res = await fetch(EXPO_PUSH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(messages.slice(i, i + 100)),
-      });
-      const json = await res.json();
-      sent += (json.data ?? []).filter(r => r.status === "ok").length;
-    } catch {}
-  }
-  return sent;
-}
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
@@ -49,9 +24,6 @@ export default function NotificationsPanel({ showToast, auditLog }) {
   const [niche, setNiche]         = useState("");
   const [city, setCity]           = useState("");
   const [userId, setUserId]       = useState("");
-  const [deepLink, setDeepLink]   = useState("");
-  const [scheduleAt, setScheduleAt] = useState("");
-  const [imageUrl, setImageUrl]   = useState("");
 
   async function load() {
     setLoading(true);
@@ -64,30 +36,23 @@ export default function NotificationsPanel({ showToast, auditLog }) {
 
   async function handleSend() {
     if (!title.trim() || !body.trim()) { showToast("Title and body required", "error"); return; }
+    if (audience === "individual" && !userId.trim()) { showToast("Enter the user's ID or email", "error"); return; }
     setBusy(true);
-    const payload = {
-      title: stripInjection(title),
-      body:  stripInjection(body),
-      audience,
-      niche:      niche || null,
-      city:       city  || null,
-      user_id:    audience === "individual" ? userId || null : null,
-      deep_link:  deepLink || null,
-      image_url:  imageUrl || null,
-      schedule_at: scheduleAt || null,
-      status:     scheduleAt ? "scheduled" : "sent",
-      created_at: new Date().toISOString(),
-    };
-    await adminDb.from("admin_notifications").insert(payload).catch(() => {});
-    // Deliver immediately via Expo if not scheduled
-    if (!scheduleAt) {
-      await deliverPush(audience, userId, stripInjection(title), stripInjection(body));
-    }
-    auditLog?.("send_notification", "notification", null, title, { audience, niche, city });
-    showToast(scheduleAt ? `Notification scheduled for ${scheduleAt}` : "Notification sent!");
-    setTitle(""); setBody(""); setNiche(""); setCity(""); setUserId(""); setDeepLink(""); setScheduleAt(""); setImageUrl("");
-    load();
+    // admin-send-push resolves the audience, sends push + in-app, and records history and audit log.
+    const r = await sendAdminPush({
+      audience: audience === "individual" ? "user" : audience,
+      recipient: userId,
+      niche: audience === "individual" ? "" : niche,
+      city:  audience === "individual" ? "" : city,
+      title: stripInjection(title).trim(),
+      body:  stripInjection(body).trim(),
+    });
     setBusy(false);
+    if (!r.ok) { showToast(pushErrorText(r.error), "error"); return; }
+    showToast(r.recipients ? `Sent: ${pushResultText(r)}` : "No matching users — nothing sent.", r.recipients ? "success" : "info");
+    if (!r.recipients) return;
+    setTitle(""); setBody(""); setNiche(""); setCity(""); setUserId("");
+    load();
   }
 
   return (
@@ -133,8 +98,8 @@ export default function NotificationsPanel({ showToast, auditLog }) {
 
           {audience === "individual" && (
             <div>
-              <label className="text-xs font-semibold text-gray-500 mb-1 block">User ID or Handle</label>
-              <input value={userId} onChange={e => setUserId(stripInjection(e.target.value))} placeholder="user-uuid or @handle"
+              <label className="text-xs font-semibold text-gray-500 mb-1 block">User ID or email</label>
+              <input value={userId} onChange={e => setUserId(stripInjection(e.target.value))} placeholder="user ID or name@example.com"
                 className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
             </div>
           )}
@@ -154,28 +119,10 @@ export default function NotificationsPanel({ showToast, auditLog }) {
             </>}
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-gray-500 mb-1 block">Deep Link (optional)</label>
-            <input value={deepLink} onChange={e => setDeepLink(stripInjection(e.target.value))} placeholder="e.g. brandior://wallet"
-              className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-gray-500 mb-1 block">Image URL (optional)</label>
-            <input value={imageUrl} onChange={e => setImageUrl(stripInjection(e.target.value))} placeholder="https://…/image.jpg"
-              className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-gray-500 mb-1 block">Schedule (optional)</label>
-            <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
-          </div>
-
           <button onClick={handleSend} disabled={busy || !title.trim() || !body.trim()}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50 transition-all"
             style={{ backgroundColor: "#4f46e5" }}>
-            {scheduleAt ? <><Clock className="w-4 h-4" /> Schedule</> : <><Send className="w-4 h-4" /> Send Now</>}
+            <><Send className="w-4 h-4" /> {busy ? "Sending…" : "Send Now"}</>
           </button>
         </div>
 
