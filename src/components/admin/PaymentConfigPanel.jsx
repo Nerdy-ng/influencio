@@ -5,7 +5,7 @@ import { getAdminToken } from "../../lib/adminAuth";
 import { CreditCard, Save, RotateCcw, Info, Globe } from "lucide-react";
 
 const DEFAULT_CONFIG = {
-  commission_pct:          10,
+  commission_pct:          10,   // legacy app_config.platform_commission_pct: no longer edited here, kept as stored
   escrow_auto_release_days: 14,
   min_creator_rate:        20000,
   min_withdrawal:          5000,
@@ -107,16 +107,12 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
 
   function set(key, value) { setConfig(prev => ({ ...prev, [key]: value })); }
 
-  const exampleAmount = 100000;
-  const commission    = exampleAmount * (config.commission_pct / 100);
-  const creatorGets   = exampleAmount - commission;
-
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Payment Configuration</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Commission, escrow timing, and platform minimums</p>
+          <p className="text-sm text-gray-500 mt-0.5">Escrow timing and platform minimums</p>
         </div>
         <div className="flex gap-2">
           <button onClick={load} disabled={loading}
@@ -143,14 +139,13 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
       </div>
 
       <div className="grid grid-cols-2 gap-5">
-        {/* Fees & Commissions */}
+        {/* Platform minimums (Brandior fees are on Finance → Commission) */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 space-y-4">
           <p className="text-sm font-bold text-gray-700 flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-indigo-500" /> Fees & Commissions
+            <CreditCard className="w-4 h-4 text-indigo-500" /> Platform Minimums
           </p>
 
           {[
-            { key: "commission_pct",    label: "Platform Commission (%)",    suffix: "%",  min: 0, max: 50, step: 0.5 },
             { key: "min_creator_rate",  label: "Minimum Creator Rate (₦)",   prefix: "₦", min: 0 },
             { key: "min_withdrawal",    label: "Minimum Withdrawal (₦)",     prefix: "₦", min: 0 },
             { key: "min_collab_amount", label: "Minimum Collab Amount (₦)",  prefix: "₦", min: 0 },
@@ -250,25 +245,10 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
         </div>
       </div>
 
-      {/* Fee Preview */}
-      <div className="bg-indigo-50 rounded-2xl p-5 border border-indigo-100">
-        <p className="text-sm font-bold text-indigo-700 mb-3">Fee Preview — ₦100,000 collaboration</p>
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: "Brand Pays",          value: `₦${exampleAmount.toLocaleString()}` },
-            { label: `Commission (${config.commission_pct}%)`, value: `₦${commission.toLocaleString()}` },
-            { label: "Creator Receives",    value: `₦${creatorGets.toLocaleString()}` },
-          ].map(s => (
-            <div key={s.label} className="bg-white rounded-xl p-3">
-              <p className="text-xs text-indigo-500 font-semibold mb-0.5">{s.label}</p>
-              <p className="text-base font-black text-indigo-800">{s.value}</p>
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-indigo-500 mt-3">
-          Note: ₦{commission.toLocaleString()} goes to Brandior platform fee. Creator payout is transferred from Rubies escrow to their Rubies wallet.
-        </p>
-      </div>
+      {/* Brandior fees (brand fee on top, creator commission) and their preview live on Finance → Commission. */}
+      <p className="text-xs text-gray-500">
+        Brandior fees are set on <span className="font-semibold">Finance → Commission</span>.
+      </p>
     </div>
   );
 }
