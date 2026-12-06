@@ -2258,19 +2258,7 @@ export default function AdminPanel() {
               />
               <p className="text-xs text-gray-400 mt-1">Creators cannot set a rate card price below this amount. Default: ₦20,000.</p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Platform Commission (%)</label>
-              <input
-                type="number"
-                min="0"
-                max="50"
-                step="0.5"
-                value={appConfig.platform_commission_pct}
-                onChange={e => setAppConfig(prev => ({ ...prev, platform_commission_pct: parseFloat(stripInjection(e.target.value)) || 0 }))}
-                className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 font-mono"
-              />
-              <p className="text-xs text-gray-400 mt-1">Percentage the platform takes from each collab payment. Default: 10%.</p>
-            </div>
+            {/* Brandior fees (brand fee and creator commission) are set on Finance → Commission. */}
           </div>
         </div>
 
