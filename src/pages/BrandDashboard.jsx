@@ -29,6 +29,7 @@ import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
+import { useBrandFeeQuote } from '../lib/fees'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -131,16 +132,25 @@ function StatusBadge({ status }) {
 function PaymentModal({ order, onClose, onSuccess }) {
   const [step, setStep] = useState('confirm') // confirm → processing → success
   const [payError, setPayError] = useState('')
+  // The collab's price + Brandior fee, quoted by the server; collab-pay charges exactly this and refuses otherwise.
+  const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
 
   const handlePay = async () => {
+    if (!quote) return
     setPayError('')
     setStep('processing')
     const { data, error } = await supabase.functions.invoke('collab-pay', {
-      body: { collab_id: order._id },
+      body: { collab_id: order._id, total_amount: quote.total },
     })
     if (error || !data?.ok) {
+      let body = data
+      try { if (!body?.error) body = await error?.context?.json?.() } catch { /* no body */ }
       setStep('confirm')
-      setPayError(data?.error || 'Payment failed. Please check your wallet balance and try again.')
+      setPayError(body?.error === 'price_mismatch'
+        ? `The amount has changed to ${formatNGN(body.expected)}. Please review and pay again.`
+        : body?.error === 'Insufficient wallet balance'
+          ? `Your wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
+          : (body?.error || 'Payment failed. Please check your wallet balance and try again.'))
       return
     }
     setStep('success')
@@ -168,10 +178,20 @@ function PaymentModal({ order, onClose, onSuccess }) {
                 <span style={{ color: 'rgba(15,0,32,0.4)' }}>Talent</span>
                 <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>{order.talent?.name}</span>
               </div>
+              <div className="flex justify-between text-sm mb-2">
+                <span style={{ color: 'rgba(15,0,32,0.4)' }}>Creator's price</span>
+                <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.total)}</span>
+              </div>
+              {quote && (
+                <div className="flex justify-between text-sm mb-2">
+                  <span style={{ color: 'rgba(15,0,32,0.4)' }}>Brandior fee ({quote.rateLabel})</span>
+                  <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
+                </div>
+              )}
               <div className="h-px my-2" style={{ backgroundColor: '#e9d5ff' }} />
               <div className="flex justify-between">
                 <span className="font-bold" style={{ color: '#0F0020' }}>Total</span>
-                <span className="text-xl font-extrabold" style={{ color: pink }}>{formatNGN(order.total)}</span>
+                <span className="text-xl font-extrabold" style={{ color: pink }}>{quote ? formatNGN(quote.total) : '…'}</span>
               </div>
             </div>
             <div className="flex items-start gap-3 bg-green-50 border border-green-200 rounded-2xl p-4 mb-6">
@@ -179,14 +199,16 @@ function PaymentModal({ order, onClose, onSuccess }) {
               <p className="text-sm text-green-700">Your payment will be held securely until you approve the delivered content.</p>
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
+            {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the Brandior fee. Please close and try again.</p>}
             <button
               onClick={handlePay}
-              className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+              disabled={!quote}
+              className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
               style={{ backgroundColor: darkPurple }}
               onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3b0764'}
               onMouseLeave={e => e.currentTarget.style.backgroundColor = darkPurple}
             >
-              Pay {formatNGN(order.total)} from Wallet
+              Pay {quote ? formatNGN(quote.total) : '…'} from Wallet
             </button>
           </>
         )}

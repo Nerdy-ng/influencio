@@ -15,7 +15,7 @@ function TypeToggle({ value, onChange }) {
     <div className="flex rounded-xl overflow-hidden border border-gray-200 w-fit">
       {[
         { key: "percent", label: "Percentage", Icon: Percent },
-        { key: "flat",    label: "Flat ₦",     Icon: DollarSign },
+        { key: "fixed",   label: "Fixed ₦",    Icon: DollarSign },
       ].map(opt => (
         <button key={opt.key} onClick={() => onChange(opt.key)}
           className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold transition-colors"
@@ -31,16 +31,33 @@ function TypeToggle({ value, onChange }) {
   );
 }
 
-// ── Commission preview ─────────────────────────────────────────────────────────
-function Preview({ type, value, sampleAmount = 50000 }) {
-  if (!value) return null;
-  const fee = type === "percent"
-    ? (sampleAmount * Number(value)) / 100
-    : Number(value);
+// Stored fee types: 'percent' or 'fixed' (naira). Older rows may say 'flat'.
+const feeType = (t) => (t === "fixed" || t === "flat" ? "fixed" : "percent");
+
+// Same rule as the server (public._fee_amount): percent of the creator's price rounded to the naira, or fixed.
+const feeAmount = (type, value, price) =>
+  feeType(type) === "fixed" ? Math.round(Number(value)) : Math.round((price * Number(value)) / 100);
+
+// Valid: a number ≥ 0; a percentage at most 50% (the database enforces the same limits).
+function rateError(type, value) {
+  const v = Number(value);
+  if (value === "" || !Number.isFinite(v) || v < 0) return "Enter a rate of 0 or more.";
+  if (feeType(type) === "percent" && v > 50) return "A percentage rate can be at most 50%.";
+  return null;
+}
+
+// ── Fee preview on a ₦35,000 booking ────────────────────────────────────────────
+function Preview({ type, value, side, sampleAmount = 35000 }) {
+  if (value === "" || rateError(type, value)) return null;
+  const fee = feeAmount(type, value, sampleAmount);
   return (
     <p className="text-xs text-gray-400 mt-1">
-      On a {fmtNaira(sampleAmount)} transaction → platform takes{" "}
-      <span className="font-bold text-gray-700">{fmtNaira(fee)}</span>
+      On a {fmtNaira(sampleAmount)} booking →{" "}
+      {side === "creator"
+        ? <>the creator receives <span className="font-bold text-gray-700">{fmtNaira(Math.max(sampleAmount - fee, 0))}</span> (commission {fmtNaira(Math.min(fee, sampleAmount))})</>
+        : side === "brand"
+          ? <>the brand pays <span className="font-bold text-gray-700">{fmtNaira(sampleAmount + fee)}</span> (Brandior fee {fmtNaira(fee)})</>
+          : <>this user's fee is <span className="font-bold text-gray-700">{fmtNaira(fee)}</span></>}
     </p>
   );
 }
@@ -49,9 +66,9 @@ export default function CommissionPanel({ showToast, auditLog }) {
   // ── Platform defaults ─────────────────────────────────────────────────────
   const [defaults, setDefaults] = useState({
     brand_type:    "percent",
-    brand_value:   "15",
+    brand_value:   "10",
     creator_type:  "percent",
-    creator_value: "10",
+    creator_value: "5",
   });
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [loadingDefaults, setLoadingDefaults] = useState(true);
@@ -80,16 +97,18 @@ export default function CommissionPanel({ showToast, auditLog }) {
       .single();
     if (data) {
       setDefaults({
-        brand_type:    data.brand_type    || "percent",
-        brand_value:   String(data.brand_value   ?? "15"),
-        creator_type:  data.creator_type  || "percent",
-        creator_value: String(data.creator_value ?? "10"),
+        brand_type:    feeType(data.brand_type),
+        brand_value:   String(Number(data.brand_value   ?? 10)),
+        creator_type:  feeType(data.creator_type),
+        creator_value: String(Number(data.creator_value ?? 5)),
       });
     }
     setLoadingDefaults(false);
   }
 
   async function saveDefaults() {
+    const invalid = rateError(defaults.brand_type, defaults.brand_value) || rateError(defaults.creator_type, defaults.creator_value);
+    if (invalid) { showToast?.(invalid, "error"); return; }
     setSavingDefaults(true);
     const { error } = await adminDb.from("commission_settings").upsert({
       id:            "default",
@@ -135,10 +154,12 @@ export default function CommissionPanel({ showToast, auditLog }) {
 
   // ── Save per-user override ─────────────────────────────────────────────────
   async function saveOverride(userId, state) {
+    const invalid = rateError(state.type, state.value);
+    if (invalid) { showToast?.(invalid, "error"); return; }
     setSavingOverride(userId);
     const { error } = await adminDb.from("commission_overrides").upsert({
       user_id:      userId,
-      commission_type:  state.type,
+      commission_type:  feeType(state.type),
       commission_value: Number(state.value),
       note:         state.note || null,
       updated_at:   new Date().toISOString(),
@@ -168,7 +189,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
     setEditState(prev => ({
       ...prev,
       [userId]: {
-        type:  existing?.commission_type  || "percent",
+        type:  feeType(existing?.commission_type),
         value: String(existing?.commission_value ?? ""),
         note:  existing?.note || "",
       },
@@ -182,7 +203,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Commission Settings</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Set platform-wide rates and per-user custom overrides</p>
+          <p className="text-sm text-gray-500 mt-0.5">Brandior fee charged to brands and commission deducted from creators. Changes apply to new payments only; existing bookings keep the fees they were charged.</p>
         </div>
         <button onClick={() => { loadDefaults(); loadOverrides(); }}
           className="p-2 rounded-xl hover:bg-gray-100 transition-colors">
@@ -198,7 +219,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
           </div>
           <div>
             <p className="text-sm font-bold text-gray-900">Platform-wide defaults</p>
-            <p className="text-xs text-gray-400">Applied to all users who don't have a custom override</p>
+            <p className="text-xs text-gray-400">Applied to everyone without a custom rate</p>
           </div>
         </div>
 
@@ -212,7 +233,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-blue-500" />
-                <p className="text-sm font-bold text-gray-700">Brand commission</p>
+                <p className="text-sm font-bold text-gray-700">Brandior fee — paid by the brand on top of the price</p>
               </div>
               <TypeToggle value={defaults.brand_type} onChange={v => setDefaults(d => ({ ...d, brand_type: v }))} />
               <div className="relative">
@@ -220,22 +241,22 @@ export default function CommissionPanel({ showToast, auditLog }) {
                   {defaults.brand_type === "percent" ? "%" : "₦"}
                 </span>
                 <input
-                  type="number" min="0" max={defaults.brand_type === "percent" ? "100" : undefined}
+                  type="number" min="0" max={defaults.brand_type === "percent" ? "50" : undefined}
                   value={defaults.brand_value}
                   onChange={e => setDefaults(d => ({ ...d, brand_value: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl pl-8 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2"
                   style={{ "--tw-ring-color": "#7c3aed" }}
-                  placeholder={defaults.brand_type === "percent" ? "e.g. 15" : "e.g. 5000"}
+                  placeholder={defaults.brand_type === "percent" ? "e.g. 10" : "e.g. 3000"}
                 />
               </div>
-              <Preview type={defaults.brand_type} value={defaults.brand_value} />
+              <Preview type={defaults.brand_type} value={defaults.brand_value} side="brand" />
             </div>
 
             {/* Creator commission */}
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <User className="w-4 h-4 text-purple-500" />
-                <p className="text-sm font-bold text-gray-700">Creator commission</p>
+                <p className="text-sm font-bold text-gray-700">Creator commission — deducted from the creator's earnings</p>
               </div>
               <TypeToggle value={defaults.creator_type} onChange={v => setDefaults(d => ({ ...d, creator_type: v }))} />
               <div className="relative">
@@ -243,15 +264,15 @@ export default function CommissionPanel({ showToast, auditLog }) {
                   {defaults.creator_type === "percent" ? "%" : "₦"}
                 </span>
                 <input
-                  type="number" min="0" max={defaults.creator_type === "percent" ? "100" : undefined}
+                  type="number" min="0" max={defaults.creator_type === "percent" ? "50" : undefined}
                   value={defaults.creator_value}
                   onChange={e => setDefaults(d => ({ ...d, creator_value: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl pl-8 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2"
                   style={{ "--tw-ring-color": "#7c3aed" }}
-                  placeholder={defaults.creator_type === "percent" ? "e.g. 10" : "e.g. 3000"}
+                  placeholder={defaults.creator_type === "percent" ? "e.g. 5" : "e.g. 1500"}
                 />
               </div>
-              <Preview type={defaults.creator_type} value={defaults.creator_value} />
+              <Preview type={defaults.creator_type} value={defaults.creator_value} side="creator" />
             </div>
           </div>
         )}
@@ -270,7 +291,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
       <div className="space-y-3">
         <div>
           <p className="text-sm font-bold text-gray-900">Per-user overrides</p>
-          <p className="text-xs text-gray-400 mt-0.5">Search a brand or creator and assign them a custom rate</p>
+          <p className="text-xs text-gray-400 mt-0.5">A custom rate replaces this user's own side: their Brandior fee when they pay as a brand, or their commission when they earn as a creator.</p>
         </div>
 
         {/* Search */}
@@ -386,7 +407,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
                   const isCreator = ["creator", "talent"].includes((prof?.role || "").toLowerCase());
                   const isExpanded = expanded === `override-${o.user_id}`;
                   const edit = editState[`override-${o.user_id}`] || {
-                    type:  o.commission_type  || "percent",
+                    type:  feeType(o.commission_type),
                     value: String(o.commission_value ?? ""),
                     note:  o.note || "",
                   };
@@ -403,7 +424,7 @@ export default function CommissionPanel({ showToast, auditLog }) {
                           <p className="text-xs text-gray-400">
                             {o.commission_type === "percent"
                               ? `${o.commission_value}% commission`
-                              : `${fmtNaira(o.commission_value)} flat fee`}
+                              : `${fmtNaira(o.commission_value)} fixed`}
                             {o.note && ` · ${o.note}`}
                           </p>
                         </div>
