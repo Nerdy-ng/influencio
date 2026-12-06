@@ -15,31 +15,13 @@ const ROLE_CONFIG = {
   Staff:   { color: "#059669", bg: "#d1fae5", Icon: Shield,       desc: "Read-only with limited moderation actions" },
 };
 
-const PERMISSION_GROUPS = [
-  { key: "dashboard",  label: "Dashboard",  desc: "Overview, analytics, funnel, earnings, SLA, exports" },
-  { key: "community",  label: "Community",  desc: "Users, badges, rankings, jobs, pitches, messaging" },
-  { key: "finance",    label: "Finance",    desc: "Wallets, payouts, escrow, financials, rubies" },
-  { key: "trust",      label: "Trust",      desc: "Disputes, reviews, KYC, fraud, marketplace" },
-  { key: "platform",   label: "Platform",   desc: "Announcements, promos, notifications, CMS, AI" },
-  { key: "admin",      label: "Admin",      desc: "Team, approvals, system, audit, security, settings" },
-];
-
-const ROLE_DEFAULTS = {
-  Admin:   { dashboard: true,  community: true,  finance: true,  trust: true,  platform: true,  admin: true  },
-  Manager: { dashboard: true,  community: true,  finance: true,  trust: true,  platform: true,  admin: false },
-  Staff:   { dashboard: true,  community: false, finance: false, trust: true,  platform: false, admin: false },
-};
-
-function PermissionToggle({ enabled, onChange, disabled }) {
-  return (
-    <button onClick={() => !disabled && onChange(!enabled)} disabled={disabled}
-      className="relative w-9 h-5 rounded-full transition-colors flex-shrink-0 disabled:opacity-40"
-      style={{ backgroundColor: enabled ? "#7c3aed" : "#d1d5db" }}>
-      <span className="absolute top-0.5 transition-all rounded-full w-4 h-4 bg-white shadow"
-        style={{ left: enabled ? "calc(100% - 18px)" : "2px" }} />
-    </button>
-  );
-}
+// admin_users has only role + status (no permissions / is_active columns). Access is decided by role,
+// checked server-side on every call (admin-db, _shared/adminSession): roles are stored lowercase,
+// status 'Active' grants access and anything else revokes it immediately.
+const ROLE_KEY = { admin: "Admin", manager: "Manager", staff: "Staff", "super admin": "Super Admin", superadmin: "Super Admin" };
+const roleKeyOf = (role) => ROLE_KEY[String(role || "").toLowerCase().trim()] || "Staff";
+const isSuper = (a) => a.roleKey === "Super Admin";
+const normalise = (row) => ({ ...row, roleKey: roleKeyOf(row.role), is_active: /^active$/i.test(row.status ?? "Active") });
 
 export default function AdminRolesPanel({ showToast, auditLog }) {
   const [admins, setAdmins]         = useState([]);
@@ -55,16 +37,13 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
   const [inviteRole, setInviteRole]   = useState("Staff");
   const [inviting, setInviting]       = useState(false);
 
-  // Current admin's name (from JWT)
+  // Signed-in admin (the admin token is an opaque session id, not a JWT).
   const [myEmail, setMyEmail] = useState("");
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("brandiór_admin_token");
-      if (raw) {
-        const p = JSON.parse(atob(raw.split(".")[1] ?? "e30="));
-        setMyEmail(p?.email || "");
-      }
+      const me = JSON.parse(localStorage.getItem("brandiór_admin_user") || "{}");
+      setMyEmail(String(me?.email || "").toLowerCase());
     } catch {}
     load();
   }, []);
@@ -75,7 +54,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
       .from("admin_users")
       .select("*")
       .order("created_at", { ascending: false });
-    if (!error) setAdmins(data || []);
+    if (!error) setAdmins((data || []).map(normalise));
     setLoading(false);
   }
 
@@ -85,13 +64,11 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
       return;
     }
     setInviting(true);
-    const perms = { ...ROLE_DEFAULTS[inviteRole] };
     const { error } = await adminDb.from("admin_users").insert({
-      email:       inviteEmail.trim().toLowerCase(),
-      name:        inviteName.trim(),
-      role:        inviteRole,
-      permissions: perms,
-      is_active:   true,
+      email:  inviteEmail.trim().toLowerCase(),
+      name:   inviteName.trim(),
+      role:   inviteRole.toLowerCase(),
+      status: "Active",
     });
     if (error) {
       showToast?.(error.message?.includes("duplicate") ? "That email already exists" : "Failed to create admin", "error");
@@ -105,46 +82,40 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
     setInviting(false);
   }
 
-  async function savePermissions(admin) {
+  async function saveRole(admin) {
+    if (isSuper(admin)) return;
     setSaving(admin.id);
-    const { error } = await adminDb.from("admin_users")
-      .update({ permissions: admin.permissions, role: admin.role })
-      .eq("id", admin.id);
+    const role = admin.roleKey.toLowerCase();
+    const { error } = await adminDb.from("admin_users").update({ role }).eq("id", admin.id);
     if (error) {
-      showToast?.("Failed to save permissions", "error");
+      showToast?.("Failed to save role", "error");
     } else {
-      auditLog?.("permissions_updated", { email: admin.email });
-      showToast?.(`Permissions saved for ${admin.name || admin.email}`);
+      auditLog?.("admin_role_updated", { email: admin.email, role });
+      showToast?.(`${admin.name || admin.email} is now ${admin.roleKey}`);
+      setAdmins(prev => prev.map(a => a.id === admin.id ? { ...a, role } : a));
     }
     setSaving(null);
   }
 
   async function toggleActive(admin) {
+    if (isSuper(admin)) return;
     const next = !admin.is_active;
     const { error } = await adminDb.from("admin_users")
-      .update({ is_active: next })
+      .update({ status: next ? "Active" : "Inactive" })
       .eq("id", admin.id);
     if (error) {
       showToast?.("Failed to update status", "error");
     } else {
       auditLog?.(next ? "admin_reactivated" : "admin_deactivated", { email: admin.email });
       showToast?.(`${admin.name || admin.email} ${next ? "reactivated" : "deactivated"}`);
-      setAdmins(prev => prev.map(a => a.id === admin.id ? { ...a, is_active: next } : a));
+      setAdmins(prev => prev.map(a => a.id === admin.id ? { ...a, is_active: next, status: next ? "Active" : "Inactive" } : a));
     }
-  }
-
-  function updateLocalPerm(adminId, key, val) {
-    setAdmins(prev => prev.map(a =>
-      a.id === adminId
-        ? { ...a, permissions: { ...a.permissions, [key]: val } }
-        : a
-    ));
   }
 
   function updateLocalRole(adminId, role) {
     setAdmins(prev => prev.map(a =>
       a.id === adminId
-        ? { ...a, role, permissions: { ...ROLE_DEFAULTS[role] } }
+        ? { ...a, roleKey: role }
         : a
     ));
   }
@@ -156,17 +127,17 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
   );
 
   const activeCount   = admins.filter(a => a.is_active).length;
-  const adminCount    = admins.filter(a => a.role === "Admin").length;
-  const managerCount  = admins.filter(a => a.role === "Manager").length;
-  const staffCount    = admins.filter(a => a.role === "Staff").length;
+  const adminCount    = admins.filter(a => a.roleKey === "Admin" || a.roleKey === "Super Admin").length;
+  const managerCount  = admins.filter(a => a.roleKey === "Manager").length;
+  const staffCount    = admins.filter(a => a.roleKey === "Staff").length;
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-lg font-bold text-gray-900">Admin Roles & Permissions</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Manage admin accounts and control panel access per role</p>
+          <h2 className="text-lg font-bold text-gray-900">Admin Roles</h2>
+          <p className="text-sm text-gray-500 mt-0.5">Add admins, change their role, deactivate access</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={load} className="p-2 rounded-xl hover:bg-gray-100 transition-colors">
@@ -293,10 +264,10 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
       ) : (
         <div className="space-y-3">
           {filtered.map(a => {
-            const cfg      = ROLE_CONFIG[a.role] || ROLE_CONFIG.Staff;
+            const cfg      = ROLE_CONFIG[a.roleKey] || ROLE_CONFIG.Admin;
             const isOpen   = expanded === a.id;
-            const isMe     = a.email === myEmail;
-            const perms    = a.permissions || {};
+            const isMe     = String(a.email || "").toLowerCase() === myEmail;
+            const locked   = isMe || isSuper(a);
 
             return (
               <div key={a.id} className="rounded-2xl border bg-white overflow-hidden"
@@ -317,7 +288,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: "#7c3aed20", color: "#7c3aed" }}>You</span>
                       )}
                       <span className="text-xs font-bold px-2 py-0.5 rounded-full"
-                        style={{ backgroundColor: cfg.bg, color: cfg.color }}>{a.role}</span>
+                        style={{ backgroundColor: cfg.bg, color: cfg.color }}>{a.roleKey}</span>
                       {!a.is_active && (
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-400">Inactive</span>
                       )}
@@ -327,7 +298,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
 
                   {/* Actions */}
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    {!isMe && (
+                    {!locked && (
                       <button onClick={() => toggleActive(a)}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
                         style={{
@@ -340,17 +311,19 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
                         }
                       </button>
                     )}
+                    {!locked && (
                     <button onClick={() => setExpanded(isOpen ? null : a.id)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border border-gray-200 text-gray-500 hover:bg-gray-50">
                       <Pencil className="w-3 h-3" />
-                      Permissions
+                      Role
                       {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                     </button>
+                    )}
                   </div>
                 </div>
 
                 {/* Permissions editor */}
-                {isOpen && (
+                {isOpen && !locked && (
                   <div className="border-t px-5 py-4 space-y-4" style={{ borderColor: "#f3f4f6" }}>
                     {/* Role selector */}
                     <div>
@@ -358,7 +331,7 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
                       <div className="flex gap-2 flex-wrap">
                         {ROLES.map(r => {
                           const rc = ROLE_CONFIG[r];
-                          const sel = a.role === r;
+                          const sel = a.roleKey === r;
                           return (
                             <button key={r} onClick={() => updateLocalRole(a.id, r)}
                               className="px-3 py-1.5 rounded-full text-xs font-bold border transition-all"
@@ -372,39 +345,19 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
                           );
                         })}
                       </div>
-                      <p className="text-xs text-gray-400 mt-1">{ROLE_CONFIG[a.role]?.desc}</p>
-                    </div>
-
-                    {/* Permission toggles */}
-                    <div>
-                      <p className="text-xs font-bold text-gray-500 mb-2">Panel access</p>
-                      <div className="grid sm:grid-cols-2 gap-2">
-                        {PERMISSION_GROUPS.map(g => (
-                          <div key={g.key} className="flex items-start gap-3 p-3 rounded-xl" style={{ backgroundColor: "#fafafa" }}>
-                            <PermissionToggle
-                              enabled={!!perms[g.key]}
-                              onChange={v => updateLocalPerm(a.id, g.key, v)}
-                              disabled={false}
-                            />
-                            <div>
-                              <p className="text-xs font-bold text-gray-700">{g.label}</p>
-                              <p className="text-xs text-gray-400">{g.desc}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <p className="text-xs text-gray-400 mt-1">{ROLE_CONFIG[a.roleKey]?.desc}</p>
                     </div>
 
                     {/* Save */}
                     <div className="flex justify-end">
-                      <button onClick={() => savePermissions(a)} disabled={saving === a.id}
+                      <button onClick={() => saveRole(a)} disabled={saving === a.id}
                         className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
                         style={{ backgroundColor: "#7c3aed" }}>
                         {saving === a.id
                           ? <Loader2 className="w-4 h-4 animate-spin" />
                           : <Save className="w-4 h-4" />
                         }
-                        Save permissions
+                        Save role
                       </button>
                     </div>
                   </div>
@@ -419,10 +372,10 @@ export default function AdminRolesPanel({ showToast, auditLog }) {
       <div className="rounded-2xl border p-4 flex items-start gap-3" style={{ borderColor: "#e5e7eb", backgroundColor: "#fafafa" }}>
         <Lock className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
         <div>
-          <p className="text-xs font-bold text-gray-500">Permission enforcement</p>
+          <p className="text-xs font-bold text-gray-500">How access works</p>
           <p className="text-xs text-gray-400 mt-0.5">
-            These settings record each admin's intended access level. The actual nav groups visible in the panel are controlled by the role system.
-            Full enforcement (hiding nav items based on permissions) can be wired from the <code className="font-mono bg-gray-100 px-1 rounded text-gray-600">permissions</code> column in <code className="font-mono bg-gray-100 px-1 rounded text-gray-600">admin_users</code>.
+            Each admin's role decides what they can open and change, and it is checked on the server for every action.
+            Deactivating an admin cuts their access on their next action. Super admins and your own account can't be changed here.
           </p>
         </div>
       </div>
