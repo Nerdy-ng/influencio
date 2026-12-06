@@ -6,9 +6,10 @@ import { Bot, Save, RotateCcw } from "lucide-react";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
 const AI_TOGGLES = [
-  { key: "ai_dispute_resolution",    label: "AI Dispute Resolution",        desc: "Use AI to suggest resolution outcomes for disputes (Dispute Center → Analyze)", built: true },
+  { key: "ai_dispute_resolution",    label: "AI Dispute Resolution",        desc: "Use AI to suggest resolution outcomes for disputes (Dispute Center → Analyze)", built: true, defaultOn: true },
   { key: "ai_recommendations",       label: "AI Creator Recommendations",   desc: "AI-powered creator suggestions for brands" },
-  { key: "ai_campaign_brief",        label: "AI Campaign Brief Assistant",  desc: "Help brands write better campaign briefs" },
+  { key: "ai_campaign_brief",        label: "AI Campaign Brief Assistant",  desc: "Brands draft or polish a campaign brief (web \"Help me write this\", app \"Polish with AI\")", built: true, defaultOn: true },
+  { key: "ai_brief_summary",         label: "AI Brief Summary for Creators", desc: "Creators get a 4-point summary of a campaign brief in the app", built: true, defaultOn: true },
   { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Auto-flag suspicious messages and pitches" },
   { key: "ai_content_moderation",    label: "AI Content Moderation",        desc: "Screen bios, portfolios and rate cards automatically" },
   { key: "ai_pitch_quality_score",   label: "AI Pitch Quality Scoring",     desc: "Score creator pitches to help brands decide faster" },
@@ -16,9 +17,9 @@ const AI_TOGGLES = [
   { key: "ai_review_moderation",     label: "AI Review Moderation",         desc: "Auto-hide reviews flagged as abusive" },
 ];
 
-// Only built features are switchable. Dispute analysis is on unless explicitly saved off (that is how
-// analyze-dispute reads ai_dispute_resolution); the global Feature Switch "AI Features" also turns it off.
-const DEFAULT_SETTINGS = Object.fromEntries(AI_TOGGLES.map(t => [t.key, !!t.built]));
+// Only built features are switchable. An unsaved switch uses its defaultOn (the same default the server
+// functions use: _shared/aiControls). The global Feature Switch "AI Features" turns every AI feature off.
+const DEFAULT_SETTINGS = Object.fromEntries(AI_TOGGLES.map(t => [t.key, !!(t.built && t.defaultOn)]));
 const NotBuilt = () => (
   <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">Not built yet</span>
 );

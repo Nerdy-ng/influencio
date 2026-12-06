@@ -27,6 +27,8 @@ export const KEYS = {
   maintenanceMessage:   'sys_maintenance_message',
   // app_config JSON (support_email, pitch pricing, ranking…) — shared with the mobile app.
   appConfig:            'app_config',
+  // AI Controls switches ("true"/"false"); unset uses the default below
+  aiCampaignBrief:      'ai_campaign_brief',
 }
 
 const DEFAULTS = {
@@ -53,6 +55,7 @@ const DEFAULTS = {
   featureWithdrawals:   true,
   maintenanceMessage:   '',
   appConfig:            {},
+  aiCampaignBrief:      true,
 }
 
 const CACHE_PREFIX = 'brandior_setting_'

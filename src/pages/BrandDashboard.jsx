@@ -17,7 +17,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled, getSupportEmail } from '../lib/siteSettings'
+import { useFeatureEnabled, getSupportEmail, getSetting } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
@@ -1399,6 +1399,16 @@ const CAMPAIGN_NICHES = ['Fashion','Beauty','Tech','Food','Fitness','Lifestyle',
 const COLLAB_TYPES    = ['UGC', 'Instagram Reel', 'TikTok', 'YouTube', 'Twitter/X', 'Podcast', 'Blog', 'Other']
 
 function PostCampaignTab({ onCreated }) {
+  // AI brief assistant: shown only while AI Controls "Campaign Brief Assistant" and Feature Switch "AI Features" are on
+  const aiGlobalOn  = useFeatureEnabled('featureAI')
+  const [aiBriefOn, setAiBriefOn] = useState(() => getSetting('aiCampaignBrief') === true)
+  useEffect(() => {
+    const onUpdate = (e) => { if (e.detail?.key === 'aiCampaignBrief') setAiBriefOn(e.detail.value === true) }
+    window.addEventListener('brandior:settings-updated', onUpdate)
+    return () => window.removeEventListener('brandior:settings-updated', onUpdate)
+  }, [])
+  const [drafting, setDrafting] = useState(false)
+  const [draftMsg, setDraftMsg] = useState('')
   const [title,    setTitle]    = useState('')
   const [niche,    setNiche]    = useState('')
   const [type,     setType]     = useState('UGC')
@@ -1408,6 +1418,27 @@ function PostCampaignTab({ onCreated }) {
   const [saving,   setSaving]   = useState(false)
   const [error,    setError]    = useState('')
   const [done,     setDone]     = useState(false)
+
+  // AI Campaign Brief Assistant (ai-campaign-brief): rough notes in the brief box → editable draft.
+  async function draftWithAi() {
+    setDrafting(true); setDraftMsg('')
+    const { data, error: fnErr } = await supabase.functions.invoke('ai-campaign-brief', {
+      body: { notes: brief, title, niche, collab_type: type },
+    })
+    setDrafting(false)
+    if (fnErr || !data?.ok) {
+      let code = data?.error
+      try { code = code || (await fnErr?.context?.json())?.error } catch { /* ignore */ }
+      setDraftMsg(code === 'too_many_requests' ? 'Too many drafts this hour. Try again later.'
+        : code === 'ai_disabled' ? 'The writing assistant is switched off right now.'
+        : 'Could not draft right now. Please try again.')
+      return
+    }
+    setTitle(data.draft.campaign_name || title)
+    setBrief(data.draft.brief || brief)
+    if (data.draft.timeline) setTimeline(data.draft.timeline)
+    setDraftMsg('Draft ready. Fill any [placeholders] and review before posting.')
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -1549,6 +1580,18 @@ function PostCampaignTab({ onCreated }) {
           <p className="text-[11px] mt-2" style={{ color: 'rgba(15,0,32,0.35)' }}>
             A clear, detailed brief attracts better-matched creators.
           </p>
+          {aiGlobalOn && aiBriefOn && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={draftWithAi} disabled={drafting || brief.trim().length < 10}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-40"
+                style={{ backgroundColor: '#7c3aed' }}>
+                {drafting ? 'Writing…' : '✨ Help me write this'}
+              </button>
+              <span className="text-[11px]" style={{ color: 'rgba(15,0,32,0.45)' }}>
+                {draftMsg || 'Type a few rough notes above, then let AI draft the title, brief and timeline. Review before posting.'}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* ── 04 Budget & timeline ── */}
