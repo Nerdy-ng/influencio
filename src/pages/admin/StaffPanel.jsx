@@ -240,7 +240,6 @@ export default function StaffPanel() {
     const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
-      requester_email: su.email || '',
       type: 'Flag User',
       description: `${flagUserReason}${flagUserDesc ? ' — ' + flagUserDesc : ''}`,
       target: lookupResult.name,
@@ -266,7 +265,6 @@ export default function StaffPanel() {
     const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
-      requester_email: su.email || '',
       type: 'Add note to profile',
       description: stripInjection(addNoteText),
       target: lookupResult.name,
@@ -293,7 +291,6 @@ export default function StaffPanel() {
     const { data: newRow } = await adminDb.from('admin_approvals').insert({
       requester_name: su.name || 'Staff',
       requester_role: 'Staff',
-      requester_email: su.email || '',
       type: 'Flag content',
       description: `${flagForm.reason}${flagForm.description ? ' — ' + flagForm.description : ''}`,
       target,
@@ -319,12 +316,16 @@ export default function StaffPanel() {
       .select('*').eq('ticket_id', ticket.id).order('created_at', { ascending: true });
     setTicketThreads(prev => ({
       ...prev,
-      [ticket.id]: (msgs || []).map(m => ({
-        from: m.sender_name,
-        message: m.message,
-        time: new Date(m.created_at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }),
-        isUser: m.sender_type === 'user',
-      })),
+      // ticket_messages: { sender, content } — sender 'admin' | 'staff' | 'admin_note' (internal) | user.
+      [ticket.id]: (msgs || []).filter(m => m.sender !== 'admin_note').map(m => {
+        const isTeam = m.sender === 'admin' || m.sender === 'staff';
+        return {
+          from: isTeam ? 'Support Team' : (ticket.userName || ticket.user || 'User'),
+          message: m.content,
+          time: new Date(m.created_at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }),
+          isUser: !isTeam,
+        };
+      }),
     }));
   };
 
@@ -334,9 +335,8 @@ export default function StaffPanel() {
     const text = stripInjection(replyText);
     const { data: msg } = await adminDb.from('ticket_messages').insert({
       ticket_id: ticketId,
-      sender_name: senderName,
-      sender_type: 'staff',
-      message: text,
+      sender: 'staff',
+      content: text,
     }).select().single();
     if (msg) {
       setTicketThreads((prev) => ({
