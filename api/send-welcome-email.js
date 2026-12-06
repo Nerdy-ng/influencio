@@ -1,15 +1,25 @@
-const RESEND_API_KEY = process.env.RESEND_API_KEY
+// Welcome email for a newly registered user. Previously anyone could POST any address and have a
+// Brandior-branded email sent to it (an open relay). Now: the caller must be signed in (Supabase access token,
+// verified with Supabase Auth); the email goes only to that account's own address (any address in the body is
+// ignored); only for accounts created within the last 24 hours; and the name is HTML-escaped. Configuration is
+// read per request and a missing key fails closed (503).
 const FROM = 'Brandior <support@brandior.africa>'
+const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000
 
-async function sendEmail(to, subject, html) {
-  const res = await fetch('https://api.resend.com/emails', {
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+}
+
+async function sendEmail(to, subject, html, apiKey, fetchFn = fetch) {
+  const res = await fetchFn('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${RESEND_API_KEY}`,
+      'Authorization': `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ from: FROM, to: [to], subject, html }),
   })
+  if (!res.ok) throw new Error(`Resend responded ${res.status}`)
   return res.json()
 }
 
@@ -126,24 +136,50 @@ function brandWelcomeEmail(firstName) {
   `)
 }
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
-
+/** Verifies the Supabase access token and returns the user ({ id, email, created_at }) or null. */
+async function verifiedUser(authHeader, url, anonKey, fetchFn) {
+  if (!authHeader?.startsWith('Bearer ')) return null
   try {
-    const { email, name, role } = req.body
-    if (!email || !role) return res.status(400).json({ error: 'email and role required' })
-
-    const firstName = name?.split(' ')[0] || 'there'
-    const isTalent = role === 'talent'
-
-    const html = isTalent ? talentWelcomeEmail(firstName) : brandWelcomeEmail(firstName)
-    const subject = isTalent
-      ? `Welcome to Brandior, ${firstName} — your dashboard is ready 🎉`
-      : `Welcome to Brandior, ${firstName} — find your first creator 🚀`
-
-    const result = await sendEmail(email, subject, html)
-    return res.status(200).json(result)
-  } catch (err) {
-    return res.status(500).json({ error: err.message })
+    const r = await fetchFn(`${url}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: authHeader } })
+    if (!r.ok) return null
+    const u = await r.json()
+    return u?.id && u?.email ? u : null
+  } catch {
+    return null
   }
 }
+
+export function createHandler({ env = process.env, fetchFn = fetch, now = () => Date.now() } = {}) {
+  return async function handler(req, res) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+    const url = env.SUPABASE_URL, anonKey = env.SUPABASE_ANON_KEY, resendKey = env.RESEND_API_KEY
+    if (!url || !anonKey || !resendKey) return res.status(503).json({ error: 'not_configured' })
+
+    const user = await verifiedUser(req.headers?.authorization, url, anonKey, fetchFn)
+    if (!user) return res.status(401).json({ error: 'unauthorized' })
+    if (!user.email_confirmed_at && !user.confirmed_at) return res.status(403).json({ error: 'email_not_confirmed' })
+    if (!user.created_at || now() - new Date(user.created_at).getTime() > NEW_ACCOUNT_MS) {
+      return res.status(409).json({ error: 'welcome_window_closed' })
+    }
+
+    try {
+      const { name, role } = req.body ?? {}
+      if (role !== 'talent' && role !== 'brand') return res.status(400).json({ error: 'role must be talent or brand' })
+      const firstName = escapeHtml(String(name ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'there')
+      const isTalent = role === 'talent'
+
+      const html = isTalent ? talentWelcomeEmail(firstName) : brandWelcomeEmail(firstName)
+      const subject = isTalent
+        ? `Welcome to Brandior, ${firstName} — your dashboard is ready 🎉`
+        : `Welcome to Brandior, ${firstName} — find your first creator 🚀`
+
+      await sendEmail(user.email, subject, html, resendKey, fetchFn)
+      return res.status(200).json({ ok: true })
+    } catch (err) {
+      console.error('[send-welcome-email] error:', err)
+      return res.status(500).json({ error: 'Could not send the email' })
+    }
+  }
+}
+
+export default createHandler()
