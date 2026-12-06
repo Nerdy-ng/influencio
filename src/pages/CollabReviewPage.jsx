@@ -4,7 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock, CreditCard, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
-import { useBrandFeeQuote } from '../lib/fees'
+import { useBrandFeeQuote, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE } from '../lib/fees'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
@@ -290,12 +290,17 @@ export default function CollabReviewPage() {
             <Row label={typeLabel || 'Collab'} value={fmt(total)} last />
           )}
           {quote && (
-            <Row label={`Brandior fee (${quote.rateLabel})`} value={`+${fmt(quote.brandFee)}`} last />
+            <Row label={`${SERVICE_FEE_LABEL} (${quote.rateLabel})`} value={`+${fmt(quote.brandFee)}`} last />
           )}
           <div className="flex justify-between items-center pt-3 mt-2" style={{ borderTop: '2px solid #e9d5ff' }}>
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
             <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{quote ? fmt(quote.total) : quoting ? '…' : fmt(total)}</span>
           </div>
+          {quote && (
+            <p className="text-[11px] leading-snug mt-2" style={{ color: 'rgba(15,0,32,0.45)' }}>
+              Includes {fmt(quote.brandFee)} service fee. {SERVICE_FEE_NOTE}
+            </p>
+          )}
         </div>
 
         {/* Payment protection notice */}
@@ -346,7 +351,7 @@ export default function CollabReviewPage() {
 
         {quoteError && (
           <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
-            We couldn't calculate the Brandior fee right now. Please refresh the page to try again.
+            We couldn't calculate the service fee right now. Please refresh the page to try again.
           </div>
         )}
 
@@ -360,7 +365,7 @@ export default function CollabReviewPage() {
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
           {confirming ? 'Confirming your payment…'
             : submitting ? 'Opening secure payment…'
-            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(quote?.total ?? total)} · Card, transfer & more`}</>
+            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(quote?.total ?? total)}`}</>
             : 'Agree to terms to continue'}
           {agreed && !submitting && !confirming && <ArrowRight className="w-4 h-4" />}
         </button>

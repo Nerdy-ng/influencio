@@ -3,7 +3,7 @@ import { getCreatorTier, tierAtLeast } from '../lib/creatorTiers'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
-import { useBrandFeeQuote } from '../lib/fees'
+import { useBrandFeeQuote, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE } from '../lib/fees'
 import { normalizePortfolio } from '../lib/portfolioItem'
 import { cleanHandle } from '../utils/creatorPath'
 import { getYouTubeId, youTubeThumb } from '../utils/youtube'
@@ -156,7 +156,7 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
     ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
     : 0
   const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)   // the creator's price
-  // What this brand pays: price + Brandior fee, quoted by the server (admin-configured rate).
+  // What this brand pays: price + service fee (Brandior fee), quoted by the server (admin-configured rate).
   const { quote } = useBrandFeeQuote(status === 'ready' && !isPreview ? total : 0)
 
   if (status !== 'ready') {
@@ -349,16 +349,21 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
           ))}
           {quote ? (
             <div className="flex justify-between text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>
-              <span>Brandior fee ({quote.rateLabel})</span>
+              <span>{SERVICE_FEE_LABEL} ({quote.rateLabel})</span>
               <span className="font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
             </div>
           ) : !isPreview && (
-            <p className="text-[11px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Brandior fee added at checkout</p>
+            <p className="text-[11px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Calculating service fee…</p>
           )}
           <div className="border-t border-purple-100 pt-2 flex justify-between items-center">
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
             <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{formatNGN(payTotal)}</span>
           </div>
+          {quote && (
+            <p className="text-[11px] leading-snug" style={{ color: 'rgba(15,0,32,0.45)' }}>
+              Includes {formatNGN(quote.brandFee)} service fee. {SERVICE_FEE_NOTE}
+            </p>
+          )}
         </div>
 
         {!isPreview && (

@@ -4,9 +4,9 @@
 // does not match their own quote.
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { formatFeeRate } from './feeFormat.js'
+import { formatFeeRate, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE, serviceFeeFor, allInPrice } from './feeFormat.js'
 
-export { formatFeeRate }
+export { formatFeeRate, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE, serviceFeeFor, allInPrice }
 
 export async function fetchBrandFeeQuote(subtotal) {
   const amount = Number(subtotal)
@@ -32,4 +32,22 @@ export function useBrandFeeQuote(subtotal) {
     return () => { live = false }
   }, [subtotal])
   return state
+}
+
+// The signed-in brand's own service-fee rate ({ type, value }), fetched once per page load and shared, so price
+// lists can show all-in "From" prices without one request per card. null until known (or when unavailable).
+let ratePromise = null
+export function fetchBrandFeeRate() {
+  if (!ratePromise) {
+    ratePromise = supabase.rpc('my_brand_fee_quote', { p_subtotal: 100000 })
+      .then(({ data, error }) => (error || !data?.ok ? null : data.brand_rate || null))
+      .catch(() => null)
+    ratePromise.then(r => { if (!r) ratePromise = null })   // retry later if it failed
+  }
+  return ratePromise
+}
+export function useBrandFeeRate() {
+  const [rate, setRate] = useState(null)
+  useEffect(() => { let live = true; fetchBrandFeeRate().then(r => { if (live) setRate(r) }); return () => { live = false } }, [])
+  return rate
 }

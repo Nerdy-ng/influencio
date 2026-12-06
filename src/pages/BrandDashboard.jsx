@@ -29,7 +29,15 @@ import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
-import { useBrandFeeQuote } from '../lib/fees'
+import { useBrandFeeQuote, useBrandFeeRate, allInPrice, SERVICE_FEE_LABEL } from '../lib/fees'
+
+// "From ₦…" on creator cards: the creator's lowest price plus this brand's service fee (all-in), so the first
+// price a brand sees is what it pays. Falls back to the creator's price until the brand's rate is known.
+function AllInFrom({ amount, className, style }) {
+  const rate = useBrandFeeRate()
+  const n = Number(amount) || 0
+  return <span className={className} style={style} title={rate ? 'Includes service fee' : undefined}>From ₦{allInPrice(n, rate).toLocaleString('en')}</span>
+}
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -132,7 +140,7 @@ function StatusBadge({ status }) {
 function PaymentModal({ order, onClose, onSuccess }) {
   const [step, setStep] = useState('confirm') // confirm → processing → success
   const [payError, setPayError] = useState('')
-  // The collab's price + Brandior fee, quoted by the server; collab-pay charges exactly this and refuses otherwise.
+  // The collab's price + service fee (Brandior fee), quoted by the server; collab-pay charges exactly this and refuses otherwise.
   const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
 
   const handlePay = async () => {
@@ -184,7 +192,7 @@ function PaymentModal({ order, onClose, onSuccess }) {
               </div>
               {quote && (
                 <div className="flex justify-between text-sm mb-2">
-                  <span style={{ color: 'rgba(15,0,32,0.4)' }}>Brandior fee ({quote.rateLabel})</span>
+                  <span style={{ color: 'rgba(15,0,32,0.4)' }}>{SERVICE_FEE_LABEL} ({quote.rateLabel})</span>
                   <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
                 </div>
               )}
@@ -199,7 +207,7 @@ function PaymentModal({ order, onClose, onSuccess }) {
               <p className="text-sm text-green-700">Your payment will be held securely until you approve the delivered content.</p>
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
-            {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the Brandior fee. Please close and try again.</p>}
+            {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the service fee. Please close and try again.</p>}
             <button
               onClick={handlePay}
               disabled={!quote}
@@ -487,7 +495,7 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
                   <span className="font-semibold">Package:</span> {formatNGN(order.packagePrice)}
                 </p>
                 <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.6)' }}>
-                  <span className="font-semibold">Platform fee:</span> {formatNGN(order.platformFee)}
+                  <span className="font-semibold">Service fee:</span> {formatNGN(order.serviceFee)}
                 </p>
                 <p className="text-sm font-black" style={{ color: '#0F0020' }}>
                   Total: {formatNGN(order.total)}
@@ -898,7 +906,7 @@ export default function BrandDashboard() {
           status: c.status,
           createdAt: c.created_at,
           packagePrice: c.production_cost,
-          platformFee: c.platform_fee,
+          serviceFee: Number(c.brand_fee) || 0,   // what the brand paid on top (0 for collabs before the service fee)
           total: c.total_amount,
           creatorId: c.creator_id,
           talent: {
@@ -1406,7 +1414,7 @@ function TalentMiniCard({ talent }) {
           ))}
           <span className="ml-1 text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.5)' }}>{talent.rating}</span>
         </div>
-        <span className="text-xs font-bold" style={{ color: '#7c3aed' }}>From ₦{talent.from.toLocaleString('en')}</span>
+        <AllInFrom amount={talent.from} className="text-xs font-bold" style={{ color: '#7c3aed' }} />
       </div>
       <Link to={creatorPath(talent)}
         className="w-full text-center text-xs font-semibold py-2 rounded-xl text-white transition-opacity hover:opacity-90"
@@ -1789,7 +1797,7 @@ function MyCampaignsTab() {
                       <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
                         {c.niches?.length > 0 && <span>{c.niches[0]}</span>}
                         {c.avg_rating > 0 && <span>★ {c.avg_rating}</span>}
-                        {c.min_price > 0 && <span style={{ color: '#7c3aed' }}>From ₦{Number(c.min_price).toLocaleString()}</span>}
+                        {c.min_price > 0 && <AllInFrom amount={c.min_price} style={{ color: '#7c3aed' }} />}
                       </div>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 mt-0.5"
@@ -2311,7 +2319,7 @@ function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, o
 
 function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
   const paidOrders = orders.filter(o => o.status !== 'pending' && o.status !== 'cancelled')
-  const totalFees = paidOrders.reduce((sum, o) => sum + (o.platformFee || 0), 0)
+  const totalFees = paidOrders.reduce((sum, o) => sum + (o.serviceFee || 0), 0)
   const recentOrders = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5)
 
   return (
@@ -2325,7 +2333,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
           <p className="text-2xl font-extrabold" style={{ color: '#7c3aed' }}>{formatNGN(totalSpent)}</p>
         </div>
         <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
-          <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.5)' }}>Platform Fees Paid</p>
+          <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.5)' }}>Service Fees Paid</p>
           <p className="text-2xl font-extrabold" style={{ color: '#0F0020' }}>{formatNGN(totalFees)}</p>
         </div>
         <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
@@ -2397,7 +2405,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
                   <th className="text-left text-xs font-semibold px-5 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Talent</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Package</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Amount</th>
-                  <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Platform Fee</th>
+                  <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Service Fee</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Payment Status</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Date</th>
                 </tr>
@@ -2408,7 +2416,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
                     <td className="px-5 py-3 text-sm font-medium whitespace-nowrap" style={{ color: '#0F0020' }}>{order.talent?.name}</td>
                     <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{order.package?.name}</td>
                     <td className="px-3 py-3 text-sm font-semibold whitespace-nowrap" style={{ color: '#0F0020' }}>{formatNGN(order.total)}</td>
-                    <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.platformFee)}</td>
+                    <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.serviceFee)}</td>
                     <td className="px-3 py-3">
                       <span className={`text-xs font-medium px-2 py-1 rounded-full ${order.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                         {order.status === 'completed' ? 'Released' : 'Active'}
@@ -2844,7 +2852,7 @@ function FavoritesTab() {
               </div>
               {/* Price */}
               <p className="text-sm font-bold" style={{ color: pink }}>
-                From ₦{(talent.minPrice || talent.from || 0).toLocaleString('en')}
+                <AllInFrom amount={talent.minPrice || talent.from || 0} />
               </p>
               {/* Actions */}
               <div className="flex gap-2 mt-auto">
