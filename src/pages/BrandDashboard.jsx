@@ -3416,6 +3416,8 @@ function BrandNotificationsTab() {
 // ── Brand's rate-card hire requests (hire-pay) ───────────────────────────────
 // Payment is already in escrow; the collab appears below once the creator accepts. Decline or
 // expiry refunds the wallet server-side. Read-only here — RLS limits rows to this brand.
+// A booking paid before its brief ("awaiting_brief") links to /collab/brief?hire=<id>, where the brand
+// sends the brief (the creator is notified then) or cancels for a full wallet refund.
 function BrandHireRequestsPanel() {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
@@ -3438,6 +3440,8 @@ function BrandHireRequestsPanel() {
   if (loading || requests.length === 0) return null
 
   const label = (r) => {
+    if (r.status === 'awaiting_brief') return { text: 'Brief needed', bg: '#ffedd5', color: '#c2410c' }
+    if (r.status === 'cancelled') return { text: 'Cancelled · refunded', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
     if (r.status === 'accepted') return { text: 'Accepted · in progress', bg: '#dcfce7', color: '#15803d' }
     if (r.status === 'declined') return { text: 'Declined · refunded', bg: '#fef2f2', color: '#991b1b' }
     if (r.status === 'expired')  return { text: 'Expired · refunded', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
@@ -3465,6 +3469,11 @@ function BrandHireRequestsPanel() {
                   {r.status === 'pending' && new Date(r.expires_at) > new Date() &&
                     ` · respond by ${new Date(r.expires_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
                 </p>
+                {r.status === 'awaiting_brief' && (
+                  <Link to={`/collab/brief?hire=${r.id}`} className="inline-block mt-2 text-xs font-bold underline" style={{ color: purple }}>
+                    Complete brief →
+                  </Link>
+                )}
               </div>
               <div className="text-right flex-shrink-0">
                 <p className="font-black text-sm" style={{ color: '#0F0020' }}>{formatNGN(r.total_amount)}</p>
