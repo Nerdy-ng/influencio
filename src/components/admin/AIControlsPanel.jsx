@@ -13,7 +13,7 @@ const AI_TOGGLES = [
   { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Flag suspicious messages and pitches for review (Messaging / Marketplace Moderation). Never hides anything.", built: true, defaultOn: false },
   { key: "ai_content_moderation",    label: "AI Content Moderation",        desc: "Screen bios, portfolios and rate cards automatically" },
   { key: "ai_pitch_quality_score",   label: "AI Pitch Quality Scoring",     desc: "Score creator pitches to help brands decide faster" },
-  { key: "ai_fraud_detection",       label: "AI Fraud Detection",           desc: "Flag suspicious wallet and referral activity" },
+  { key: "ai_fraud_detection",       label: "AI Fraud Detection",           desc: "Daily AI review of suspicious payout and referral activity (Fraud Detection → AI review). Never blocks money.", built: true, defaultOn: false },
   { key: "ai_review_moderation",     label: "AI Review Moderation",         desc: "Auto-hide reviews flagged as abusive" },
 ];
 
