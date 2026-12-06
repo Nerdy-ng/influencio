@@ -20,6 +20,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
@@ -606,15 +607,6 @@ function MyPitchesTab({ setActiveTab }) {
     }
   }
 
-  function loadIsw(cb) {
-    if (window.PaymentEngine) { cb(); return }
-    const s = document.createElement('script')
-    s.src = 'https://newwebpay.interswitchng.com/collections/javascript/plugin.js'
-    s.onload = cb
-    s.onerror = () => setBuyError('Could not load payment SDK. Please try again.')
-    document.head.appendChild(s)
-  }
-
   async function handleBuyCard() {
     setBuyingCard(true)
     setBuyError('')
@@ -623,26 +615,17 @@ function MyPitchesTab({ setActiveTab }) {
       if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Failed to set up payment')
       if (!data.inline) throw new Error('Payment setup failed. Please try again.')
       setBuyOpen(false)
-      loadIsw(() => {
-        window.PaymentEngine.init({
-          merchantCode:         data.inline.merchantCode,
-          payItemId:            data.inline.payItemId,
-          transactionReference: data.inline.txnRef,
-          amount:               Number(data.inline.amount),
-          currency:             data.inline.currency,
-          mode:                 data.inline.mode,
-          customerEmail:        data.inline.customerEmail || '',
-          onSuccess: async () => {
-            setCardProcessing(true)
-            setTimeout(async () => {
-              const { data: { user } } = await supabase.auth.getUser()
-              if (user) await loadBalance(user.id)
-              setCardProcessing(false)
-            }, 2000)
-          },
-          onError: () => setBuyError('Card payment failed. Please try again.'),
-          onClose: () => {},
-        })
+      // Rubies checkout (inline-checkout.js / webpayCheckout) with Rubies' inline block unchanged. Pitches are
+      // added when Rubies confirms the payment (webhook), so refresh the balance a few times.
+      await openRubiesCheckout(data.inline, async (response) => {
+        if (checkoutOutcome(response) === 'not_completed') { setBuyError("The payment wasn't completed, so you haven't been charged."); return }
+        setCardProcessing(true)
+        const { data: { user } } = await supabase.auth.getUser()
+        for (const wait of [3000, 7000, 15000]) {
+          await new Promise(r => setTimeout(r, wait))
+          if (user) await loadBalance(user.id)
+        }
+        setCardProcessing(false)
       })
     } catch (e) {
       setBuyError(e.message ?? 'Payment setup failed. Please try again.')

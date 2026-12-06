@@ -28,6 +28,7 @@ import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -2410,17 +2411,6 @@ const FUND_METHODS = [
   { id: 'bank',  label: 'Bank Transfer',        icon: Building2,   desc: 'Transfer to virtual account' },
 ]
 
-function loadInterswitchScript(cb, onErr) {
-  if (window.PaymentEngine) { cb(); return }
-  const existing = document.getElementById('interswitch-js')
-  if (existing) { existing.addEventListener('load', cb); return }
-  const s = document.createElement('script')
-  s.id  = 'interswitch-js'
-  s.src = 'https://newwebpay.interswitchng.com/collections/javascript/plugin.js'
-  s.onload  = cb
-  s.onerror = () => onErr?.('Could not load payment SDK. Please try again.')
-  document.head.appendChild(s)
-}
 
 const QUICK_AMOUNTS = [5000, 20000, 50000, 100000]
 
@@ -2494,29 +2484,27 @@ function WalletTab() {
         alert(data?.error || 'Failed to initiate payment. Please try again.')
         setFunding(false); return
       }
-      loadInterswitchScript(() => {
-        if (!window.PaymentEngine) {
-          alert('Payment widget failed to load. Please refresh and try again.')
-          setFunding(false); return
-        }
-        window.PaymentEngine.init({
-          ...data.inline,
-          onSuccess: async () => {
-            setAmount('')
-            setSuccess(true)
-            setTimeout(() => setSuccess(false), 5000)
-            setFunding(false)
-            // Webhook credits the wallet; poll DB for updated balance
-            await new Promise(r => setTimeout(r, 3000))
+      // Rubies checkout (inline-checkout.js / webpayCheckout). onComplete fires when it closes; the wallet is
+      // credited only when Rubies confirms the payment (webhook), so refresh the balance a few times.
+      try {
+        await openRubiesCheckout(data.inline, async (response) => {
+          setFunding(false)
+          if (checkoutOutcome(response) === 'not_completed') {
+            setFundError("The payment wasn't completed, so you haven't been charged.")
+            return
+          }
+          setAmount('')
+          setSuccess(true)
+          setTimeout(() => setSuccess(false), 5000)
+          for (const wait of [3000, 7000, 15000]) {
+            await new Promise(r => setTimeout(r, wait))
             if (userId) await reload(userId)
-          },
-          onError: () => {
-            alert('Payment failed. No charge was made.')
-            setFunding(false)
-          },
-          onClose: () => setFunding(false),
+          }
         })
-      }, (msg) => { alert(msg); setFunding(false) })
+      } catch (e) {
+        setFundError(e?.message || 'Could not open the payment window. Please try again.')
+        setFunding(false)
+      }
     } else {
       setFunding(false)
       setFundError('Bank transfer coming soon. Use card for now.')
@@ -2544,7 +2532,7 @@ function WalletTab() {
         {success && (
           <div className="mt-3 flex items-center gap-2 bg-white/20 rounded-xl px-3 py-2 w-fit">
             <CheckCircle className="w-4 h-4 text-green-300" />
-            <span className="text-sm font-semibold text-green-200">Wallet funded successfully!</span>
+            <span className="text-sm font-semibold text-green-200">Payment received — your wallet updates as soon as Rubies confirms it.</span>
           </div>
         )}
       </div>
