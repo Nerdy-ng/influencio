@@ -70,6 +70,7 @@ const HowItWorksPage  = lazyRetry(() => import('./pages/HowItWorksPage'))
 const ConfirmedPage           = lazyRetry(() => import('./pages/ConfirmedPage'))
 const ForgotPasswordPage      = lazyRetry(() => import('./pages/ForgotPasswordPage'))
 const ResetPasswordPage       = lazyRetry(() => import('./pages/ResetPasswordPage'))
+const UnsubscribePage         = lazyRetry(() => import('./pages/UnsubscribePage'))
 const WorkspaceSelectorPage   = lazyRetry(() => import('./pages/WorkspaceSelectorPage'))
 const CreatorRateCardPage     = lazyRetry(() => import('./pages/CreatorRateCardPage'))
 const CreatorTransactionsPage = lazyRetry(() => import('./pages/CreatorTransactionsPage'))
@@ -386,6 +387,10 @@ export default function App() {
           element={IS_APP
             ? <ResetPasswordPage />
             : <CrossDomainRedirect to={`${APP_URL}/reset-password`} />} />
+        <Route path="/unsubscribe"
+          element={IS_APP
+            ? <UnsubscribePage />
+            : <CrossDomainRedirect to={`${APP_URL}/unsubscribe`} keepSearch />} />
         <Route path="/confirmed"
           element={IS_APP
             ? <ConfirmedPage />
