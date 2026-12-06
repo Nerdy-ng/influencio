@@ -195,7 +195,8 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
         : []),
       ...addonItems.map(a => ({ label: a.label, amount: a.price })),
     ]
-    navigate('/collab/brief', {
+    // Collab → payment → brief: pay first (Review & Pay), then complete the brief for the paid request.
+    navigate('/collab/review', {
       state: {
         creator: talent,
         creatorId,

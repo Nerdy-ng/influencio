@@ -79,17 +79,13 @@ export default function CollabReviewPage() {
   // against the creator's stored rate card, derives the price, debits the brand's wallet into
   // escrow and creates a hire request the creator must accept. The collab itself is created
   // server-side only when the creator accepts; decline or expiry refunds the wallet.
+  // Collab → payment → brief: the request is created "awaiting_brief" and the brand completes the
+  // brief next (/collab/brief?hire=<id>); the creator is notified only once the brief is sent.
   const deliverables = [
     `${typeLabel || contentType} · ${durationLabel}`,
     ...platforms.map(p => `${p} posting`),
     ...addons.map(a => a.label),
   ]
-  const briefText = [
-    brief?.productName && `Product: ${brief.productName}`,
-    brief?.goal && `Goal: ${brief.goal}`,
-    brief?.instructions && `Instructions: ${brief.instructions}`,
-    brief?.deadline && `Deadline: ${brief.deadline}`,
-  ].filter(Boolean).join('\n')
   const payload = {
     creator_id:   creatorId,
     content_type: contentType,
@@ -97,7 +93,7 @@ export default function CollabReviewPage() {
     platform:     platforms.length ? platforms.join(', ') : null,
     addons:       addons.map(a => ({ id: a.id, label: a.label })),
     deliverables,
-    brief:        briefText || null,
+    brief_after_payment: true,
     total_amount: total,   // echoed only — hire-pay rejects it unless it equals the server-derived price
   }
 
@@ -118,6 +114,10 @@ export default function CollabReviewPage() {
         return
       }
       try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+      if (data.status === 'awaiting_brief') {
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.hire_request_id)}`, { replace: true })
+        return
+      }
       setHired(data)
     } catch {
       setError(hireErrorMessage({}))
@@ -231,7 +231,7 @@ export default function CollabReviewPage() {
           <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-green-800">Payment Protected</p>
-            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely — released only when you approve the content</p>
+            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely — released only when you approve the content. Next, you'll send the creator your brief; they see the request only after that, and you can cancel for a full wallet refund until then.</p>
           </div>
         </div>
 
@@ -262,7 +262,7 @@ export default function CollabReviewPage() {
               <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Verify your identity →</Link>
             )}
             {error.kind === 'price' && (
-              <button onClick={() => navigate(-2)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
+              <button onClick={() => navigate(-1)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
             )}
           </div>
         )}
@@ -274,7 +274,7 @@ export default function CollabReviewPage() {
           style={{ backgroundColor: darkPurple, boxShadow: agreed ? '0 4px 20px rgba(76,29,149,0.3)' : 'none' }}
         >
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
-          {submitting ? 'Securing payment…' : agreed ? `Pay & Send Hire Request · ${fmt(total)}` : 'Agree to terms to continue'}
+          {submitting ? 'Securing payment…' : agreed ? `Pay · ${fmt(total)}` : 'Agree to terms to continue'}
           {agreed && !submitting && <ArrowRight className="w-4 h-4" />}
         </button>
       </div>

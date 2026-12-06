@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, ArrowRight } from 'lucide-react'
+import { ChevronLeft, ArrowRight, CheckCircle, Clock, ShieldCheck } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 
 const darkPurple = '#4c1d95'
 
@@ -10,121 +11,269 @@ function fmt(n) {
   return '₦' + Number(n || 0).toLocaleString('en')
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Edge Function errors arrive as a non-2xx response; the JSON body is on error.context.
+async function readFunctionError(error, data) {
+  if (data?.error) return data
+  try { return (await error?.context?.json?.()) || {} } catch { return {} }
+}
+
+const ERRORS = {
+  brief_required:                'Tell the creator which product or service this is for.',
+  brief_too_long:                'The brief is too long. Please shorten it.',
+  hire_request_not_found:        "We couldn't find this booking.",
+  hire_request_being_processed:  'This booking is being updated. Please try again in a moment.',
+  brief_not_awaited:             'This booking no longer needs a brief.',
+  cancel_not_allowed:            'The brief has already been sent, so this booking can no longer be cancelled here.',
+  Unauthorized:                  'Your session has expired. Please sign in again.',
+}
+
+// Collab → payment → brief. The brand has paid (hire request "awaiting_brief"); the creator sees nothing until
+// this brief is sent. Reached from Review & Pay, the dashboard ("Brief needed") or a reminder: /collab/brief?hire=<id>
 export default function CollabBriefPage() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const collab = location.state
+  const [params] = useSearchParams()
+  const hireId = params.get('hire') || ''
 
+  const [request, setRequest] = useState(null)        // hire request incl. creator
+  const [loading, setLoading] = useState(UUID_RE.test(hireId))
   const [productName, setProductName] = useState('')
   const [goal, setGoal] = useState('')
   const [instructions, setInstructions] = useState('')
   const [deadline, setDeadline] = useState('')
+  const [busy, setBusy] = useState('')                 // 'submit' | 'cancel'
+  const busyRef = useRef(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(null)               // { kind: 'sent', expiresAt } | { kind: 'cancelled', amount }
 
-  // A booking needs a real rate-card selection (service + duration + price). Anything else —
-  // e.g. a stale link or a direct visit — goes back to pick a package.
-  if (!collab || !collab.creatorId || !collab.contentType || !collab.durationLabel || !(Number(collab.total) > 0)) {
+  async function load() {
+    if (!UUID_RE.test(hireId)) { setLoading(false); return }
+    const { data } = await supabase
+      .from('hire_requests')
+      .select('id, content_type, deliverables, timeline, platform, total_amount, status, payment_status, expires_at, creator:profiles!creator_id(id, full_name, avatar_url)')
+      .eq('id', hireId)
+      .maybeSingle()
+    setRequest(data || null)
+    setLoading(false)
+  }
+
+  useEffect(() => { load() }, [hireId])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function act(action) {
+    if (busyRef.current) return
+    if (action === 'cancel' && !window.confirm(`Cancel this booking? ${fmt(request?.total_amount)} will be refunded to your Brandior wallet.`)) return
+    busyRef.current = true
+    setBusy(action)
+    setError('')
+    try {
+      const body = action === 'submit'
+        ? { action, hire_request_id: hireId, brief: { productName, goal, instructions, deadline } }
+        : { action, hire_request_id: hireId }
+      const { data, error: fnError } = await supabase.functions.invoke('hire-brief', { body })
+      if (fnError || !data?.ok) {
+        const b = await readFunctionError(fnError, data)
+        setError(ERRORS[b.error] || (action === 'submit' ? 'The brief could not be sent. Please try again.' : 'The booking could not be cancelled. Please try again.'))
+        if (['brief_not_awaited', 'cancel_not_allowed', 'hire_request_not_found'].includes(b.error)) await load()
+        return
+      }
+      setDone(action === 'submit'
+        ? { kind: 'sent', expiresAt: data.expires_at }
+        : { kind: 'cancelled', amount: data.amount ?? request?.total_amount })
+    } catch {
+      setError('Something went wrong. Please try again.')
+    } finally {
+      busyRef.current = false
+      setBusy('')
+    }
+  }
+
+  const creatorName = request?.creator?.full_name || 'The creator'
+  const service = (Array.isArray(request?.deliverables) && request.deliverables[0]) || request?.content_type || ''
+
+  if (loading) {
+    return <Shell><p className="text-sm text-gray-400 text-center py-16">Loading…</p></Shell>
+  }
+
+  if (done?.kind === 'sent') {
+    const expires = done.expiresAt ? new Date(done.expiresAt) : null
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center px-6 text-center">
-        <div>
-          <p className="text-gray-500 mb-4">Choose a package from the creator's rate card to start a booking.</p>
-          <button onClick={() => navigate('/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
-            Back to Marketplace
+      <Shell title="Brief Sent">
+        <div className="rounded-2xl p-6 text-center bg-white" style={{ border: '1px solid #e9d5ff' }}>
+          <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
+          <h1 className="text-xl font-black mb-2" style={{ color: '#0F0020' }}>Brief sent</h1>
+          <p className="text-sm leading-relaxed mb-4" style={{ color: 'rgba(15,0,32,0.6)' }}>
+            {fmt(request?.total_amount)} is held securely in escrow. {creatorName} has been notified and can accept or decline.
+          </p>
+          {expires && (
+            <p className="flex items-center justify-center gap-1.5 text-sm font-semibold mb-4" style={{ color: darkPurple }}>
+              <Clock className="w-4 h-4" />
+              Awaiting response until {expires.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
+          <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.45)' }}>
+            If the creator declines or doesn't respond in time, the full amount is refunded to your wallet automatically.
+          </p>
+          <button onClick={() => navigate('/brand-dashboard?tab=collabs')} className="px-6 py-3 rounded-2xl text-white text-sm font-bold" style={{ backgroundColor: darkPurple }}>
+            View in Collabs
           </button>
         </div>
-      </div>
+      </Shell>
     )
   }
 
-  const { creator, total, typeLabel, durationLabel } = collab
-  const canContinue = productName.trim().length > 0 && goal.trim().length > 0
-
-  function goToReview() {
-    if (!canContinue) return
-    navigate('/collab/review', {
-      state: { ...collab, brief: { productName, goal, instructions, deadline } },
-    })
+  if (done?.kind === 'cancelled') {
+    return (
+      <Shell title="Booking Cancelled">
+        <div className="rounded-2xl p-6 text-center bg-white" style={{ border: '1px solid #e9d5ff' }}>
+          <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
+          <h1 className="text-xl font-black mb-2" style={{ color: '#0F0020' }}>Booking cancelled</h1>
+          <p className="text-sm leading-relaxed mb-6" style={{ color: 'rgba(15,0,32,0.6)' }}>
+            {fmt(done.amount)} has been refunded to your Brandior wallet.
+          </p>
+          <button onClick={() => navigate('/brand-dashboard?tab=wallet')} className="px-6 py-3 rounded-2xl text-white text-sm font-bold" style={{ backgroundColor: darkPurple }}>
+            Go to Wallet
+          </button>
+        </div>
+      </Shell>
+    )
   }
 
+  // No paid booking to brief (direct visit, stale link, or already handled).
+  if (!request || request.status !== 'awaiting_brief') {
+    const msg = !request
+      ? "Choose a package from a creator's rate card to start a booking."
+      : request.status === 'cancelled'
+        ? 'This booking was cancelled and refunded to your wallet.'
+        : 'The brief for this booking has already been sent to the creator.'
+    return (
+      <Shell>
+        <div className="text-center py-12">
+          <p className="text-gray-500 mb-4">{msg}</p>
+          <button onClick={() => navigate(request ? '/brand-dashboard?tab=collabs' : '/brand/find-creators')} className="px-6 py-2.5 rounded-full text-white text-sm font-semibold" style={{ backgroundColor: darkPurple }}>
+            {request ? 'View your collabs' : 'Back to Marketplace'}
+          </button>
+        </div>
+      </Shell>
+    )
+  }
+
+  const canSubmit = productName.trim().length > 0 && goal.trim().length > 0 && !busy
+
+  return (
+    <Shell title="Project Brief" back={() => navigate('/brand-dashboard?tab=collabs')}>
+      <h1 className="text-xl font-extrabold text-gray-900 mb-6">Project Brief</h1>
+
+      {/* Collab summary pill */}
+      <div className="flex items-center gap-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
+        <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0"
+          style={{ backgroundColor: '#7c3aed22', color: '#7c3aed' }}>
+          {creatorName[0] || 'C'}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold text-gray-900 truncate">{creatorName}</p>
+          <p className="text-xs text-gray-400 truncate">{service}{request.timeline ? ` · ${request.timeline}` : ''}</p>
+        </div>
+        <p className="text-base font-extrabold" style={{ color: darkPurple }}>{fmt(request.total_amount)}</p>
+      </div>
+
+      <div className="flex items-start gap-3 bg-green-50 border border-green-200 rounded-2xl p-4 mb-6">
+        <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm font-semibold text-green-800">Payment secured</p>
+          <p className="text-xs text-green-600 mt-0.5">{creatorName} will see your request only after you send this brief.</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-gray-500 leading-relaxed mb-6">
+        Tell the creator what you need so they can deliver exactly what works for your brand.
+      </p>
+
+      <div className="space-y-5">
+        <Field label="Product or Service" required>
+          <input
+            className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
+            placeholder="e.g. Glow Serum by Zuri Skincare"
+            maxLength={200}
+            value={productName}
+            onChange={e => setProductName(stripInjection(e.target.value))}
+          />
+        </Field>
+
+        <Field label="What's your goal?" required>
+          <input
+            className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
+            placeholder="e.g. Drive awareness and sales on Instagram"
+            maxLength={1000}
+            value={goal}
+            onChange={e => setGoal(stripInjection(e.target.value))}
+          />
+        </Field>
+
+        <Field label="Instructions & Key Points">
+          <textarea
+            className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400 h-28 resize-none"
+            placeholder="Key messages, dos and don'ts, hashtags, links to include…"
+            maxLength={3000}
+            value={instructions}
+            onChange={e => setInstructions(stripInjection(e.target.value))}
+          />
+        </Field>
+
+        <Field label="Deadline (optional)">
+          <input
+            className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
+            placeholder="e.g. 10 July 2026"
+            maxLength={100}
+            value={deadline}
+            onChange={e => setDeadline(e.target.value)}
+          />
+        </Field>
+      </div>
+
+      {error && (
+        <div className="rounded-2xl p-4 mt-6 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+          {error}
+        </div>
+      )}
+
+      <button
+        onClick={() => act('submit')}
+        disabled={!canSubmit}
+        className="w-full mt-8 flex items-center justify-center gap-2 py-4 rounded-2xl text-white text-sm font-bold transition-opacity disabled:opacity-40"
+        style={{ backgroundColor: darkPurple }}
+      >
+        {busy === 'submit' ? 'Sending…' : 'Send Brief to Creator'}
+        {busy !== 'submit' && <ArrowRight className="w-4 h-4" />}
+      </button>
+
+      <button
+        onClick={() => act('cancel')}
+        disabled={!!busy}
+        className="w-full mt-3 py-3 text-sm font-semibold transition-opacity disabled:opacity-40"
+        style={{ color: '#991b1b', background: 'none', border: 'none', cursor: 'pointer' }}
+      >
+        {busy === 'cancel' ? 'Cancelling…' : `Cancel booking and refund ${fmt(request.total_amount)} to my wallet`}
+      </button>
+    </Shell>
+  )
+}
+
+function Shell({ title = 'Project Brief', back, children }) {
+  const navigate = useNavigate()
   return (
     <div className="min-h-screen bg-white">
-      <Helmet><title>Project Brief | Brandior</title></Helmet>
+      <Helmet><title>{`${title} | Brandior`}</title></Helmet>
       <Navbar />
-
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
         <button
-          onClick={() => navigate(-1)}
+          onClick={back || (() => navigate('/brand-dashboard?tab=collabs'))}
           className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 mb-6 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
           Back
         </button>
-
-        <h1 className="text-xl font-extrabold text-gray-900 mb-6">Project Brief</h1>
-
-        {/* Collab summary pill */}
-        <div className="flex items-center gap-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
-          <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0"
-            style={{ backgroundColor: (creator?.color || '#7c3aed') + '22', color: creator?.color || '#7c3aed' }}>
-            {creator?.initials || creator?.name?.[0] || 'C'}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-gray-900 truncate">{creator?.name}</p>
-            <p className="text-xs text-gray-400">{typeLabel} · {durationLabel}</p>
-          </div>
-          <p className="text-base font-extrabold" style={{ color: darkPurple }}>{fmt(total)}</p>
-        </div>
-
-        <p className="text-sm text-gray-500 leading-relaxed mb-6">
-          Tell the creator what you need so they can deliver exactly what works for your brand.
-        </p>
-
-        <div className="space-y-5">
-          <Field label="Product or Service" required>
-            <input
-              className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
-              placeholder="e.g. Glow Serum by Zuri Skincare"
-              value={productName}
-              onChange={e => setProductName(stripInjection(e.target.value))}
-            />
-          </Field>
-
-          <Field label="What's your goal?" required>
-            <input
-              className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
-              placeholder="e.g. Drive awareness and sales on Instagram"
-              value={goal}
-              onChange={e => setGoal(stripInjection(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Instructions & Key Points">
-            <textarea
-              className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400 h-28 resize-none"
-              placeholder="Key messages, dos and don'ts, hashtags, links to include…"
-              value={instructions}
-              onChange={e => setInstructions(stripInjection(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Deadline (optional)">
-            <input
-              className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
-              placeholder="e.g. 10 July 2026"
-              value={deadline}
-              onChange={e => setDeadline(e.target.value)}
-            />
-          </Field>
-        </div>
-
-        <button
-          onClick={goToReview}
-          disabled={!canContinue}
-          className="w-full mt-8 flex items-center justify-center gap-2 py-4 rounded-2xl text-white text-sm font-bold transition-opacity disabled:opacity-40"
-          style={{ backgroundColor: darkPurple }}
-        >
-          Continue to Review · {fmt(total)}
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        {children}
       </div>
     </div>
   )
