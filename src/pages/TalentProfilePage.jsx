@@ -146,6 +146,19 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
   // Lets the profile header decide where "Collab" goes (rate card vs. custom offer).
   useEffect(() => { onStatus?.(status) }, [status, onStatus])
 
+  // Price and fee quote are computed BEFORE the early return below: a hook (useBrandFeeQuote) after a conditional
+  // return changes the hook count between the loading and ready renders (React error #310).
+  const isInfluencer = selectedType === 'influencer'
+  const durationItem = durationOptions.find(d => d.id === selectedDuration) || durationOptions[0]
+  const addonItems = addonOptions.filter(a => activeAddons.includes(a.id))
+  const prodCost = Number(durationItem?.price) || 0
+  const postingCost = isInfluencer
+    ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
+    : 0
+  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)   // the creator's price
+  // What this brand pays: price + Brandior fee, quoted by the server (admin-configured rate).
+  const { quote } = useBrandFeeQuote(status === 'ready' && !isPreview ? total : 0)
+
   if (status !== 'ready') {
     return (
       <div id="rate-card" className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
@@ -165,16 +178,6 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
     )
   }
 
-  const isInfluencer = selectedType === 'influencer'
-  const durationItem = durationOptions.find(d => d.id === selectedDuration) || durationOptions[0]
-  const addonItems = addonOptions.filter(a => activeAddons.includes(a.id))
-  const prodCost = durationItem.price
-  const postingCost = isInfluencer
-    ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
-    : 0
-  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)   // the creator's price
-  // What this brand pays: price + Brandior fee, quoted by the server (admin-configured rate).
-  const { quote } = useBrandFeeQuote(isPreview ? 0 : total)
   const payTotal = quote?.total ?? total
 
   function togglePlatform(id) {
