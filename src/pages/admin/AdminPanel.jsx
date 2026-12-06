@@ -1309,13 +1309,18 @@ export default function AdminPanel() {
   };
 
   const handleResetPassword = async (userId) => {
-    const target = users.find(u => u.id === userId);
-    const email = target?._raw?.email;
-    if (!email) { showToast("No email found for this user.", "error"); return; }
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
-    if (error) { showToast(error.message, "error"); return; }
-    auditLog('reset_password', 'user', userId, target?.name);
-    showToast(`Password reset email sent to ${email}`);
+    // Server-side: the email lives in auth.users (not profiles) and a browser reset needs a captcha.
+    const { data, error } = await supabase.functions.invoke("admin-user-reset-password", {
+      body: { user_id: userId, redirect_to: `${window.location.origin}/reset-password` },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (error || !data?.ok) {
+      let msg = data?.detail || data?.error;
+      try { const b = await error?.context?.json(); msg = msg || b?.detail || b?.error; } catch { /* ignore */ }
+      showToast(`Could not send reset email: ${msg || error?.message || "unknown error"}`, "error");
+      return;
+    }
+    showToast(`Password reset email sent to ${data.email}`);
   };
 
   const handleForceLogout = async (userId) => {

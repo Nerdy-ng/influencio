@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb, attachProfiles } from "../../lib/adminDb";
+import { getAdminToken } from "../../lib/adminAuth";
 import {
   Download, Loader2, Calendar, Filter, FileText,
   Users, Briefcase, Send, BadgeCheck, Mail, Ticket,
@@ -44,6 +45,21 @@ function fmtFilename(label, filters) {
 
 // ── Dataset definitions ───────────────────────────────────────────────────────
 
+
+// profiles has no email column; emails live in auth.users and come from admin-user-auth-info
+// (max 200 ids per call). Returns { [userId]: email }.
+async function fetchEmails(ids) {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.functions.invoke("admin-user-auth-info", {
+      body: { user_ids: ids.slice(i, i + 200) },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    for (const [id, a] of Object.entries(data?.users || {})) out[id] = a?.email || "";
+  }
+  return out;
+}
+
 const DATASETS = [
   {
     id:      "creators",
@@ -56,8 +72,8 @@ const DATASETS = [
     async fetch({ from, to }) {
       let q = adminDb
         .from("profiles")
-        .select("id, full_name, handle, email, phone, role, location, wallet_balance, created_at")
-        .eq("role", "creator")
+        .select("id, full_name, handle, phone, role, location, wallet_balance, kyc_verified, created_at")
+        .in("role", ["creator", "Talent", "talent"])
         .order("created_at", { ascending: false });
       if (from) q = q.gte("created_at", from);
       if (to)   q = q.lte("created_at", to + "T23:59:59Z");
@@ -69,15 +85,16 @@ const DATASETS = [
         ? await adminDb.from("kyc_submissions").select("user_id, status").in("user_id", ids).eq("status", "approved")
         : { data: [] };
       const verified = new Set((kycs || []).map(k => k.user_id));
+      const emails = await fetchEmails(ids);
 
       return (data || []).map(r => ({
         id:             r.id,
         full_name:      r.full_name || "",
         handle:         r.handle    || "",
-        email:          r.email     || "",
+        email:          emails[r.id] || "",
         phone:          r.phone     || "",
         location:       r.location  || "",
-        kyc_verified:   verified.has(r.id) ? "Yes" : "No",
+        kyc_verified:   (r.kyc_verified || verified.has(r.id)) ? "Yes" : "No",
         wallet_balance: r.wallet_balance || 0,
         joined:         r.created_at?.slice(0, 10) || "",
       }));
@@ -93,18 +110,19 @@ const DATASETS = [
     async fetch({ from, to }) {
       let q = adminDb
         .from("profiles")
-        .select("id, full_name, company_name, handle, email, phone, location, wallet_balance, created_at")
-        .eq("role", "brand")
+        .select("id, full_name, company_name, handle, phone, location, wallet_balance, created_at")
+        .in("role", ["brand", "Brand"])
         .order("created_at", { ascending: false });
       if (from) q = q.gte("created_at", from);
       if (to)   q = q.lte("created_at", to + "T23:59:59Z");
       const { data } = await q;
+      const emails = await fetchEmails((data || []).map(r => r.id));
       return (data || []).map(r => ({
         id:             r.id,
         full_name:      r.full_name    || "",
         company_name:   r.company_name || "",
         handle:         r.handle       || "",
-        email:          r.email        || "",
+        email:          emails[r.id]   || "",
         phone:          r.phone        || "",
         location:       r.location     || "",
         wallet_balance: r.wallet_balance || 0,
