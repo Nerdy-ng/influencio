@@ -10,7 +10,7 @@ const AI_TOGGLES = [
   { key: "ai_recommendations",       label: "AI Creator Recommendations",   desc: "AI-powered creator suggestions for brands" },
   { key: "ai_campaign_brief",        label: "AI Campaign Brief Assistant",  desc: "Brands draft or polish a campaign brief (web \"Help me write this\", app \"Polish with AI\")", built: true, defaultOn: true },
   { key: "ai_brief_summary",         label: "AI Brief Summary for Creators", desc: "Creators get a 4-point summary of a campaign brief in the app", built: true, defaultOn: true },
-  { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Auto-flag suspicious messages and pitches" },
+  { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Flag suspicious messages and pitches for review (Messaging / Marketplace Moderation). Never hides anything.", built: true, defaultOn: false },
   { key: "ai_content_moderation",    label: "AI Content Moderation",        desc: "Screen bios, portfolios and rate cards automatically" },
   { key: "ai_pitch_quality_score",   label: "AI Pitch Quality Scoring",     desc: "Score creator pitches to help brands decide faster" },
   { key: "ai_fraud_detection",       label: "AI Fraud Detection",           desc: "Flag suspicious wallet and referral activity" },
@@ -50,6 +50,7 @@ export default function AIControlsPanel({ showToast, auditLog }) {
     setSaving(true);
     // Only built features are saved; the others have nothing reading them yet.
     const upserts = AI_TOGGLES.filter(t => t.built).map(t => ({ key: t.key, value: String(!!settings[t.key]), updated_at: new Date().toISOString() }));
+    upserts.push({ key: "spam_sensitivity", value: ["low", "medium", "high"].includes(settings.spam_sensitivity) ? settings.spam_sensitivity : "medium", updated_at: new Date().toISOString() });
     const { error } = await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" });
     setSaving(false);
     if (error) { showToast("Failed to save AI settings", "error"); return; }
@@ -127,8 +128,8 @@ export default function AIControlsPanel({ showToast, auditLog }) {
 
       {/* Spam sensitivity */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-        <p className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">Spam Detection Sensitivity <NotBuilt /></p>
-        <div className="flex gap-3 opacity-40 pointer-events-none" aria-disabled="true">
+        <p className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">Spam Detection Sensitivity</p>
+        <div className="flex gap-3">
           {["low", "medium", "high"].map(level => (
             <button key={level} onClick={() => setSettings(s => ({ ...s, spam_sensitivity: level }))}
               className="flex-1 py-3 rounded-xl text-sm font-semibold capitalize transition-all"
