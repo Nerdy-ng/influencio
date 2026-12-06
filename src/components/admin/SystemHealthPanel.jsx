@@ -117,7 +117,8 @@ export default function SystemHealthPanel({ showToast }) {
         adminDb.from("collabs").select("id", { count: "exact", head: true }),
         adminDb.from("payout_requests").select("amount").eq("status", "completed"),
         adminDb.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", sevenDaysAgo),
-        adminDb.from("admin_sessions").select("id", { count: "exact", head: true }).eq("is_active", true).gt("expires_at", new Date().toISOString()),
+        // Live = not revoked and used within the 8-hour idle window (admin_sessions has no is_active/expires_at).
+        adminDb.from("admin_sessions").select("id", { count: "exact", head: true }).is("revoked_at", null).gt("last_active_at", new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString()),
       ]);
 
       const totalPaidOut = (payoutVolumeRes.data || []).reduce((s, r) => s + Number(r.amount || 0), 0);

@@ -28,6 +28,22 @@ const EVENT_CONFIG = {
   failed_login:     { label: "Failed Login",    Icon: AlertTriangle, color: "#dc2626" },
 };
 
+
+// admin_sessions columns: email, name, role, revoked_at, last_active_at, ip, user_agent, created_at.
+// A session is live while not revoked and used within the last 8 hours (same rule as admin-db /
+// _shared/adminSession). Map rows to the fields this panel displays.
+const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
+const normaliseSession = (s) => ({
+  ...s,
+  admin_email:  s.email,
+  admin_name:   s.name,
+  admin_role:   s.role,
+  last_seen_at: s.last_active_at,
+  is_active:    !s.revoked_at,
+  expires_at:   new Date(new Date(s.last_active_at || s.created_at).getTime() + SESSION_IDLE_MS).toISOString(),
+  revoked_by:   null,
+});
+
 export default function AdminSecurityPanel({ showToast, auditLog }) {
   const [tab, setTab]             = useState("sessions");
   const [sessions, setSessions]   = useState([]);
@@ -65,7 +81,7 @@ export default function AdminSecurityPanel({ showToast, auditLog }) {
         .limit(200),
     ]);
 
-    const sessData = sessRes.data || [];
+    const sessData = (sessRes.data || []).map(normaliseSession);
     const evtData  = evtRes.data  || [];
 
     setSessions(sessData);
@@ -84,10 +100,9 @@ export default function AdminSecurityPanel({ showToast, auditLog }) {
 
   async function revokeSession(session) {
     setRevoking(session.id);
+    // Only revoked_at exists; who revoked it is recorded in the security event below.
     const { error } = await adminDb.from("admin_sessions").update({
-      is_active:  false,
       revoked_at: new Date().toISOString(),
-      revoked_by: adminName,
     }).eq("id", session.id);
 
     if (error) { showToast?.("Failed to revoke session", "error"); }
