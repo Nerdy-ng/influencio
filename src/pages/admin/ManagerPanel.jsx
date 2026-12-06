@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { adminDb, attachProfiles } from "../../lib/adminDb";
+import { useAdminWriteFailures } from "../../lib/useAdminWriteFailures";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
@@ -292,7 +293,9 @@ export default function ManagerPanel() {
     return () => clearInterval(iv);
   }, [navigate]);
 
+  const suppressSuccess = useAdminWriteFailures(setToast);
   const showToast = (message, type = "success") => {
+    if (suppressSuccess(type)) return; // a write just failed; don't cover its error with "success"
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };

@@ -67,6 +67,7 @@ import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSet
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { useAdminWriteFailures } from "../../lib/useAdminWriteFailures";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -1185,7 +1186,9 @@ export default function AdminPanel() {
   // Persist users to localStorage whenever they change
   useEffect(() => { localStorage.setItem('brandior_admin_users', JSON.stringify(users)) }, [users])
 
+  const suppressSuccess = useAdminWriteFailures(setToast);
   const showToast = (message, type = "success") => {
+    if (suppressSuccess(type)) return; // a write just failed; don't cover its error with "success"
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
@@ -1217,8 +1220,7 @@ export default function AdminPanel() {
         await adminUpdateProfile(item.targetId, { verified: true })
         setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, verified: true } : u))
       } else if (item.type === 'Suspend User' && item.targetId) {
-        await adminUpdateProfile(item.targetId, { status: 'suspended' })
-        setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, status: 'suspended' } : u))
+        if (!(await setAccountStatus(item.targetId, 'suspend'))) return
       } else if (item.type === 'Process Refund') {
         showToast(`Refund initiated for ${item.target}.`, 'info')
       }
@@ -1236,22 +1238,38 @@ export default function AdminPanel() {
       title: "Ban User",
       message: "Are you sure you want to permanently ban this user? This action cannot be undone.",
       onConfirm: async () => {
-        setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "banned" } : u));
-        await adminUpdateProfile(userId, { status: 'banned' })
-        auditLog('ban_user', 'user', userId, target?.name);
+        const ok = await setAccountStatus(userId, 'ban');
         setConfirmModal(null);
+        if (!ok) return;
+        auditLog('ban_user', 'user', userId, target?.name);
         showToast("User has been banned.");
       },
     });
   };
 
+  // Suspend / unsuspend / ban go through admin-user-suspend, which also blocks sign-in at the Auth level
+  // (a profiles.status write alone was never enforced). The list only changes once the server confirms.
+  const setAccountStatus = async (userId, action) => {
+    const { data, error } = await supabase.functions.invoke("admin-user-suspend", {
+      body: { user_id: userId, action },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (error || !data?.ok) {
+      let msg = data?.error;
+      try { msg = msg || (await error?.context?.json())?.error; } catch { /* ignore */ }
+      showToast(`Could not update account: ${msg || error?.message || "unknown error"}`, "error");
+      return false;
+    }
+    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: data.status } : u));
+    return true;
+  };
+
   const handleSuspendUser = async (userId) => {
     const user = users.find(u => u.id === userId)
-    const newStatus = user?.status === "suspended" ? "active" : "suspended"
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: newStatus } : u));
-    await adminUpdateProfile(userId, { status: newStatus })
-    auditLog(newStatus === 'suspended' ? 'suspend_user' : 'unsuspend_user', 'user', userId, user?.name);
-    showToast("User status updated.");
+    const action = user?.status === "suspended" ? "unsuspend" : "suspend"
+    if (!(await setAccountStatus(userId, action))) return;
+    auditLog(action === 'suspend' ? 'suspend_user' : 'unsuspend_user', 'user', userId, user?.name);
+    showToast(action === 'suspend' ? `${user?.name || "User"} suspended and signed out.` : `${user?.name || "User"} unsuspended.`);
   };
 
   const handleVerifyUser = async (userId) => {
