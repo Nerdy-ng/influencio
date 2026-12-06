@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock } from 'lucide-react'
+import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock, CreditCard, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { getMyPrivateProfile } from '../lib/profile'
+import { loadRubiesCheckout } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
 
@@ -59,6 +61,13 @@ export default function CollabReviewPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)       // { kind?, text }
   const [hired, setHired] = useState(null)       // hire-pay success payload
+  const [walletBalance, setWalletBalance] = useState(null)
+  const [confirming, setConfirming] = useState(false)   // card paid; waiting for Rubies' confirmation
+  const busyRef = useRef(false)
+
+  useEffect(() => {
+    getMyPrivateProfile().then(({ data }) => setWalletBalance(Number(data?.wallet_balance ?? 0))).catch(() => setWalletBalance(0))
+  }, [])
 
   if (!collab || !collab.creatorId || !collab.contentType || !collab.durationLabel || !(Number(collab.total) > 0)) {
     return (
@@ -97,8 +106,63 @@ export default function CollabReviewPage() {
     total_amount: total,   // echoed only — hire-pay rejects it unless it equals the server-derived price
   }
 
+  // Card payment confirmed by Rubies → the server books the hire (awaiting_brief). Wait for it, then brief.
+  async function waitForBooking(key, storageKey) {
+    setConfirming(true)
+    for (let i = 0; i < 40; i++) {
+      const { data } = await supabase.from('hire_requests').select('id').eq('idempotency_key', key).maybeSingle()
+      if (data?.id) {
+        try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.id)}`, { replace: true })
+        return
+      }
+      await new Promise(r => setTimeout(r, 3000))
+    }
+    setConfirming(false)
+    setError({ kind: 'confirming', text: "Your payment went through and we're confirming it with Rubies. Your booking will appear on your dashboard as \"Brief needed\" within a few minutes, and we'll remind you to send the brief." })
+  }
+
+  // Primary: pay by card / transfer / other methods in the Rubies checkout.
+  async function payByCard() {
+    if (!agreed || busyRef.current) return
+    busyRef.current = true
+    let opened = false   // the checkout widget owns the busy flag once it is open
+    setSubmitting(true)
+    setError(null)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) { setError({ text: 'Please sign in to book this creator.' }); return }
+      const { key, storageKey } = idempotencyKeyFor(JSON.stringify(payload))
+      const { data, error: fnError } = await supabase.functions.invoke('hire-pay', {
+        body: { ...payload, payment_method: 'card', idempotency_key: key },
+      })
+      if (fnError || !data?.ok) { setError(hireErrorMessage(await readFunctionError(fnError, data))); return }
+      if (data.hire_request_id) {   // already booked with this checkout
+        try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.hire_request_id)}`, { replace: true })
+        return
+      }
+      await loadRubiesCheckout()
+      if (!window.PaymentEngine) { setError({ text: 'The payment window could not open. Please refresh and try again.' }); return }
+      opened = true
+      window.PaymentEngine.init({
+        ...data.inline,
+        onSuccess: () => { busyRef.current = false; waitForBooking(key, storageKey) },
+        onError:   () => { busyRef.current = false; setError({ text: 'The payment did not go through. You have not been charged — please try again.' }) },
+        onClose:   () => { busyRef.current = false },
+      })
+      return
+    } catch (e) {
+      setError({ text: e?.message?.includes('payment SDK') ? e.message : hireErrorMessage({}).text })
+    } finally {
+      setSubmitting(false)
+      if (!opened) busyRef.current = false
+    }
+  }
+
+  // Secondary: pay from the Brandior wallet.
   async function submit() {
-    if (!agreed || submitting) return
+    if (!agreed || submitting || busyRef.current) return
     setSubmitting(true)
     setError(null)
     try {
@@ -253,7 +317,9 @@ export default function CollabReviewPage() {
         </label>
 
         {error && (
-          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={error.kind === 'confirming'
+            ? { backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }
+            : { backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
             <p>{error.text}</p>
             {error.kind === 'funds' && (
               <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Fund your wallet →</Link>
@@ -261,22 +327,49 @@ export default function CollabReviewPage() {
             {error.kind === 'kyc' && (
               <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Verify your identity →</Link>
             )}
+            {error.kind === 'confirming' && (
+              <Link to="/brand-dashboard?tab=collabs" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Go to your dashboard →</Link>
+            )}
             {error.kind === 'price' && (
               <button onClick={() => navigate(-1)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
             )}
           </div>
         )}
 
+        {/* Primary: card, bank transfer and the other methods in the Rubies checkout */}
         <button
-          onClick={submit}
-          disabled={!agreed || submitting}
+          onClick={payByCard}
+          disabled={!agreed || submitting || confirming}
           className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl text-white text-sm font-bold transition-opacity disabled:opacity-40"
           style={{ backgroundColor: darkPurple, boxShadow: agreed ? '0 4px 20px rgba(76,29,149,0.3)' : 'none' }}
         >
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
-          {submitting ? 'Securing payment…' : agreed ? `Pay · ${fmt(total)}` : 'Agree to terms to continue'}
-          {agreed && !submitting && <ArrowRight className="w-4 h-4" />}
+          {confirming ? 'Confirming your payment…'
+            : submitting ? 'Opening secure payment…'
+            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(total)} · Card, transfer & more`}</>
+            : 'Agree to terms to continue'}
+          {agreed && !submitting && !confirming && <ArrowRight className="w-4 h-4" />}
         </button>
+
+        {/* Secondary: Brandior wallet */}
+        {agreed && walletBalance !== null && (
+          walletBalance >= Number(total) ? (
+            <button
+              onClick={submit}
+              disabled={submitting || confirming}
+              className="w-full mt-3 flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-bold transition-opacity disabled:opacity-40"
+              style={{ border: `1.5px solid ${darkPurple}`, color: darkPurple, background: '#fff' }}
+            >
+              <Wallet className="w-4 h-4" /> Pay from wallet · {fmt(walletBalance)} balance
+            </button>
+          ) : (
+            <p className="text-center text-xs mt-3" style={{ color: 'rgba(76,29,149,0.6)' }}>
+              Wallet balance {fmt(walletBalance)} ·{' '}
+              <Link to="/brand-dashboard?tab=wallet" className="font-semibold underline" style={{ color: darkPurple }}>Fund your wallet</Link>
+              {' '}to pay from it instead
+            </p>
+          )
+        )}
       </div>
     </div>
   )
