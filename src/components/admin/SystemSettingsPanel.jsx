@@ -22,7 +22,7 @@ const BOOL_SETTINGS = [
   { key: "pitching_enabled",     label: "Pitching System",      desc: "Allow creators to submit pitches and proposals", feature: "feature_proposals" },
   { key: "collabs_enabled",      label: "Collaboration System", desc: "Allow brands to hire and pay for new collaborations", feature: "feature_marketplace" },
   { key: "withdrawals_enabled",  label: "Withdrawals",          desc: "Allow creators to request withdrawals (pending requests are not affected)", feature: "feature_withdrawals" },
-  { key: "wallet_topup_enabled", label: "Wallet Top-up",        desc: "Allow brands to add money to their wallet", feature: "feature_wallet_topup" },
+  { key: "wallet_topup_enabled", label: "Wallet Top-up",        desc: "Allow brands to add money to their wallet (also pauses card payments for hires and collabs in the app, which top up first)", feature: "feature_wallet_topup" },
 ];
 
 const TEXT_SETTINGS = [
