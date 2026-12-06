@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock, CreditCard, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
+import { useBrandFeeQuote } from '../lib/fees'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
@@ -63,6 +64,8 @@ export default function CollabReviewPage() {
   const [hired, setHired] = useState(null)       // hire-pay success payload
   const [walletBalance, setWalletBalance] = useState(null)
   const [confirming, setConfirming] = useState(false)   // card paid; waiting for Rubies' confirmation
+  // What the brand pays: the creator's price (collab.total) + Brandior fee, quoted by the server.
+  const { quote, loading: quoting, error: quoteError } = useBrandFeeQuote(Number(location.state?.total) || 0)
   const busyRef = useRef(false)
 
   useEffect(() => {
@@ -103,7 +106,7 @@ export default function CollabReviewPage() {
     addons:       addons.map(a => ({ id: a.id, label: a.label })),
     deliverables,
     brief_after_payment: true,
-    total_amount: total,   // echoed only — hire-pay rejects it unless it equals the server-derived price
+    total_amount: quote?.total,   // price + Brandior fee; hire-pay rejects it unless it equals its own quote
   }
 
   // Card payment confirmed by Rubies → the server books the hire (awaiting_brief). Wait for it, then brief.
@@ -203,7 +206,7 @@ export default function CollabReviewPage() {
             <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
             <h1 className="text-xl font-black mb-2" style={{ color: '#0F0020' }}>Hire request sent</h1>
             <p className="text-sm leading-relaxed mb-4" style={{ color: 'rgba(15,0,32,0.6)' }}>
-              {fmt(total)} is held securely in escrow. {creator?.name || 'The creator'} has been notified and can accept or decline.
+              {fmt(quote?.total ?? total)} is held securely in escrow. {creator?.name || 'The creator'} has been notified and can accept or decline.
             </p>
             {expires && (
               <p className="flex items-center justify-center gap-1.5 text-sm font-semibold mb-4" style={{ color: darkPurple }}>
@@ -286,9 +289,12 @@ export default function CollabReviewPage() {
           ) : (
             <Row label={typeLabel || 'Collab'} value={fmt(total)} last />
           )}
+          {quote && (
+            <Row label={`Brandior fee (${quote.rateLabel})`} value={`+${fmt(quote.brandFee)}`} last />
+          )}
           <div className="flex justify-between items-center pt-3 mt-2" style={{ borderTop: '2px solid #e9d5ff' }}>
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
-            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{fmt(total)}</span>
+            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{quote ? fmt(quote.total) : quoting ? '…' : fmt(total)}</span>
           </div>
         </div>
 
@@ -338,27 +344,33 @@ export default function CollabReviewPage() {
           </div>
         )}
 
+        {quoteError && (
+          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+            We couldn't calculate the Brandior fee right now. Please refresh the page to try again.
+          </div>
+        )}
+
         {/* Primary: card, bank transfer and the other methods in the Rubies checkout */}
         <button
           onClick={payByCard}
-          disabled={!agreed || submitting || confirming}
+          disabled={!agreed || submitting || confirming || !quote}
           className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl text-white text-sm font-bold transition-opacity disabled:opacity-40"
           style={{ backgroundColor: darkPurple, boxShadow: agreed ? '0 4px 20px rgba(76,29,149,0.3)' : 'none' }}
         >
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
           {confirming ? 'Confirming your payment…'
             : submitting ? 'Opening secure payment…'
-            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(total)} · Card, transfer & more`}</>
+            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(quote?.total ?? total)} · Card, transfer & more`}</>
             : 'Agree to terms to continue'}
           {agreed && !submitting && !confirming && <ArrowRight className="w-4 h-4" />}
         </button>
 
         {/* Secondary: Brandior wallet */}
         {agreed && walletBalance !== null && (
-          walletBalance >= Number(total) ? (
+          walletBalance >= Number(quote?.total ?? Infinity) ? (
             <button
               onClick={submit}
-              disabled={submitting || confirming}
+              disabled={submitting || confirming || !quote}
               className="w-full mt-3 flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-bold transition-opacity disabled:opacity-40"
               style={{ border: `1.5px solid ${darkPurple}`, color: darkPurple, background: '#fff' }}
             >

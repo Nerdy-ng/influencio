@@ -3,6 +3,7 @@ import { getCreatorTier, tierAtLeast } from '../lib/creatorTiers'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
+import { useBrandFeeQuote } from '../lib/fees'
 import { normalizePortfolio } from '../lib/portfolioItem'
 import { cleanHandle } from '../utils/creatorPath'
 import { getYouTubeId, youTubeThumb } from '../utils/youtube'
@@ -171,7 +172,10 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
   const postingCost = isInfluencer
     ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
     : 0
-  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)
+  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)   // the creator's price
+  // What this brand pays: price + Brandior fee, quoted by the server (admin-configured rate).
+  const { quote } = useBrandFeeQuote(isPreview ? 0 : total)
+  const payTotal = quote?.total ?? total
 
   function togglePlatform(id) {
     setSelectedPlatforms(prev =>
@@ -340,9 +344,17 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
               <span className="font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(a.price)}</span>
             </div>
           ))}
+          {quote ? (
+            <div className="flex justify-between text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>
+              <span>Brandior fee ({quote.rateLabel})</span>
+              <span className="font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
+            </div>
+          ) : !isPreview && (
+            <p className="text-[11px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Brandior fee added at checkout</p>
+          )}
           <div className="border-t border-purple-100 pt-2 flex justify-between items-center">
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
-            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{formatNGN(total)}</span>
+            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{formatNGN(payTotal)}</span>
           </div>
         </div>
 
@@ -352,7 +364,7 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
             className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm text-white transition-opacity hover:opacity-90"
             style={{ backgroundColor: darkPurple }}
           >
-            Collab · {formatNGN(total)}
+            Collab · {formatNGN(payTotal)}
           </button>
         )}
       </div>
