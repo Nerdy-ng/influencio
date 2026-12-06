@@ -1122,7 +1122,7 @@ export default function AdminPanel() {
       title:   'Pitches added to your account',
       body:    `${Number(amount)} extra pitches have been added by the Brandior team. You now have ${newTotal} extra pitches available.${reason ? ` (${reason})` : ''}`,
       type:    'general',
-      data:    {},
+      metadata: {},
     })
     auditLog('pitch_topup', 'user', profile.id, pName(profile), { amount: Number(amount), reason })
     showToast(`${Number(amount)} pitches added to ${pName(profile)} — total now: ${newTotal}`)

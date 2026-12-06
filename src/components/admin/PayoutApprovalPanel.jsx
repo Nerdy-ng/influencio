@@ -111,7 +111,8 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_approved",
-      message: `Your withdrawal of ${fmtMoney(req.amount)} has been approved and is being processed to ${req.bank_name} (${req.account_number}). Allow 1–3 business days.`,
+      title: "Withdrawal approved",
+      body: `Your withdrawal of ${fmtMoney(req.amount)} has been approved and is being processed to ${req.bank_name} (${req.account_number}). Allow 1–3 business days.`,
       read: false,
       created_at: approvedAt,
     });
@@ -157,7 +158,8 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_rejected",
-      message: `Your withdrawal request of ${fmtMoney(req.amount)} was not approved. Reason: ${rejectReason.trim()}. No funds were deducted.`,
+      title: "Withdrawal not approved",
+      body: `Your withdrawal request of ${fmtMoney(req.amount)} was not approved. Reason: ${rejectReason.trim()}. No funds were deducted.`,
       read: false,
       created_at: now,
     });

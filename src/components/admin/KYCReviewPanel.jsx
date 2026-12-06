@@ -64,7 +64,8 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
       await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_approved",
-        message: "Your identity verification has been approved! Your wallet is now active.",
+        title: "Verification approved",
+        body: "Your identity verification has been approved! Your wallet is now active.",
         read: false,
         created_at: now,
       });
@@ -104,7 +105,8 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
       await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_rejected",
-        message: `Your identity verification was not approved. Reason: ${rejectReason.trim()}`,
+        title: "Verification not approved",
+        body: `Your identity verification was not approved. Reason: ${rejectReason.trim()}`,
         read: false,
         created_at: now,
       });
@@ -146,7 +148,8 @@ export default function KYCReviewPanel({ showToast, auditLog }) {
       await adminDb.from("notifications").insert({
         user_id: sub.user_id,
         type: "kyc_more_info",
-        message: `Additional information needed for your KYC: ${moreInfoMsg.trim()}`,
+        title: "More information needed",
+        body: `Additional information needed for your KYC: ${moreInfoMsg.trim()}`,
         read: false,
         created_at: now,
       });
