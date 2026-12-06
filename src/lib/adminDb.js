@@ -45,6 +45,22 @@ async function run(payload) {
   }
 }
 
+// Many panel handlers await a write without checking { error } and then show a success toast, so a
+// refused write looked like it worked. Every failed write is announced here; the panels listen for
+// 'brandior:admin-write-failed' and show it (see useAdminWriteFailures in AdminPanel/ManagerPanel/StaffPanel).
+// Audit-log inserts are excluded: they run after the action and are not something the admin acted on.
+export const ADMIN_WRITE_FAILED = 'brandior:admin-write-failed'
+const WRITE_OPS = new Set(['insert', 'update', 'upsert', 'delete'])
+async function runAndReport(payload) {
+  const out = await run(payload)
+  if (out.error && WRITE_OPS.has(payload.op) && payload.table !== 'admin_audit_log' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADMIN_WRITE_FAILED, {
+      detail: { table: payload.table, op: payload.op, message: out.error.message || 'Save failed' },
+    }))
+  }
+  return out
+}
+
 class AdminQuery {
   constructor(table) {
     this.table = table
@@ -54,7 +70,7 @@ class AdminQuery {
     this._promise = null
   }
   then(resolve, reject) {
-    if (!this._promise) this._promise = run({ table: this.table, op: this.op || 'select', args: this.args, chain: this.chain })
+    if (!this._promise) this._promise = runAndReport({ table: this.table, op: this.op || 'select', args: this.args, chain: this.chain })
     return this._promise.then(resolve, reject)
   }
   catch(reject)  { return this.then(undefined, reject) }

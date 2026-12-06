@@ -445,7 +445,10 @@ export default function LoginPage() {
     if (error) {
       setLoading(false)
       resetCaptcha()
-      if (error.message?.toLowerCase().includes('captcha')) {
+      if (error.code === 'user_banned' || error.message?.toLowerCase().includes('banned')) {
+        // Suspended/banned from the admin panel (admin-user-suspend sets an Auth ban).
+        setAuthError('This account is unavailable right now. Please contact support.')
+      } else if (error.message?.toLowerCase().includes('captcha')) {
         setAuthError('Security check failed. Please try again.')
       } else if (error.message?.toLowerCase().includes('email not confirmed') || error.message?.toLowerCase().includes('not confirmed')) {
         setAuthError('__unconfirmed__')

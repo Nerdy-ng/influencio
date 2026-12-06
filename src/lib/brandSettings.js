@@ -1,4 +1,6 @@
 import { supabase } from './supabase'
+// site_settings has no client write policy (dropped in 20261105200000); admin writes go through admin-db.
+import { adminDb } from './adminDb'
 
 export const LOGO_SLOTS = {
   header:    { key: 'logo_header',    label: 'Header / Navbar Logo' },
@@ -50,9 +52,9 @@ export async function saveLogoUrl(slot, url) {
   const config = LOGO_SLOTS[slot]
   if (!config) return
 
-  const { error } = await supabase
+  const { error } = await adminDb
     .from('site_settings')
-    .upsert({ key: config.key, value: url || null, updated_at: new Date().toISOString() })
+    .upsert({ key: config.key, value: url || null, updated_at: new Date().toISOString() }, { onConflict: 'key' })
   if (error) throw error
 
   if (url) {
@@ -95,7 +97,8 @@ export async function loadLogosFromDB() {
 export async function removeLogoFromDB(slot) {
   const config = LOGO_SLOTS[slot]
   if (!config) return
-  await supabase.from('site_settings').delete().eq('key', config.key)
+  const { error } = await adminDb.from('site_settings').delete().eq('key', config.key)
+  if (error) throw error
   localStorage.removeItem(CACHE_PREFIX + slot)
   window.dispatchEvent(new CustomEvent('brandior:logo-updated', { detail: { slot } }))
 }
