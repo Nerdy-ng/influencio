@@ -25,7 +25,8 @@ export const KEYS = {
   featureWithdrawals:   'feature_withdrawals',
   // System Settings text values (stored as plain text, not JSON)
   maintenanceMessage:   'sys_maintenance_message',
-  supportEmail:         'sys_support_email',
+  // app_config JSON (support_email, pitch pricing, ranking…) — shared with the mobile app.
+  appConfig:            'app_config',
 }
 
 const DEFAULTS = {
@@ -51,7 +52,7 @@ const DEFAULTS = {
   featureWalletTopup:   true,
   featureWithdrawals:   true,
   maintenanceMessage:   '',
-  supportEmail:         'support@brandior.africa',
+  appConfig:            {},
 }
 
 const CACHE_PREFIX = 'brandior_setting_'
@@ -147,4 +148,13 @@ export async function saveAllSettings(settingsObj) {
       .filter(([k]) => KEYS[k])
       .map(([k, v]) => setSetting(k, v))
   )
+}
+
+// Support contact shown to users: app_config.support_email (System Settings / Payment Config), with the
+// platform default as fallback.
+export const DEFAULT_SUPPORT_EMAIL = 'support@brandior.africa'
+export function getSupportEmail() {
+  const cfg = getSetting('appConfig')
+  const v = cfg && typeof cfg === 'object' ? cfg.support_email : null
+  return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? v.trim() : DEFAULT_SUPPORT_EMAIL
 }

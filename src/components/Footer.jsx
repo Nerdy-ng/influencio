@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Zap, Camera, Linkedin, PlayCircle, X } from 'lucide-react'
 import { getLogo } from '../lib/brandSettings'
-import { getSetting } from '../lib/siteSettings'
+import { getSetting, getSupportEmail } from '../lib/siteSettings'
 
 const links = {
   Product: [
@@ -74,8 +74,8 @@ export default function Footer() {
             <p className="text-white/30 text-sm leading-relaxed max-w-xs mb-6">
               {tagline}
             </p>
-            <a href="mailto:support@brandior.africa" className="text-white/40 hover:text-white text-sm transition-colors mb-3 block">
-              support@brandior.africa
+            <a href={`mailto:${getSupportEmail()}`} className="text-white/40 hover:text-white text-sm transition-colors mb-3 block">
+              {getSupportEmail()}
             </a>
             <p className="text-white/25 text-xs leading-relaxed mb-5">
               4, Bashorun Estate, Kolapo Ishola GRA,<br />

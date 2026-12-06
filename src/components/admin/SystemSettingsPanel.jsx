@@ -29,7 +29,8 @@ const TEXT_SETTINGS = [
   { key: "min_app_version_ios",     label: "Min iOS App Version",     placeholder: "1.0.0", hint: "Older app versions are asked to update before continuing." },
   { key: "min_app_version_android", label: "Min Android App Version", placeholder: "1.0.0", hint: "Older app versions are asked to update before continuing." },
   { key: "maintenance_message",     label: "Maintenance Message",     placeholder: "We're doing maintenance. Back shortly!", hint: "Shown on the maintenance screen." },
-  { key: "support_email",           label: "Support Email",           placeholder: "support@brandior.africa", hint: "Shown wherever the apps offer a support contact." },
+  // Stored in app_config.support_email (the value the mobile app and Payment Config already use).
+  { key: "support_email",           label: "Support Email",           placeholder: "support@brandior.africa", hint: "Shown wherever the apps offer a support contact.", appConfig: "support_email" },
 ];
 // Not configurable: the apps use fixed buckets, and renaming one would break every existing file link.
 const STORAGE_BUCKETS = ["portfolio", "avatars", "deliverables", "chat-files"];
@@ -54,7 +55,7 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
 
   async function load() {
     setLoading(true);
-    const sysKeys = ["sys_maintenance_mode", "setting_maintenanceMode", ...TEXT_SETTINGS.map(s => `sys_${s.key}`)];
+    const sysKeys = ["sys_maintenance_mode", "setting_maintenanceMode", "app_config", ...TEXT_SETTINGS.filter(s => !s.appConfig).map(s => `sys_${s.key}`)];
     const [{ data: sData }, { data: logs }] = await Promise.all([
       adminDb.from("site_settings").select("key, value").in("key", [...sysKeys, ...FEATURE_KEYS]),
       adminDb.from("webhook_logs").select("*").order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] })),
@@ -68,7 +69,8 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
       else if (s.feature) obj[s.key] = featureOn(raw[s.feature]);
     });
     BOOL_SETTINGS.filter(s => s.derived).forEach(s => { obj[s.key] = s.derived.every(k => obj[k]); });
-    TEXT_SETTINGS.forEach(s => { obj[s.key] = byKey[`sys_${s.key}`] || ""; });
+    const appCfg = parseJson(byKey.app_config) || {};
+    TEXT_SETTINGS.forEach(s => { obj[s.key] = (s.appConfig ? appCfg[s.appConfig] : byKey[`sys_${s.key}`]) || ""; });
     setFeatureRaw(raw);
     setSettings(obj);
     setWebhookLogs(logs || []);
@@ -87,8 +89,17 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
       { key: "sys_maintenance_mode", value: String(!!settings.maintenance_mode) },
       { key: "setting_maintenanceMode", value: JSON.stringify(!!settings.maintenance_mode) },
       ...BOOL_SETTINGS.filter(s => s.feature).map(s => ({ key: s.feature, value: featureValue(s.feature, !!settings[s.key]) })),
-      ...TEXT_SETTINGS.map(s => ({ key: `sys_${s.key}`, value: stripInjection(settings[s.key] || "").trim() })),
+      ...TEXT_SETTINGS.filter(s => !s.appConfig).map(s => ({ key: `sys_${s.key}`, value: stripInjection(settings[s.key] || "").trim() })),
     ];
+    // app_config is shared with other panels: re-read it now and change only our fields.
+    const appFields = TEXT_SETTINGS.filter(s => s.appConfig);
+    if (appFields.length) {
+      const { data: cfgRow, error: cfgErr } = await adminDb.from("site_settings").select("value").eq("key", "app_config").maybeSingle();
+      if (cfgErr) { showToast("Failed to save: could not read app_config", "error"); setSaving(false); return; }
+      const cfg = parseJson(cfgRow?.value) || {};
+      appFields.forEach(s => { const v = stripInjection(settings[s.key] || "").trim(); if (v) cfg[s.appConfig] = v; });
+      upserts.push({ key: "app_config", value: JSON.stringify(cfg) });
+    }
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       "admin-site-settings-write",
       {

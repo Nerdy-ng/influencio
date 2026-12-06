@@ -22,7 +22,7 @@ import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled, isFeatureEnabled } from '../lib/siteSettings'
+import { useFeatureEnabled, isFeatureEnabled, getSupportEmail } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart as RechartsPieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
@@ -6210,7 +6210,7 @@ function PayoutSettingsTab() {
           {[
             { icon: Clock,    label: 'Processing time',    value: '1–3 business days' },
             { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
-            { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
+            { icon: Mail,     label: 'Support',            value: getSupportEmail() },
           ].map(({ icon: Icon, label, value }, i, arr) => (
             <div key={label} className="flex items-center gap-3 px-5 py-3.5"
               style={{ borderBottom: i < arr.length - 1 ? '1px solid #f3eeff' : 'none' }}>

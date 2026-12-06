@@ -17,7 +17,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled } from '../lib/siteSettings'
+import { useFeatureEnabled, getSupportEmail } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
@@ -3153,7 +3153,7 @@ function SettingsTab() {
       <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-6 space-y-5">
         <p className="text-xs font-bold uppercase tracking-wide" style={{ color: 'rgba(15,0,32,0.4)' }}>Account</p>
         {field('Email', 'email', { type: 'email', disabled: true })}
-        <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>To change your email, contact support@brandior.africa</p>
+        <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>To change your email, contact {getSupportEmail()}</p>
       </div>
 
       <button onClick={handleSave} disabled={saving}

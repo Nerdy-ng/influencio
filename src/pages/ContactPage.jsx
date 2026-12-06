@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import { Mail, MessageSquare, Send, CheckCircle, MapPin } from 'lucide-react'
+import { getSupportEmail } from '../lib/siteSettings'
 
 const INQUIRY_TYPES = [
   { value: 'brand',     label: 'Brand / Business inquiry' },
@@ -35,7 +36,7 @@ export default function ContactPage() {
     // Opens a mailto as fallback — a backend form handler can replace this
     const subject = encodeURIComponent(`[Brandior Contact] ${INQUIRY_TYPES.find(t => t.value === form.type)?.label}`)
     const body = encodeURIComponent(`Name: ${form.name}\nEmail: ${form.email}\n\n${form.message}`)
-    window.location.href = `mailto:support@brandior.africa?subject=${subject}&body=${body}`
+    window.location.href = `mailto:${getSupportEmail()}?subject=${subject}&body=${body}`
     setTimeout(() => { setLoading(false); setSubmitted(true) }, 800)
   }
 
@@ -70,8 +71,8 @@ export default function ContactPage() {
                 <Mail className="w-5 h-5" style={{ color: '#7c3aed' }} />
               </div>
               <h3 className="font-bold text-sm mb-1" style={{ color: '#0F0020' }}>Email us</h3>
-              <a href="mailto:support@brandior.africa" className="text-sm font-semibold" style={{ color: '#7c3aed' }}>
-                support@brandior.africa
+              <a href={`mailto:${getSupportEmail()}`} className="text-sm font-semibold" style={{ color: '#7c3aed' }}>
+                {getSupportEmail()}
               </a>
             </div>
 
