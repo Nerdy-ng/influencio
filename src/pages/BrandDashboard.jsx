@@ -2446,7 +2446,7 @@ function WalletTab() {
         .order('created_at', { ascending: false })
         .limit(20),
       supabase.from('wallet_topups')
-        .select('id, amount, status, created_at')
+        .select('id, amount, status, created_at, purpose')
         .eq('user_id', uid)   // wallet_topups is keyed by user_id (there is no profile_id column)
         .order('created_at', { ascending: false })
         .limit(20)
@@ -2461,7 +2461,7 @@ function WalletTab() {
     const collabTxns = collabRows.map(t => ({ ...t, creator: nameById[t.creator_id] || null, _type: 'collab' }))
     const topupTxns = (topupsRes.data || []).map(t => ({
       id: t.id, _type: 'topup', total_amount: t.amount,
-      payment_status: t.status, content_type: 'Wallet Top-up', creator: null, created_at: t.created_at,
+      payment_status: t.status, content_type: t.purpose === 'hire_payment' ? 'Collab payment (card)' : 'Wallet Top-up', creator: null, created_at: t.created_at,
     }))
     const merged = [...collabTxns, ...topupTxns]
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
@@ -2682,7 +2682,7 @@ function WalletTab() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate" style={{ color: '#0F0020' }}>
-                      {t._type === 'topup' ? 'Wallet Top-up' : `${t.content_type || 'Collab'} · ${t.creator?.full_name || 'Creator'}`}
+                      {t._type === 'topup' ? t.content_type : `${t.content_type || 'Collab'} · ${t.creator?.full_name || 'Creator'}`}
                     </p>
                     <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>{new Date(t.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                   </div>
