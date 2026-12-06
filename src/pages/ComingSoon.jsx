@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { supabase } from '../lib/supabase'
+import { getSupportEmail } from '../lib/siteSettings'
 
 const TARGET = new Date('2026-12-12T00:00:00').getTime()
 
@@ -352,7 +353,7 @@ export default function ComingSoon() {
 
           <div className="cs-footer">
             <a href="https://app.brandior.africa/login" className="cs-signin">Already have an account? Sign in →</a>
-            <a href="mailto:support@brandior.africa">Contact us</a>
+            <a href={`mailto:${getSupportEmail()}`}>Contact us</a>
           </div>
         </div>
       </div>

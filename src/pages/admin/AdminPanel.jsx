@@ -776,6 +776,8 @@ export default function AdminPanel() {
     const rows = GENERAL_SETTING_IDS
       .filter(id => settings[id] !== undefined)
       .map(id => ({ key: SETTING_KEYS[id], value: JSON.stringify(settings[id]) }))
+    // Web reads setting_maintenanceMode, mobile reads sys_maintenance_mode: keep them in step.
+    if (settings.maintenanceMode !== undefined) rows.push({ key: 'sys_maintenance_mode', value: String(!!settings.maintenanceMode) })
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       'admin-site-settings-write',
       {
@@ -1122,7 +1124,7 @@ export default function AdminPanel() {
       title:   'Pitches added to your account',
       body:    `${Number(amount)} extra pitches have been added by the Brandior team. You now have ${newTotal} extra pitches available.${reason ? ` (${reason})` : ''}`,
       type:    'general',
-      data:    {},
+      metadata: {},
     })
     auditLog('pitch_topup', 'user', profile.id, pName(profile), { amount: Number(amount), reason })
     showToast(`${Number(amount)} pitches added to ${pName(profile)} — total now: ${newTotal}`)
@@ -1309,13 +1311,18 @@ export default function AdminPanel() {
   };
 
   const handleResetPassword = async (userId) => {
-    const target = users.find(u => u.id === userId);
-    const email = target?._raw?.email;
-    if (!email) { showToast("No email found for this user.", "error"); return; }
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
-    if (error) { showToast(error.message, "error"); return; }
-    auditLog('reset_password', 'user', userId, target?.name);
-    showToast(`Password reset email sent to ${email}`);
+    // Server-side: the email lives in auth.users (not profiles) and a browser reset needs a captcha.
+    const { data, error } = await supabase.functions.invoke("admin-user-reset-password", {
+      body: { user_id: userId, redirect_to: `${window.location.origin}/reset-password` },
+      headers: { "x-admin-token": getAdminToken() },
+    });
+    if (error || !data?.ok) {
+      let msg = data?.detail || data?.error;
+      try { const b = await error?.context?.json(); msg = msg || b?.detail || b?.error; } catch { /* ignore */ }
+      showToast(`Could not send reset email: ${msg || error?.message || "unknown error"}`, "error");
+      return;
+    }
+    showToast(`Password reset email sent to ${data.email}`);
   };
 
   const handleForceLogout = async (userId) => {
@@ -2832,6 +2839,8 @@ export default function AdminPanel() {
     { id: 'featureMessaging',     label: 'Messaging',                desc: 'In-app chat between brands and talents',         category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureProposals',     label: 'Campaign Proposals',       desc: 'Talents submit proposals to brand campaigns',    category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Deposits, withdrawals and transactions',         category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWalletTopup',   label: 'Wallet Top-up',            desc: 'Brands can add money (also app card payments for hires/collabs)', category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWithdrawals',   label: 'Withdrawals',              desc: 'Creators can request withdrawals',               category: 'Finance',   color: '#16a34a' },
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },

@@ -6,24 +6,42 @@ import { Settings, Save, RotateCcw, AlertTriangle, Server } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
+// Each switch is backed by the setting the apps and server actually read:
+//   sys_maintenance_mode          — mobile + web maintenance screen
+//   feature_* flags               — the same flags as Feature Switches; values are a JSON boolean or
+//                                   { enabled, platforms }. Saving here only changes `enabled` and keeps
+//                                   any per-platform overrides. Unset means on.
+//   feature_wallet_topup / feature_withdrawals — narrow money switches (rubies-fund-wallet; DB trigger
+//                                   on payout_requests).
+// "User Registration" is both sign-up flags together.
 const BOOL_SETTINGS = [
-  { key: "maintenance_mode",     label: "Maintenance Mode",          desc: "Show maintenance page to all users", danger: true },
-  { key: "registration_enabled", label: "User Registration",         desc: "Allow new users to sign up" },
-  { key: "creator_reg_enabled",  label: "Creator Registration",      desc: "Allow new creators to register" },
-  { key: "brand_reg_enabled",    label: "Brand Registration",        desc: "Allow new brands to register" },
-  { key: "pitching_enabled",     label: "Pitching System",           desc: "Allow creators to submit pitches" },
-  { key: "collabs_enabled",      label: "Collaboration System",      desc: "Allow new collaborations to be created" },
-  { key: "withdrawals_enabled",  label: "Withdrawals",               desc: "Allow creator withdrawal requests" },
-  { key: "wallet_topup_enabled", label: "Wallet Top-up",             desc: "Allow brands to top up wallets" },
+  { key: "maintenance_mode",     label: "Maintenance Mode",     desc: "Show the maintenance screen to all users (web and app)", danger: true, db: "sys_maintenance_mode" },
+  { key: "registration_enabled", label: "User Registration",    desc: "Allow new creators and brands to sign up", derived: ["creator_reg_enabled", "brand_reg_enabled"] },
+  { key: "creator_reg_enabled",  label: "Creator Registration", desc: "Allow new creators to register", feature: "feature_creator_signup" },
+  { key: "brand_reg_enabled",    label: "Brand Registration",   desc: "Allow new brands to register", feature: "feature_brand_signup" },
+  { key: "pitching_enabled",     label: "Pitching System",      desc: "Allow creators to submit pitches and proposals", feature: "feature_proposals" },
+  { key: "collabs_enabled",      label: "Collaboration System", desc: "Allow brands to hire and pay for new collaborations", feature: "feature_marketplace" },
+  { key: "withdrawals_enabled",  label: "Withdrawals",          desc: "Allow creators to request withdrawals (pending requests are not affected)", feature: "feature_withdrawals" },
+  { key: "wallet_topup_enabled", label: "Wallet Top-up",        desc: "Allow brands to add money to their wallet (also pauses card payments for hires and collabs in the app, which top up first)", feature: "feature_wallet_topup" },
 ];
 
 const TEXT_SETTINGS = [
-  { key: "min_app_version_ios",     label: "Min iOS App Version",     placeholder: "1.0.0" },
-  { key: "min_app_version_android", label: "Min Android App Version", placeholder: "1.0.0" },
-  { key: "maintenance_message",     label: "Maintenance Message",     placeholder: "We're doing maintenance. Back shortly!" },
-  { key: "storage_bucket",          label: "Storage Bucket Name",     placeholder: "brandior-uploads" },
-  { key: "support_email",           label: "Support Email",           placeholder: "support@brandior.africa" },
+  { key: "min_app_version_ios",     label: "Min iOS App Version",     placeholder: "1.0.0", hint: "Older app versions are asked to update before continuing." },
+  { key: "min_app_version_android", label: "Min Android App Version", placeholder: "1.0.0", hint: "Older app versions are asked to update before continuing." },
+  { key: "maintenance_message",     label: "Maintenance Message",     placeholder: "We're doing maintenance. Back shortly!", hint: "Shown on the maintenance screen." },
+  // Stored in app_config.support_email (the value the mobile app and Payment Config already use).
+  { key: "support_email",           label: "Support Email",           placeholder: "support@brandior.africa", hint: "Shown wherever the apps offer a support contact.", appConfig: "support_email" },
 ];
+// Not configurable: the apps use fixed buckets, and renaming one would break every existing file link.
+const STORAGE_BUCKETS = ["portfolio", "avatars", "deliverables", "chat-files"];
+
+const FEATURE_KEYS = [...new Set(BOOL_SETTINGS.filter(s => s.feature).map(s => s.feature))];
+function parseJson(raw) { try { return JSON.parse(raw); } catch { return undefined; } }
+function featureOn(parsed) {
+  if (typeof parsed === "boolean") return parsed;
+  if (parsed && typeof parsed === "object") return parsed.enabled !== false;
+  return true; // unset / unreadable = on (same as the apps and server)
+}
 
 export default function SystemSettingsPanel({ showToast, auditLog }) {
   const [settings, setSettings] = useState({});
@@ -33,21 +51,27 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
   const [saving, setSaving]     = useState(false);
   const [tab, setTab]           = useState("general");
 
+  const [featureRaw, setFeatureRaw] = useState({});
+
   async function load() {
     setLoading(true);
-    const allKeys = [...BOOL_SETTINGS.map(s => `sys_${s.key}`), ...TEXT_SETTINGS.map(s => `sys_${s.key}`)];
+    const sysKeys = ["sys_maintenance_mode", "setting_maintenanceMode", "app_config", ...TEXT_SETTINGS.filter(s => !s.appConfig).map(s => `sys_${s.key}`)];
     const [{ data: sData }, { data: logs }] = await Promise.all([
-      adminDb.from("site_settings").select("key, value").in("key", allKeys),
+      adminDb.from("site_settings").select("key, value").in("key", [...sysKeys, ...FEATURE_KEYS]),
       adminDb.from("webhook_logs").select("*").order("created_at", { ascending: false }).limit(20).catch(() => ({ data: [] })),
     ]);
+    const byKey = Object.fromEntries((sData || []).map(r => [r.key, r.value]));
+    const raw = Object.fromEntries(FEATURE_KEYS.map(k => [k, byKey[k] === undefined ? undefined : parseJson(byKey[k])]));
     const obj = {};
-    BOOL_SETTINGS.forEach(s => { obj[s.key] = false; });
-    TEXT_SETTINGS.forEach(s => { obj[s.key] = ""; });
-    (sData || []).forEach(r => {
-      const key = r.key.replace("sys_", "");
-      const boolSetting = BOOL_SETTINGS.find(s => s.key === key);
-      obj[key] = boolSetting ? r.value === "true" : r.value;
+    BOOL_SETTINGS.forEach(s => {
+      // Maintenance: on if either the mobile key or the web key is on (General settings writes the web one).
+      if (s.db) obj[s.key] = byKey[s.db] === "true" || (s.key === "maintenance_mode" && byKey.setting_maintenanceMode === "true");
+      else if (s.feature) obj[s.key] = featureOn(raw[s.feature]);
     });
+    BOOL_SETTINGS.filter(s => s.derived).forEach(s => { obj[s.key] = s.derived.every(k => obj[k]); });
+    const appCfg = parseJson(byKey.app_config) || {};
+    TEXT_SETTINGS.forEach(s => { obj[s.key] = (s.appConfig ? appCfg[s.appConfig] : byKey[`sys_${s.key}`]) || ""; });
+    setFeatureRaw(raw);
     setSettings(obj);
     setWebhookLogs(logs || []);
     setLoading(false);
@@ -57,10 +81,25 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
 
   async function save() {
     setSaving(true);
+    const featureValue = (key, on) => {
+      const prev = featureRaw[key];
+      return JSON.stringify(prev && typeof prev === "object" ? { ...prev, enabled: on } : on);
+    };
     const upserts = [
-      ...BOOL_SETTINGS.map(s => ({ key: `sys_${s.key}`, value: String(!!settings[s.key]), updated_at: new Date().toISOString() })),
-      ...TEXT_SETTINGS.map(s => ({ key: `sys_${s.key}`, value: stripInjection(settings[s.key] || ""), updated_at: new Date().toISOString() })),
+      { key: "sys_maintenance_mode", value: String(!!settings.maintenance_mode) },
+      { key: "setting_maintenanceMode", value: JSON.stringify(!!settings.maintenance_mode) },
+      ...BOOL_SETTINGS.filter(s => s.feature).map(s => ({ key: s.feature, value: featureValue(s.feature, !!settings[s.key]) })),
+      ...TEXT_SETTINGS.filter(s => !s.appConfig).map(s => ({ key: `sys_${s.key}`, value: stripInjection(settings[s.key] || "").trim() })),
     ];
+    // app_config is shared with other panels: re-read it now and change only our fields.
+    const appFields = TEXT_SETTINGS.filter(s => s.appConfig);
+    if (appFields.length) {
+      const { data: cfgRow, error: cfgErr } = await adminDb.from("site_settings").select("value").eq("key", "app_config").maybeSingle();
+      if (cfgErr) { showToast("Failed to save: could not read app_config", "error"); setSaving(false); return; }
+      const cfg = parseJson(cfgRow?.value) || {};
+      appFields.forEach(s => { const v = stripInjection(settings[s.key] || "").trim(); if (v) cfg[s.appConfig] = v; });
+      upserts.push({ key: "app_config", value: JSON.stringify(cfg) });
+    }
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       "admin-site-settings-write",
       {
@@ -78,7 +117,15 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
     setSaving(false);
   }
 
-  function set(key, value) { setSettings(prev => ({ ...prev, [key]: value })); }
+  function set(key, value) {
+    setSettings(prev => {
+      const next = { ...prev, [key]: value };
+      const def = BOOL_SETTINGS.find(s => s.key === key);
+      if (def?.derived) def.derived.forEach(k => { next[k] = value; });
+      BOOL_SETTINGS.filter(s => s.derived).forEach(s => { next[s.key] = s.derived.every(k => next[k]); });
+      return next;
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -124,8 +171,14 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
               <input value={settings[s.key] || ""} onChange={e => set(s.key, e.target.value)}
                 placeholder={s.placeholder}
                 className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              {s.hint && <p className="text-xs text-gray-400 mt-1">{s.hint}</p>}
             </div>
           ))}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 mb-1 block">Storage Buckets</label>
+            <p className="w-full px-3 py-2 rounded-xl border border-gray-100 bg-gray-50 text-sm text-gray-600 font-mono">{STORAGE_BUCKETS.join(", ")}</p>
+            <p className="text-xs text-gray-400 mt-1">Fixed. Renaming a bucket would break existing file links.</p>
+          </div>
         </div>
       )}
 

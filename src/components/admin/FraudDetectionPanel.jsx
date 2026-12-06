@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { getAdminToken } from "../../lib/adminAuth";
 import {
   ShieldAlert, RefreshCw, Loader2, ChevronDown, ChevronUp,
   AlertTriangle, CheckCircle, Eye, UserX, Landmark,
@@ -16,6 +17,110 @@ const SIGNALS = [
   { id: "unverified_earn", label: "High Earnings, No KYC",     Icon: TrendingUp,  color: "#7c3aed", desc: "Creators with ₦50,000+ in earnings but no approved KYC" },
   { id: "payout_velocity", label: "Payout Velocity Spike",     Icon: Zap,         color: "#0891b2", desc: "Creators with 3+ payout requests in the last 14 days" },
 ];
+
+// ── AI review (ai-fraud-scan → ai_fraud_flags) ────────────────────────────────
+// Open flags from the daily AI fraud scan. Nothing here blocks money; admins dismiss or mark actioned.
+const RISK_STYLE = {
+  high:   { bg: "#fee2e2", color: "#b91c1c" },
+  medium: { bg: "#fef3c7", color: "#b45309" },
+  low:    { bg: "#f1f5f9", color: "#475569" },
+};
+const ACTION_LABEL = {
+  no_action: "No action needed", review: "Review the account", contact_user: "Contact the user",
+  pause_withdrawals_for_user: "Consider pausing this user's withdrawals",
+};
+
+function AiFraudReview({ showToast, auditLog }) {
+  const [flags, setFlags]       = useState([]);
+  const [loading, setLoading]   = useState(true);
+  const [running, setRunning]   = useState(false);
+  const [missing, setMissing]   = useState(false);
+  const [busy, setBusy]         = useState(null);
+
+  async function load() {
+    setLoading(true);
+    const { data, error } = await adminDb.from("ai_fraud_flags").select("*").eq("status", "open")
+      .order("created_at", { ascending: false }).limit(100);
+    setMissing(!!error && /does not exist|relation/i.test(error.message || ""));
+    const order = { high: 0, medium: 1, low: 2 };
+    setFlags((data || []).sort((a, b) => (order[a.risk] ?? 3) - (order[b.risk] ?? 3)));
+    setLoading(false);
+  }
+  useEffect(() => { load(); }, []);
+
+  async function runNow() {
+    setRunning(true);
+    const { data, error } = await supabase.functions.invoke("ai-fraud-scan", { body: {}, headers: { "x-admin-token": getAdminToken() } });
+    setRunning(false);
+    if (error || !data?.ok) {
+      let code = data?.error;
+      try { code = code || (await error?.context?.json())?.error; } catch { /* ignore */ }
+      showToast?.(code === "ai_disabled" ? "AI fraud detection is switched off (AI Controls)." : `Scan failed: ${code || error?.message || "unknown error"}`, "error");
+      return;
+    }
+    showToast?.(`Scan done: ${data.shortlisted} shortlisted, ${data.reviewed} reviewed, ${data.flagged} flagged${data.errors?.length ? `, ${data.errors.length} errors` : ""}.`);
+    load();
+  }
+
+  async function review(flag, status) {
+    setBusy(flag.id);
+    const me = (() => { try { return JSON.parse(localStorage.getItem("brandiór_admin_user") || "{}"); } catch { return {}; } })();
+    const now = new Date().toISOString();
+    const { error } = await adminDb.from("ai_fraud_flags")
+      .update({ status, reviewed_by: me.name || me.email || "Admin", reviewed_at: now, updated_at: now }).eq("id", flag.id);
+    setBusy(null);
+    if (error) { showToast?.("Could not update flag", "error"); return; }
+    auditLog?.(status === "dismissed" ? "ai_fraud_dismiss" : "ai_fraud_actioned", "user", flag.user_id, null, { risk: flag.risk });
+    setFlags(prev => prev.filter(f => f.id !== flag.id));
+  }
+
+  return (
+    <div className="rounded-2xl border bg-white overflow-hidden" style={{ borderColor: "#e5e7eb" }}>
+      <div className="px-5 py-4 border-b flex items-center gap-2 flex-wrap" style={{ borderColor: "#f3f4f6" }}>
+        <ShieldAlert className="w-4 h-4 text-indigo-500" />
+        <p className="font-semibold text-gray-800 text-sm">AI review</p>
+        <p className="text-xs text-gray-400">— daily AI scan of suspicious accounts. Flags only; nothing is blocked automatically.</p>
+        <button onClick={runNow} disabled={running || missing}
+          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50" style={{ backgroundColor: "#4f46e5" }}>
+          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />} {running ? "Scanning…" : "Run scan now"}
+        </button>
+      </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-10 text-gray-400"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading…</div>
+      ) : missing ? (
+        <p className="px-5 py-8 text-sm text-gray-400">AI fraud review isn't set up yet (database migration 20261206000300 pending).</p>
+      ) : flags.length === 0 ? (
+        <p className="px-5 py-8 text-sm text-gray-400">No open AI flags. Turn on AI Fraud Detection in AI Controls to run the daily scan.</p>
+      ) : (
+        <div className="divide-y divide-gray-50">
+          {flags.map(f => {
+            const st = RISK_STYLE[f.risk] || RISK_STYLE.low;
+            return (
+              <div key={f.id} className="px-5 py-4 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full" style={{ backgroundColor: st.bg, color: st.color }}>{f.risk} risk</span>
+                  <span className="text-xs font-mono text-gray-500">User {String(f.user_id).slice(0, 8)}</span>
+                  <span className="text-xs text-gray-400">· {fmtDate(f.updated_at || f.created_at)}</span>
+                  <span className="text-xs font-semibold text-gray-600 ml-auto">{ACTION_LABEL[f.recommended_action] || f.recommended_action}</span>
+                </div>
+                <p className="text-sm text-gray-700">{f.summary}</p>
+                <ul className="text-xs text-gray-500 list-disc pl-5">
+                  {(Array.isArray(f.signals) ? f.signals : []).map((sg, i) => <li key={i}>{sg.detail || sg.type}</li>)}
+                </ul>
+                <div className="flex gap-2">
+                  <button onClick={() => review(f, "dismissed")} disabled={busy === f.id}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">Dismiss</button>
+                  <button onClick={() => review(f, "actioned")} disabled={busy === f.id}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#059669" }}>Mark actioned</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function FraudDetectionPanel({ showToast, auditLog }) {
   const [activeSignal, setActiveSignal] = useState("shared_bank");
@@ -212,6 +317,8 @@ export default function FraudDetectionPanel({ showToast, auditLog }) {
           <RefreshCw className="w-4 h-4" /> Rerun
         </button>
       </div>
+
+      <AiFraudReview showToast={showToast} auditLog={auditLog} />
 
       {/* Signal tabs */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">

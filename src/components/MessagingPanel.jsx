@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
+import { getSupportEmail } from '../lib/siteSettings'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -346,8 +347,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   }, [])
 
   const WELCOME_BODY = userType === 'brand'
-    ? `Hi there 👋\n\nWelcome to Brandior — Africa's marketplace for creator collabs.\n\nHere's how it works:\n\n1. Browse the marketplace to find creators by niche, platform, and budget.\n2. Review their rate card to see exactly what they charge before booking.\n3. Set up a collab — your payment goes into escrow and is only released when you approve the delivered content.\n\nIf you have any questions, reach us at support@brandior.africa.\n\n— The Brandior Team`
-    : `Hi there 👋\n\nWelcome to Brandior — Africa's platform connecting creators with brands.\n\nHere's how to get started:\n\n1. Complete your profile — add a bio, social handles, and portfolio samples. Brands browse profiles before reaching out.\n2. Set your rate card — this tells brands what you charge for different content types and platforms.\n3. Browse campaigns — explore open briefs and pitch to brands that match your niche.\n\nIf you have any questions, reach us at support@brandior.africa.\n\n— The Brandior Team`
+    ? `Hi there 👋\n\nWelcome to Brandior — Africa's marketplace for creator collabs.\n\nHere's how it works:\n\n1. Browse the marketplace to find creators by niche, platform, and budget.\n2. Review their rate card to see exactly what they charge before booking.\n3. Set up a collab — your payment goes into escrow and is only released when you approve the delivered content.\n\nIf you have any questions, reach us at ${getSupportEmail()}.\n\n— The Brandior Team`
+    : `Hi there 👋\n\nWelcome to Brandior — Africa's platform connecting creators with brands.\n\nHere's how to get started:\n\n1. Complete your profile — add a bio, social handles, and portfolio samples. Brands browse profiles before reaching out.\n2. Set your rate card — this tells brands what you charge for different content types and platforms.\n3. Browse campaigns — explore open briefs and pitch to brands that match your niche.\n\nIf you have any questions, reach us at ${getSupportEmail()}.\n\n— The Brandior Team`
 
   function dismissWelcome() {
     if (userId) localStorage.setItem(`brandior_welcome_msg_${userId}`, '1')

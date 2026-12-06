@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { isFeatureEnabled } from '../../lib/siteSettings'
 import PromoCodeRedeemer from '../PromoCodeRedeemer'
 import {
   ShieldCheck, Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
@@ -141,13 +142,15 @@ export default function TransactionsTab() {
     if (!user) { setWithdrawError('Session expired. Please log in again.'); setProcessing(false); return }
     const { data: existing } = await supabase.from('payout_requests').select('id').eq('user_id', user.id).eq('status', 'pending').maybeSingle()
     if (existing) { setWithdrawError('You already have a pending withdrawal request awaiting admin approval.'); setProcessing(false); return }
+    if (!isFeatureEnabled('featureWithdrawals')) { setWithdrawError('Withdrawals are temporarily paused. Please try again later.'); setProcessing(false); return }
     const { data: prof } = await supabase.from('profiles').select('full_name, handle').eq('id', user.id).maybeSingle()
     const { error } = await supabase.from('payout_requests').insert({
       user_id: user.id, creator_name: prof?.full_name || user.email || '', creator_handle: prof?.handle || '',
       amount, bank_name: selectedAccount.bankName, account_number: selectedAccount.accountNumber,
       account_name: selectedAccount.accountName, status: 'pending',
     })
-    if (error) { setWithdrawError('Failed to submit request. Please try again.'); setProcessing(false); return }
+    // withdrawals_paused: the admin Withdrawals switch is off (database trigger, 20261206000100)
+    if (error) { setWithdrawError(error.message?.includes('withdrawals_paused') ? 'Withdrawals are temporarily paused. Please try again later.' : 'Failed to submit request. Please try again.'); setProcessing(false); return }
     setProcessing(false)
     setWithdrawStep('success')
   }

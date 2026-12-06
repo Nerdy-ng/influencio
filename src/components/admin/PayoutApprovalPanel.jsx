@@ -25,6 +25,17 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   const [rejectReason, setRejectReason] = useState("");
   const [processing, setProcessing]     = useState(null);
   const [adminName, setAdminName]       = useState("Admin");
+  const [withdrawalsPaused, setWithdrawalsPaused] = useState(false);
+
+  // System Settings "Withdrawals" switch (feature_withdrawals): explicit false / { enabled: false } = paused.
+  useEffect(() => {
+    adminDb.from("site_settings").select("value").eq("key", "feature_withdrawals").maybeSingle().then(({ data }) => {
+      try {
+        const v = data?.value == null ? true : JSON.parse(data.value);
+        setWithdrawalsPaused(v === false || (v && typeof v === "object" && v.enabled === false));
+      } catch { setWithdrawalsPaused(false); }
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -111,20 +122,12 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_approved",
-      message: `Your withdrawal of ${fmtMoney(req.amount)} has been approved and is being processed to ${req.bank_name} (${req.account_number}). Allow 1–3 business days.`,
+      title: "Withdrawal approved",
+      body: `Your withdrawal of ${fmtMoney(req.amount)} has been approved and is being processed to ${req.bank_name} (${req.account_number}). Allow 1–3 business days.`,
       read: false,
       created_at: approvedAt,
     });
 
-    await adminDb.from("email_logs").insert({
-      to_name:      req.creator_name,
-      to_email:     req.creator_handle ? `${req.creator_handle}@brandior` : req.creator_name,
-      subject:      `Your withdrawal of ${fmtMoney(req.amount)} has been approved`,
-      type:         "payout_approved",
-      status:       "sent",
-      triggered_by: adminName,
-      metadata:     { request_id: req.id, amount: req.amount, bank: req.bank_name, account: req.account_number },
-    }).then(() => {}).catch(() => {});
 
     auditLog?.("payout_approve", { request_id: req.id, creator: req.creator_name, amount: req.amount });
     showToast?.(`Payout of ${fmtMoney(req.amount)} approved for ${req.creator_name}`);
@@ -157,20 +160,12 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     await adminDb.from("notifications").insert({
       user_id: req.user_id,
       type: "payout_rejected",
-      message: `Your withdrawal request of ${fmtMoney(req.amount)} was not approved. Reason: ${rejectReason.trim()}. No funds were deducted.`,
+      title: "Withdrawal not approved",
+      body: `Your withdrawal request of ${fmtMoney(req.amount)} was not approved. Reason: ${rejectReason.trim()}. No funds were deducted.`,
       read: false,
       created_at: now,
     });
 
-    await adminDb.from("email_logs").insert({
-      to_name:      req.creator_name,
-      to_email:     req.creator_handle ? `${req.creator_handle}@brandior` : req.creator_name,
-      subject:      `Your withdrawal request was not approved`,
-      type:         "payout_rejected",
-      status:       "sent",
-      triggered_by: adminName,
-      metadata:     { request_id: req.id, amount: req.amount, reason: rejectReason.trim() },
-    }).then(() => {}).catch(() => {});
     auditLog?.("payout_reject", { request_id: req.id, creator: req.creator_name, amount: req.amount, reason: rejectReason });
     showToast?.(`Payout rejected for ${req.creator_name}`);
     setRequests(prev => prev.map(r => r.id === req.id
@@ -188,6 +183,11 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
   return (
     <div className="space-y-5">
+      {withdrawalsPaused && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+          Withdrawals are paused in System Settings: creators can't submit new requests. Pending requests below are unaffected.
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>

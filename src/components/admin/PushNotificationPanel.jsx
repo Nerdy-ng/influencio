@@ -2,34 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Send, Users, CheckCircle, AlertTriangle, Bell, Clock, RotateCcw, Briefcase, User } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
-
-const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
-
-async function sendThroughExpo(tokens, title, body) {
-  const messages = tokens.map(to => ({ to, title, body, sound: "default" }));
-  let sent = 0, errors = 0;
-  const errorMessages = [];
-  for (let i = 0; i < messages.length; i += 100) {
-    const batch = messages.slice(i, i + 100);
-    try {
-      const res = await fetch(EXPO_PUSH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(batch),
-      });
-      const json = await res.json();
-      (json.data ?? []).forEach(r => {
-        if (r.status === "ok") sent++;
-        else { errors++; if (r.message) errorMessages.push(r.message); }
-      });
-    } catch (err) {
-      errors += batch.length;
-      errorMessages.push(err.message);
-    }
-  }
-  return { sent, errors, errorMessages };
-}
-
+import { sendAdminPush, pushErrorText } from "../../lib/adminPush";
 
 const TARGETS = [
   { id: "all",     label: "Everyone",      desc: "All users with push enabled",   Icon: Users },
@@ -71,30 +44,6 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
 
-  async function fetchProfiles() {
-    let query = adminDb
-      .from("profiles")
-      .select("id, full_name, company_name, push_token, role")
-      .not("push_token", "is", null);
-
-    if (target === "brand") {
-      query = query.in("role", ["brand", "Brand"]);
-    } else if (target === "creator") {
-      query = query.in("role", ["creator", "Talent", "talent"]);
-    } else if (target === "user") {
-      const { data: profile } = await adminDb
-        .from("profiles")
-        .select("id, full_name, company_name, push_token, role")
-        .ilike("email", email.trim())
-        .not("push_token", "is", null)
-        .single();
-      return profile ? [profile] : [];
-    }
-
-    const { data } = await query;
-    return data ?? [];
-  }
-
   async function handleSend() {
     if (!title.trim() || !body.trim()) {
       showToast?.("Title and message are required.");
@@ -109,39 +58,23 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
     setResult(null);
 
     try {
-      const profiles = await fetchProfiles();
-      if (profiles.length === 0) {
-        setResult({ sent: 0, skipped: 0, errors: 0, errorMessages: [], note: "No users found with push tokens." });
-        setSending(false);
+      // Sent server-side by admin-send-push (browsers can't call Expo's push API; see lib/adminPush).
+      const r = await sendAdminPush({ audience: target, recipient: email, title: title.trim(), body: body.trim() });
+      if (!r.ok) {
+        setResult({ sent: 0, skipped: 0, errors: 0, errorMessages: [], note: pushErrorText(r.error) });
         return;
       }
-
-      const tokens = profiles.map(p => p.push_token);
-
-      const { sent, errors, errorMessages } = await sendThroughExpo(tokens, title.trim(), body.trim());
-
-      // In-app notifications (best-effort)
-      await adminDb.from("notifications").insert(
-        profiles.map(p => ({
-          user_id: p.id,
-          title:   title.trim(),
-          body:    body.trim(),
-          type:    "admin",
-          data:    {},
-        }))
-      ).catch(() => {});
-
-      setResult({ sent, skipped: 0, errors, errorMessages });
-
-      if (sent > 0) {
-        auditLog?.("send_push", "notification", null, `"${title.trim()}" → ${sent} users`, { target, sent });
-        setTitle("");
-        setBody("");
-        showToast?.(`Sent to ${sent} user${sent !== 1 ? "s" : ""}.`);
-        loadHistory();
+      if (!r.recipients) {
+        setResult({ sent: 0, skipped: 0, errors: 0, errorMessages: [], note: "No matching users." });
+        return;
       }
+      setResult({ sent: r.push_sent, skipped: r.no_token, errors: r.push_failed, errorMessages: r.errors || [], inApp: r.in_app });
+      setTitle("");
+      setBody("");
+      showToast?.(`Sent to ${r.recipients} user${r.recipients !== 1 ? "s" : ""} (${r.push_sent} by push).`);
+      loadHistory();
     } catch (err) {
-      showToast?.("Unexpected error: " + (err.message ?? "Unknown"));
+      showToast?.("Unexpected error: " + (err.message ?? "Unknown"), "error");
     } finally {
       setSending(false);
     }
@@ -283,7 +216,7 @@ export default function PushNotificationPanel({ showToast, auditLog }) {
                 {result.note
                   ? <p className="font-semibold text-gray-600">{result.note}</p>
                   : <p className="font-bold text-gray-800">
-                      {result.sent} sent · {result.skipped} skipped · {result.errors} failed
+                      {result.sent} push delivered · {result.errors} failed · {result.skipped} without push (in-app only)
                     </p>
                 }
                 {result.errorMessages?.length > 0 && (
