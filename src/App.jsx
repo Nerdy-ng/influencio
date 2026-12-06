@@ -120,11 +120,13 @@ function MaintenanceGate({ children }) {
   const location = useLocation()
   const [maintenance, setMaintenance] = useState(() => getSetting('maintenanceMode'))
   const [platformName, setPlatformName] = useState(() => getSetting('platformName'))
+  const [message, setMessage] = useState(() => getSetting('maintenanceMessage'))
 
   useEffect(() => {
     function onUpdate(e) {
       if (e.detail?.key === 'maintenanceMode') setMaintenance(e.detail.value)
       if (e.detail?.key === 'platformName') setPlatformName(e.detail.value)
+      if (e.detail?.key === 'maintenanceMessage') setMessage(e.detail.value)
     }
     window.addEventListener('brandior:settings-updated', onUpdate)
     return () => window.removeEventListener('brandior:settings-updated', onUpdate)
@@ -140,7 +142,7 @@ function MaintenanceGate({ children }) {
           </svg>
         </div>
         <h1 className="text-3xl font-bold text-white mb-3">{platformName} is under maintenance</h1>
-        <p className="text-white/40 text-base max-w-md">We're making some improvements. We'll be back shortly. Thank you for your patience.</p>
+        <p className="text-white/40 text-base max-w-md">{(typeof message === 'string' && message.trim()) || "We're making some improvements. We'll be back shortly. Thank you for your patience."}</p>
       </div>
     )
   }

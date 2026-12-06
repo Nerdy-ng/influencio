@@ -776,6 +776,8 @@ export default function AdminPanel() {
     const rows = GENERAL_SETTING_IDS
       .filter(id => settings[id] !== undefined)
       .map(id => ({ key: SETTING_KEYS[id], value: JSON.stringify(settings[id]) }))
+    // Web reads setting_maintenanceMode, mobile reads sys_maintenance_mode: keep them in step.
+    if (settings.maintenanceMode !== undefined) rows.push({ key: 'sys_maintenance_mode', value: String(!!settings.maintenanceMode) })
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       'admin-site-settings-write',
       {
@@ -2837,6 +2839,8 @@ export default function AdminPanel() {
     { id: 'featureMessaging',     label: 'Messaging',                desc: 'In-app chat between brands and talents',         category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureProposals',     label: 'Campaign Proposals',       desc: 'Talents submit proposals to brand campaigns',    category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Deposits, withdrawals and transactions',         category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWalletTopup',   label: 'Wallet Top-up',            desc: 'Brands can add money to their wallet',           category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWithdrawals',   label: 'Withdrawals',              desc: 'Creators can request withdrawals',               category: 'Finance',   color: '#16a34a' },
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },

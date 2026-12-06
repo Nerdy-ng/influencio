@@ -2425,6 +2425,7 @@ function loadInterswitchScript(cb, onErr) {
 const QUICK_AMOUNTS = [5000, 20000, 50000, 100000]
 
 function WalletTab() {
+  const topupOn = useFeatureEnabled('featureWalletTopup')
   const [balance,      setBalance]      = useState(0)
   const [userId,       setUserId]       = useState(null)
   const [userProfile,  setUserProfile]  = useState(null)
@@ -2491,7 +2492,11 @@ function WalletTab() {
         body: { amount: amt, wantsLink: false },
       })
       if (error || !data?.ok) {
-        alert(data?.error || 'Failed to initiate payment. Please try again.')
+        let code = data?.error
+        try { code = code || (await error?.context?.json())?.error } catch { /* ignore */ }
+        setFundError(code === 'feature_disabled'
+          ? 'Wallet top-ups are paused right now. Please try again later.'
+          : (code || 'Failed to initiate payment. Please try again.'))
         setFunding(false); return
       }
       loadInterswitchScript(() => {
@@ -2638,12 +2643,15 @@ function WalletTab() {
           </div>
         </div>
 
+        {!topupOn && (
+          <p className="text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">Wallet top-ups are paused right now. Please try again later.</p>
+        )}
         {fundError && (
           <p className="text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">{fundError}</p>
         )}
         <button
           onClick={() => { setFundError(''); handleFund() }}
-          disabled={!amount || Number(amount) < 5000 || funding}
+          disabled={!topupOn || !amount || Number(amount) < 5000 || funding}
           className="w-full py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-opacity disabled:opacity-40"
           style={{ backgroundColor: purple }}
         >

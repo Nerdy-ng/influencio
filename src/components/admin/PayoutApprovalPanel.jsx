@@ -25,6 +25,17 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   const [rejectReason, setRejectReason] = useState("");
   const [processing, setProcessing]     = useState(null);
   const [adminName, setAdminName]       = useState("Admin");
+  const [withdrawalsPaused, setWithdrawalsPaused] = useState(false);
+
+  // System Settings "Withdrawals" switch (feature_withdrawals): explicit false / { enabled: false } = paused.
+  useEffect(() => {
+    adminDb.from("site_settings").select("value").eq("key", "feature_withdrawals").maybeSingle().then(({ data }) => {
+      try {
+        const v = data?.value == null ? true : JSON.parse(data.value);
+        setWithdrawalsPaused(v === false || (v && typeof v === "object" && v.enabled === false));
+      } catch { setWithdrawalsPaused(false); }
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -172,6 +183,11 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
   return (
     <div className="space-y-5">
+      {withdrawalsPaused && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+          Withdrawals are paused in System Settings: creators can't submit new requests. Pending requests below are unaffected.
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>

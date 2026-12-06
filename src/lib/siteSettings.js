@@ -21,6 +21,11 @@ export const KEYS = {
   featureReviews:       'feature_reviews',
   featureProposals:     'feature_proposals',
   featureAI:            'feature_ai',
+  featureWalletTopup:   'feature_wallet_topup',
+  featureWithdrawals:   'feature_withdrawals',
+  // System Settings text values (stored as plain text, not JSON)
+  maintenanceMessage:   'sys_maintenance_message',
+  supportEmail:         'sys_support_email',
 }
 
 const DEFAULTS = {
@@ -43,6 +48,10 @@ const DEFAULTS = {
   featureReviews:       true,
   featureProposals:     true,
   featureAI:            true,
+  featureWalletTopup:   true,
+  featureWithdrawals:   true,
+  maintenanceMessage:   '',
+  supportEmail:         'support@brandior.africa',
 }
 
 const CACHE_PREFIX = 'brandior_setting_'
