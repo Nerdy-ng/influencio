@@ -2953,13 +2953,13 @@ function SettingsTab() {
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
     if (user) {
-      await supabase.from('profiles').upsert({
-        id:           user.id,
+      // saveProfile (update, not upsert): website is an owner-only column
+      await saveProfile(user.id, {
         company_name: form.companyName.trim(),
         owner_name:   form.ownerName.trim(),
         industry:     form.industry,
         website:      form.website.trim(),
-      }, { onConflict: 'id' })
+      })
     }
     setSaving(false)
     setSaved(true)
