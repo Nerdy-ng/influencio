@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import AvailabilityToggle from './AvailabilityToggle'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { getMyFullProfile } from '../../lib/profile'
+import { getMyFullProfile, saveProfile } from '../../lib/profile'
 import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
@@ -546,8 +546,9 @@ export default function CreatorSettingsContent() {
     const minPrice = rates.map(r => Number(r.amount)).filter(n => n > 0).reduce((min, n) => n < min ? n : min, Infinity)
     // socials / platforms are NOT written here — they're edited manually on the
     // Profile page (and in the mobile app). Writing this page's stale copy would wipe them.
-    await supabase.from('profiles').upsert({
-      id: user.id, handle: profile.handle, full_name: profile.nickname, bio: profile.bio,
+    // saveProfile (update, not upsert): website / pricing are owner-only columns, and an upsert needs SELECT on every column it writes
+    await saveProfile(user.id, {
+      handle: profile.handle, full_name: profile.nickname, bio: profile.bio,
       location: profile.location, niches: profile.niches || [],
       gender: profile.gender || null, languages: profile.languages || [],
       content_types: profile.contentStyles || [], talent_types: profile.talentTypes || [],
@@ -555,7 +556,7 @@ export default function CreatorSettingsContent() {
       available_for_hire: profile.availableForHire, pricing: profile.pricing || {},
       min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' })
+    })
   }
 
   function updateField(field, value) {

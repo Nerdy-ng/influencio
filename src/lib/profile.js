@@ -1,12 +1,22 @@
 import { supabase } from './supabase'
 
 /**
- * Always upsert — never update — so saves work even when no row exists yet.
- * Use this everywhere instead of supabase.from('profiles').update().
- * (Signed-in user's OWN row only. Admin panels must use adminUpdateProfile in lib/adminDb.)
+ * Save fields on the signed-in user's OWN profile: update, and insert only when no row exists yet (so saves
+ * still work before the row is created). Not an upsert: an upsert needs SELECT permission on every column it
+ * writes, and owner-only columns (phone, names, website, pricing, …) are not selectable from the table.
+ * Resolves { data: null, error }. (Signed-in user's OWN row only. Admin panels must use adminUpdateProfile.)
  */
 export async function saveProfile(userId, fields) {
-  return supabase.from('profiles').upsert({ id: userId, ...fields }, { onConflict: 'id' })
+  const { id: _ignored, ...rest } = fields
+  const upd = await supabase.from('profiles').update(rest).eq('id', userId).select('id')
+  if (upd.error) return { data: null, error: upd.error }
+  if ((upd.data ?? []).length > 0) return { data: null, error: null }
+  const ins = await supabase.from('profiles').insert({ ...rest, id: userId })
+  if (ins.error?.code === '23505') {           // created in the meantime: update it
+    const again = await supabase.from('profiles').update(rest).eq('id', userId)
+    return { data: null, error: again.error ?? null }
+  }
+  return { data: null, error: ins.error ?? null }
 }
 
 // ── Profile read boundary (security Phase 1) ──────────────────────────────────────────────────

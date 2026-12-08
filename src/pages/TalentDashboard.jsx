@@ -21,7 +21,7 @@ import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
-import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
+import { getMyFullProfile, getMyPrivateProfile, saveProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
@@ -2714,8 +2714,8 @@ export default function TalentDashboard() {
       .filter(n => n > 0)
       .reduce((min, n) => (n < min ? n : min), Infinity)
 
-    await supabase.from('profiles').upsert({
-      id: user.id,
+    // saveProfile (update, not upsert): website / pricing are owner-only columns, and an upsert needs SELECT on every column it writes
+    await saveProfile(user.id, {
       handle: profile.handle,
       full_name: profile.nickname,
       bio: profile.bio,
@@ -2730,7 +2730,7 @@ export default function TalentDashboard() {
       pricing: profile.pricing || {},
       min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' })
+    })
   }
   const [newWork, setNewWork] = useState({ title: '', brand: '', type: 'video', url: '', desc: '' })
 
