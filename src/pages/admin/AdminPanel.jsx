@@ -21,6 +21,7 @@ import PushNotificationPanel from "../../components/admin/PushNotificationPanel"
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
 import UserActivityPanel, { activityMeta, timeAgo as activityTimeAgo } from "../../components/admin/UserActivityPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
+import { cleanName, displayNameError, officialNameError, linkError, bareHandle } from "../../lib/creatorNames";
 import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
 import CollaborationPanel     from "../../components/admin/CollaborationPanel";
@@ -805,6 +806,9 @@ export default function AdminPanel() {
           email: p.email || '',
           phone: p.phone || '',
           handle: p.handle || '',
+          // Private official name (owner-only columns; admins read them via admin-db / service role)
+          firstName: p.first_name || '',
+          lastName: p.last_name || '',
           role: p.role || 'Talent',
           tier: p.tier || null,
           location: p.location || '—',
@@ -1262,14 +1266,54 @@ export default function AdminPanel() {
     showToast("User verified successfully.");
   };
 
+  // Support edits a user's display name, profile link and private official name here (creators can only set
+  // these once themselves). Only fields that actually changed are written; the same rules as creator Settings apply.
+  const [editUserError, setEditUserError] = useState('');
   const handleSaveUser = async () => {
-    setUsers(prev => prev.map(u => u.id === editUser.id ? editUser : u));
-    await adminUpdateProfile(editUser.id, {
-      full_name: editUser.name,
-      location: editUser.location,
-      status: editUser.status,
-      verified: editUser.verified,
-    })
+    const raw = editUser._raw || {};
+    const isCreator = /talent|creator/i.test(String(raw.role || editUser.role || ''));
+    const fields = {};
+    const name = cleanName(editUser.name);
+    if (name !== cleanName(raw.full_name)) {
+      const err = isCreator ? displayNameError(name) : (name ? '' : 'Add a name.');
+      if (err) { setEditUserError(err); return; }
+      fields.full_name = name;
+    }
+    if (isCreator) {
+      const link = String(editUser.linkDraft ?? bareHandle(raw.handle)).trim();
+      if (link !== bareHandle(raw.handle)) {
+        const err = linkError(link);
+        if (err) { setEditUserError(err.replace('Your link', 'Profile link')); return; }
+        fields.handle = link;
+      }
+    }
+    const first = cleanName(editUser.firstName), last = cleanName(editUser.lastName);
+    if (first !== cleanName(raw.first_name) || last !== cleanName(raw.last_name)) {
+      const err = officialNameError(first, last);
+      if (err) { setEditUserError(err.replaceAll('your ', '')); return; }
+      fields.first_name = first || null;
+      fields.last_name = last || null;
+    }
+    const location = editUser.location === '—' ? '' : String(editUser.location || '').trim();
+    if (location !== String(raw.location || '').trim()) fields.location = location;
+    if (editUser.status !== (raw.status || 'active')) fields.status = editUser.status;
+    if (!!editUser.verified !== !!raw.verified) fields.verified = editUser.verified;
+    if (Object.keys(fields).length === 0) { setEditUser(null); setEditUserError(''); return; }
+
+    const { error } = await adminUpdateProfile(editUser.id, fields);
+    if (error) {
+      setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
+        ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
+      return;
+    }
+    const newRaw = { ...raw, ...fields };
+    setUsers(prev => prev.map(u => u.id === editUser.id ? {
+      ...u, _raw: newRaw,
+      name: newRaw.full_name || u.name, handle: newRaw.handle || '',
+      firstName: newRaw.first_name || '', lastName: newRaw.last_name || '',
+      location: newRaw.location || '—', status: newRaw.status || 'active', verified: !!newRaw.verified,
+    } : u));
+    setEditUserError('');
     setEditUser(null);
     showToast("User profile updated successfully.");
   };
@@ -1393,7 +1437,7 @@ export default function AdminPanel() {
       if (searchField === 'referral_code') return (p.referral_code || '').toLowerCase().includes(term);
       if (searchField === 'handle')        return (p.handle        || '').toLowerCase().includes(term);
       if (u.id.toLowerCase().startsWith(term)) return true;
-      return [p.full_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
+      return [p.full_name, p.first_name, p.last_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
         .some(f => (f || '').toLowerCase().includes(term));
     })();
     const matchRole = userFilter === "Suspended" || userFilter === "Banned"
@@ -1885,8 +1929,11 @@ export default function AdminPanel() {
                             {user.name}
                             {user.verified && <CheckCircle className="w-3.5 h-3.5 text-blue-500" />}
                           </p>
+                          {(user.firstName || user.lastName) && (
+                            <p className="text-xs text-gray-500">Official: {[user.firstName, user.lastName].filter(Boolean).join(' ')}</p>
+                          )}
                           {user.email && <p className="text-xs text-gray-500">{user.email}</p>}
-                          <p className="text-xs text-gray-400">{[user.handle && `@${user.handle}`, user.phone].filter(Boolean).join(' · ')}</p>
+                          <p className="text-xs text-gray-400">{[user.handle && `@${bareHandle(user.handle)}`, user.phone].filter(Boolean).join(' · ')}</p>
                         </div>
                       </div>
                     </td>
@@ -3551,8 +3598,32 @@ export default function AdminPanel() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Full Name</label>
-                <input value={editUser.name} onChange={e => setEditUser(u => ({ ...u, name: stripInjection(e.target.value) }))}
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                  {/talent|creator/i.test(String(editUser._raw?.role || editUser.role || '')) ? 'Display Name (public)' : 'Full Name'}
+                </label>
+                <input value={editUser.name} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, name: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              {/talent|creator/i.test(String(editUser._raw?.role || editUser.role || '')) && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Profile Link</label>
+                  <div className="flex items-center rounded-lg border border-gray-200 focus-within:border-indigo-400">
+                    <span className="pl-3 text-sm text-gray-400 whitespace-nowrap">/creators/</span>
+                    <input value={editUser.linkDraft ?? bareHandle(editUser._raw?.handle)}
+                      onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, linkDraft: e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 30) })) }}
+                      className="flex-1 min-w-0 px-1 py-2.5 text-sm outline-none bg-transparent" />
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">Lowercase letters only. The old link stops working.</p>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official First Name (private)</label>
+                <input value={editUser.firstName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, firstName: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official Last Name (private)</label>
+                <input value={editUser.lastName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, lastName: stripInjection(e.target.value) })) }}
                   className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
               </div>
               <div>
@@ -3588,8 +3659,9 @@ export default function AdminPanel() {
               <textarea rows={2} placeholder="Optional note visible only to admin team…"
                 className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 resize-none" />
             </div>
+            {editUserError && <p className="text-xs font-semibold text-red-600">{editUserError}</p>}
             <div className="flex gap-3 pt-2">
-              <button onClick={() => setEditUser(null)} className="flex-1 py-2.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+              <button onClick={() => { setEditUser(null); setEditUserError('') }} className="flex-1 py-2.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
               <button onClick={handleSaveUser}
                 className="flex-1 py-2.5 rounded-lg text-sm font-bold text-white flex items-center justify-center gap-2"
                 style={{ backgroundColor: "#4f46e5" }}>
