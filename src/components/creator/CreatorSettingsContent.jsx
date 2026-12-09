@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { getMyFullProfile, getMyPrivateProfile } from '../../lib/profile'
 import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
+import { parseLocation, displayLocation } from '../../lib/creatorFilterLogic'
+import { NIGERIA_CITIES } from '../../lib/nigeriaCities'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -405,7 +407,15 @@ export default function CreatorSettingsContent() {
   const [saveError, setSaveError] = useState('')     // any other save failure
   const [linkDraft, setLinkDraft] = useState(null)   // null = not changing the link; string = new link being typed
   const [linkCopied, setLinkCopied] = useState(false)
+  const [cityOther, setCityOther] = useState(false)   // "Other" chosen in the City picker (typing a city)
+  const [cityMsg, setCityMsg] = useState('')          // typed city validation message
+  // Display name and profile link are set ONCE, then locked — changes go through support (brand consistency).
+  // Unlocked only while missing, or (name) while it breaks the display-name rules, so it can be fixed once.
+  const [nameLocked, setNameLocked] = useState(true)
+  const [linkLocked, setLinkLocked] = useState(true)
   const [profileSnapshot, setProfileSnapshot] = useState(null)
+  // An empty saved name is never locked (one-time entry) — except identity-verified names, which the database locks.
+  const nameIsLocked = profile.walletReady || (nameLocked && !!cleanName((profileSnapshot || profile).nickname))
   const [hashInput, setHashInput] = useState('')
   const [saved, setSaved] = useState(false)
   const [achievementStats, setAchievementStats] = useState({ completions: 0, brands: 0 })
@@ -477,6 +487,10 @@ export default function CreatorSettingsContent() {
           gender:    profileRow.gender || '',
           languages: Array.isArray(profileRow.languages) ? profileRow.languages : [],
         }))
+        // Locked once set. Name: locked when it's valid (or identity-verified); link: locked when it exists.
+        const savedName = String(profileRow.full_name || '').trim()
+        setNameLocked(!!profileRow.identity_verified || (!!savedName && !displayNameError(savedName)))
+        setLinkLocked(!!bareHandle(profileRow.handle))
       }
       supabase.from('collabs').select('brand_id').eq('creator_id', user.id).eq('status', 'completed').eq('payment_status', 'released')
         .then(({ data: paidCollabs }) => {
@@ -578,7 +592,7 @@ export default function CreatorSettingsContent() {
 
   function cancelEditSettings() {
     setProfile(profileSnapshot)
-    setLinkDraft(null); setNameMsg(''); setDisplayMsg(''); setLinkMsg(''); setSaveError('')
+    setLinkDraft(null); setNameMsg(''); setDisplayMsg(''); setLinkMsg(''); setSaveError(''); setCityOther(false); setCityMsg('')
     setProfileSnapshot(null)
     setSettingsEditMode(false)
     setFocusField(null)
@@ -599,6 +613,19 @@ export default function CreatorSettingsContent() {
     if (displayErr) { setFocusField('Display name'); return }
     if (linkErr)    { setFocusField('Your profile link'); return }
     if (officialErr){ setFocusField('First name'); return }
+    // Typed city ("Other"): checked only when the location was edited. Letters, spaces and hyphens, 2–40.
+    if (String(profile.location || '') !== String(snap.location || '')) {
+      const city = cleanName(parseLocation(profile.location).city)
+      if (cityOther && !city) { setCityMsg('Type your city, or choose one from the list.'); setFocusField('location'); return }
+      if (city && (!/^\p{L}[\p{L}\p{M} -]*$/u.test(city) || Array.from(city).length < 2)) {
+        setCityMsg('City can only contain letters, spaces and hyphens.'); setFocusField('location'); return
+      }
+    }
+    setCityMsg('')
+    // Edited locations are saved tidy: "City, State, Nigeria" / "State, Nigeria". Unedited ones stay exactly as stored.
+    const locationOut = String(profile.location || '') === String(snap.location || '')
+      ? profile.location
+      : (() => { const p = parseLocation(profile.location); return p.state ? [cleanName(p.city), p.state, 'Nigeria'].filter(Boolean).join(', ') : '' })()
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
@@ -611,7 +638,7 @@ export default function CreatorSettingsContent() {
     // Profile page (and in the mobile app). Writing this page's stale copy would wipe them.
     const fields = {
       bio: profile.bio,
-      location: profile.location, niches: profile.niches || [],
+      location: locationOut, niches: profile.niches || [],
       gender: profile.gender || null, languages: profile.languages || [],
       content_types: profile.contentStyles || [], talent_types: profile.talentTypes || [],
       hashtags: profile.hashtags || [], website: profile.website,
@@ -619,9 +646,9 @@ export default function CreatorSettingsContent() {
       min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
       // Public display name: only written when edited — identity-verified names are locked by the database.
-      ...(displayChanged && !profile.walletReady ? { full_name: displayName } : {}),
+      ...(displayChanged && !nameIsLocked ? { full_name: displayName } : {}),
       // Profile link: only written when changed (the database enforces uniqueness + one change per 60 days).
-      ...(linkChanged ? { handle: newLink } : {}),
+      ...(linkChanged && !linkLocked ? { handle: newLink } : {}),
       // Private official name: owner-only columns. Only written when they were loaded, so a failed read never blanks them.
       ...(profile.privateLoaded ? { first_name: first || null, last_name: last || null } : {}),
     }
@@ -638,14 +665,17 @@ export default function CreatorSettingsContent() {
     await supabase.auth.updateUser({
       data: {
         full_name: displayChanged ? displayName : profile.nickname, nickname: displayChanged ? displayName : profile.nickname,
-        handle: newLink, bio: profile.bio, location: profile.location, niches: profile.niches,
+        handle: newLink, bio: profile.bio, location: locationOut, niches: profile.niches,
         website: profile.website, hashtags: profile.hashtags, contentStyles: profile.contentStyles,
         availableForHire: profile.availableForHire, talentTypes: profile.talentTypes,
         pricing: profile.pricing,
       }
     })
-    setProfile(p => ({ ...p, nickname: displayChanged ? displayName : p.nickname, handle: newLink, firstName: first, lastName: last }))
-    setLinkDraft(null)
+    setProfile(p => ({ ...p, nickname: displayChanged ? displayName : p.nickname, handle: newLink, firstName: first, lastName: last, location: locationOut }))
+    setLinkDraft(null); setCityOther(false)
+    // Set once: lock what is now valid and saved (further changes go through support).
+    if (displayChanged && !displayNameError(displayName)) setNameLocked(true)
+    if (linkChanged || bareHandle(newLink)) setLinkLocked(!!bareHandle(newLink))
     setProfileSnapshot(null)
     setSettingsEditMode(false)
     setFocusField(null)
@@ -760,31 +790,31 @@ export default function CreatorSettingsContent() {
             </div>
 
             <div className="grid sm:grid-cols-2 gap-5 mb-5">
-              {/* Display name — public, creator-chosen (letters and spaces only) */}
+              {/* Display name — public, set once (letters and spaces only); later changes go through support */}
               <div className="sm:col-span-2">
-                {profile.walletReady ? (
+                {nameIsLocked ? (
                   <div>
                     <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Display name</label>
                     <p className="text-sm font-medium text-brand-dark py-1">{profile.nickname || '—'}</p>
-                    <p className="text-[11px]" style={{ color: 'rgba(15,0,32,0.45)' }}>Locked after identity verification.</p>
                   </div>
                 ) : (
                   <>
                     <EditableField label="Display name" value={profile.nickname} onChange={v => { updateField('nickname', v); setDisplayMsg('') }}
-                      placeholder="" isEditing={settingsEditMode} onActivate={() => editAt('Display name')} autoFocus={focusField === 'Display name'} />
+                      placeholder="Display name" isEditing={settingsEditMode} onActivate={() => editAt('Display name')} autoFocus={focusField === 'Display name'} />
                     <p className="text-[11px] mt-1 leading-snug" style={{ color: displayMsg ? '#dc2626' : 'rgba(15,0,32,0.45)', fontWeight: displayMsg ? 600 : 400 }}>
-                      {displayMsg || 'Letters and spaces only.'}
+                      {displayMsg || 'Letters and spaces only. You can’t change this later.'}
                     </p>
                   </>
                 )}
               </div>
-              {/* Profile link — /creators/<handle>; built from the display name, changeable once every 60 days */}
+              {/* Profile link — /creators/<handle>; set once, then changes go through support */}
               <div className="sm:col-span-2">
+                {(bareHandle(profile.handle) || (settingsEditMode && !linkLocked)) && (<>
                 <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Your profile link</label>
                 {(() => {
                   const current = bareHandle(profile.handle)
                   const url = current ? `${window.location.origin}/creators/${current}` : ''
-                  if (settingsEditMode && linkDraft !== null) {
+                  if (!linkLocked && settingsEditMode && linkDraft !== null) {
                     return (
                       <div className="flex items-center rounded-xl overflow-hidden" style={{ border: `1.5px solid ${linkMsg ? '#fca5a5' : '#e9d5ff'}`, backgroundColor: '#fff' }}>
                         <span className="pl-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.4)' }}>/creators/</span>
@@ -792,59 +822,94 @@ export default function CreatorSettingsContent() {
                           onChange={e => { setLinkDraft(e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 30)); setLinkMsg('') }}
                           className="flex-1 min-w-0 px-1 py-2.5 text-base md:text-sm text-brand-dark outline-none bg-transparent" placeholder={linkFromName(profile.nickname) || 'yourname'} />
                         <button type="button" onClick={() => { setLinkDraft(null); setLinkMsg('') }}
-                          className="text-[11px] font-semibold px-3" style={{ color: 'rgba(15,0,32,0.45)' }}>Keep current</button>
+                          className="text-[11px] font-semibold px-3" style={{ color: 'rgba(15,0,32,0.45)' }}>Cancel</button>
                       </div>
                     )
                   }
                   return (
                     <div className="flex flex-wrap items-center gap-2 py-1">
-                      <p className="text-sm min-w-0 truncate" style={{ color: current ? '#0F0020' : 'rgba(15,0,32,0.35)' }}>
-                        {current ? `/creators/${current}` : 'Not set yet'}
-                      </p>
+                      {current && (
+                        <p className="text-sm min-w-0 truncate" style={{ color: '#0F0020' }}>/creators/{current}</p>
+                      )}
                       {current && (
                         <button type="button" onClick={() => { try { navigator.clipboard.writeText(url); setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1500) } catch { /* clipboard blocked */ } }}
                           className="text-[11px] font-semibold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(124,58,237,0.08)', color: purple }}>
                           {linkCopied ? 'Copied' : 'Copy'}
                         </button>
                       )}
-                      <button type="button" onClick={() => { if (!settingsEditMode) startEditSettings(); setLinkDraft(current && /^[a-z]+$/.test(current) ? current : linkFromName(profile.nickname).slice(0, 30)); setFocusField('Your profile link') }}
-                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full" style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.55)' }}>
-                        Change
-                      </button>
+                      {!linkLocked && (
+                        <button type="button" onClick={() => { if (!settingsEditMode) startEditSettings(); setLinkDraft(linkFromName(profile.nickname).slice(0, 30)); setFocusField('Your profile link') }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-full" style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.55)' }}>
+                          Set link
+                        </button>
+                      )}
                     </div>
                   )
                 })()}
-                <p className="text-[11px] mt-1 leading-snug" style={{ color: linkMsg ? '#dc2626' : 'rgba(15,0,32,0.45)', fontWeight: linkMsg ? 600 : 400 }}>
-                  {linkMsg || 'Can be changed once every 60 days.'}
-                </p>
+                </>)}
+                {(linkMsg || (!linkLocked && settingsEditMode)) && (
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: linkMsg ? '#dc2626' : 'rgba(15,0,32,0.45)', fontWeight: linkMsg ? 600 : 400 }}>
+                    {linkMsg || 'You can’t change this later.'}
+                  </p>
+                )}
+                {(nameIsLocked || (linkLocked && !!bareHandle(profile.handle))) && (
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'rgba(15,0,32,0.45)' }}>
+                    To change your name or link, <Link to="/creator/support" className="underline" style={{ color: purple }}>contact support</Link>.
+                  </p>
+                )}
               </div>
-              {/* Location — full row so Country and State both have room */}
+              {/* Location — Nigeria → State → City (optional). Saved as "City, State, Nigeria" or "State, Nigeria". */}
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5">Location</label>
                 {settingsEditMode ? (() => {
-                  // Nigeria only. The saved format stays "<State>, Nigeria", the same as today.
                   const country = 'Nigeria'
                   const nigeriaStates = STATES[country] || []
-                  const typedState = (profile.location?.split(',')[0] || '').trim()
-                  const selectedState = nigeriaStates.find(s => s.toLowerCase() === typedState.toLowerCase()) || ''
+                  const parsed = parseLocation(profile.location)
+                  const selectedState = nigeriaStates.find(s => s.toLowerCase() === String(parsed.state || '').toLowerCase()) || ''
+                  const cities = NIGERIA_CITIES[selectedState] || []
+                  const savedCity = parsed.city || ''
+                  const listedCity = cities.find(c => c.toLowerCase() === savedCity.toLowerCase()) || ''
+                  const showOther = cityOther || (!!savedCity && !listedCity)
+                  const setLoc = (state, city) => updateField('location', state ? (city ? `${city}, ${state}, ${country}` : `${state}, ${country}`) : '')
+                  const selectStyle = { borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }
                   return (
-                    <div className="flex gap-2">
-                      <select value={country} disabled aria-label="Country"
-                        className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
-                        style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#faf7ff' }}>
-                        <option value={country}>{country}</option>
-                      </select>
-                      <select autoFocus={focusField === 'location'} value={selectedState}
-                        onChange={e => updateField('location', e.target.value ? `${e.target.value}, ${country}` : '')}
-                        className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
-                        style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }}>
-                        <option value="">State</option>
-                        {nigeriaStates.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <select value={country} disabled aria-label="Country"
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
+                          style={{ ...selectStyle, backgroundColor: '#faf7ff' }}>
+                          <option value={country}>{country}</option>
+                        </select>
+                        <select autoFocus={focusField === 'location'} value={selectedState} aria-label="State"
+                          onChange={e => { setCityOther(false); setCityMsg(''); setLoc(e.target.value, '') }}
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none" style={selectStyle}>
+                          <option value="">State</option>
+                          {nigeriaStates.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </div>
+                      <div className="flex gap-2">
+                        <select value={showOther ? '__other' : listedCity} disabled={!selectedState} aria-label="City"
+                          onChange={e => {
+                            setCityMsg('')
+                            if (e.target.value === '__other') { setCityOther(true); setLoc(selectedState, '') }
+                            else { setCityOther(false); setLoc(selectedState, e.target.value) }
+                          }}
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none disabled:opacity-40" style={selectStyle}>
+                          <option value="">City (optional)</option>
+                          {cities.map(c => <option key={c} value={c}>{c}</option>)}
+                          <option value="__other">Other</option>
+                        </select>
+                        {showOther && (
+                          <input type="text" value={savedCity} placeholder="Type your city" aria-label="City name"
+                            onChange={e => { setCityMsg(''); setLoc(selectedState, e.target.value.replace(/,/g, '').replace(/\s+/g, ' ').replace(/^\s/, '').slice(0, 40)) }}
+                            className="flex-1 min-w-0 rounded-xl px-3 py-2 text-sm border focus:outline-none" style={{ ...selectStyle, borderColor: cityMsg ? '#fca5a5' : '#e9d5ff' }} />
+                        )}
+                      </div>
+                      {cityMsg && <p className="text-[11px] font-medium" style={{ color: '#dc2626' }}>{cityMsg}</p>}
                     </div>
                   )
                 })() : (
-                  <TapToEdit label="Location" onActivate={() => editAt('location')}><p className="text-sm font-medium text-brand-dark py-2">{profile.location || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
+                  <TapToEdit label="Location" onActivate={() => editAt('location')}><p className="text-sm font-medium text-brand-dark py-2">{displayLocation(profile.location) || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
                 )}
               </div>
               {/* Gender — optional; "Prefer not to say" is saved as empty. Sits beside Niche. */}

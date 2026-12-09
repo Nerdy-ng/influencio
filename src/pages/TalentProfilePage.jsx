@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { getCreatorTier, tierAtLeast } from '../lib/creatorTiers'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
@@ -971,7 +972,7 @@ export default function TalentProfilePage() {
     <div className="min-h-screen bg-white">
       <Helmet>
         <title>{talent.name} — {creatorNiches} Creator | Brandior</title>
-        <meta name="description" content={`Hire ${talent.name}, a ${creatorNiches} creator on Brandior. Based in ${talent.location || 'Africa'}.`} />
+        <meta name="description" content={`Hire ${talent.name}, a ${creatorNiches} creator on Brandior. Based in ${displayLocation(talent.location) || 'Nigeria'}.`} />
         <meta property="og:title" content={`${talent.name} | Brandior Creator`} />
         <meta property="og:description" content={`Hire ${talent.name} for your next campaign. ${creatorNiches} creator on Brandior.`} />
         <meta property="og:url" content={`https://brandior.africa/creators/${creatorHandle}`} />
@@ -1084,7 +1085,7 @@ export default function TalentProfilePage() {
 
             <div className="flex items-center gap-1 text-sm mb-3" style={{ color: 'rgba(15,0,32,0.4)' }}>
               <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>{c.location}</span>
+              <span>{displayLocation(c.location)}</span>
             </div>
 
             <LiveRating talentId={c._id || c.id} fallbackRating={c.avgRating} />

@@ -6,6 +6,7 @@ import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketp
 import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
 import { formatNGN, formatFollowers, NICHES } from '../lib/creatorFilters'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { supabase } from '../lib/supabase'
 import { creatorPath } from '../utils/creatorPath'
 
@@ -18,15 +19,8 @@ function formatDisplayName(fullName) {
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
 }
 
-// Display-only tidy of free-text fields (stored values are untouched).
-// ", Nigeria" → "Nigeria", "Enugu, Nigeria." → "Enugu, Nigeria", "Uyo,Nigeria" → "Uyo, Nigeria"
-function formatLocation(loc) {
-  return String(loc ?? '')
-    .split(',')
-    .map(s => s.trim().replace(/\.+$/, ''))
-    .filter(Boolean)
-    .join(', ')
-}
+// Display-only (stored values are untouched): "Lekki, Lagos, Nigeria" → "Lekki, Lagos", "Lagos, Nigeria" → "Lagos".
+const formatLocation = displayLocation
 const formatBio = (bio) => String(bio ?? '').replace(/\s+/g, ' ').trim()
 
 // Card preview: at most 80 characters, cut at the last whole word, then "…".

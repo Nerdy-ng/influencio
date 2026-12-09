@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getCreatorTier } from '../lib/creatorTiers'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { logout } from '../lib/logout'
@@ -2843,10 +2844,10 @@ function FavoritesTab() {
                   <Star className="w-3 h-3" style={{ color: '#D4AF37' }} fill="#D4AF37" />
                   {(talent.avgRating || talent.rating || 0).toFixed(1)}
                 </span>
-                {talent.location && (
+                {displayLocation(talent.location) && (
                   <span className="flex items-center gap-1 truncate">
                     <MapPin className="w-3 h-3 flex-shrink-0" />
-                    {talent.location}
+                    {displayLocation(talent.location)}
                   </span>
                 )}
               </div>
