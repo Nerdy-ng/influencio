@@ -29,7 +29,7 @@ export const PUBLIC_PROFILE_COLUMNS = [
 // deploy-order fallback below — keep in sync with the database function.
 const PRIVATE_PROFILE_FIELDS = [
   'id', 'payout_accounts', 'wallet_balance', 'rubies_account_number', 'kyc_verified', 'phone',
-  'phone_verified_at', 'first_name', 'last_name', 'socials', 'website', 'referral_code',
+  'phone_verified_at', 'first_name', 'middle_name', 'last_name', 'socials', 'website', 'referral_code',
   'extra_pitches', 'handle_changed_at', 'wallet_kyc_attempted_at', 'active_workspace', 'pricing',
   'profile_complete', 'phyllo_user_id',
 ].join(', ')

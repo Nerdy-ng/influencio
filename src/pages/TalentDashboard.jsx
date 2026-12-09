@@ -940,7 +940,7 @@ function BrowseTab({ setActiveTab }) {
 
   // Setup wizard
   const [setupSteps, setSetupSteps] = useState([
-    { key: 'profile', label: 'Complete your profile',  sub: 'Add your name and photo.',            cta: 'Enter name →' },
+    { key: 'profile', label: 'Complete your profile',  sub: 'Add your profile photo.',             cta: 'Add photo →' },
     { key: 'niche',   label: 'Set your niche & skills', sub: 'Tell brands what content you create.', cta: 'Pick niche →' },
     { key: 'rate',    label: 'Set your rate card',      sub: 'Show brands your rates.',              cta: 'Set rate →'   },
   ])
@@ -1035,7 +1035,7 @@ function BrowseTab({ setActiveTab }) {
   async function saveAndNext() {
     setFormError('')
     const key = currentStep?.key
-    if (key === 'profile' && !formName.trim() && !formPhoto) { setFormError('Enter your name or add a photo.'); return }
+    if (key === 'profile' && !formPhoto?.file) { setFormError('Add a photo.'); return }
     if (key === 'niche'   && formNiches.length === 0)         { setFormError('Pick at least one niche.'); return }
     if (key === 'rate'    && !formRate.trim())                 { setFormError('Enter your minimum rate.'); return }
 
@@ -1046,8 +1046,8 @@ function BrowseTab({ setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
 
       if (key === 'profile') {
+        // Photo only: the display name is set once in the "Confirm your details" popup (database-locked after).
         const updates = { id: user.id }
-        if (formName.trim()) updates.full_name = formName.trim()
         if (formPhoto?.file) {
           const ext = formPhoto.file.name.split('.').pop() || 'jpg'
           const path = `${user.id}/${Date.now()}.${ext}`
@@ -1183,8 +1183,6 @@ function BrowseTab({ setActiveTab }) {
                       <input ref={photoRef} type="file" accept="image/*" style={{ display: 'none' }}
                         onChange={e => { const f = e.target.files?.[0]; if (f) setFormPhoto({ file: f, preview: URL.createObjectURL(f) }) }} />
                     </div>
-                    <input value={formName} onChange={e => setFormName(e.target.value)} placeholder="Your full name"
-                      style={{ width: '100%', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, padding: '11px 14px', fontSize: 14, color: '#fff', outline: 'none', boxSizing: 'border-box' }} />
                   </div>
                 )}
                 {currentStep.key === 'niche' && (

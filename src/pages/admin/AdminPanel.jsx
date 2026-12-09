@@ -21,7 +21,7 @@ import PushNotificationPanel from "../../components/admin/PushNotificationPanel"
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
 import UserActivityPanel, { activityMeta, timeAgo as activityTimeAgo } from "../../components/admin/UserActivityPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
-import { cleanName, displayNameError, officialNameError, linkError, bareHandle } from "../../lib/creatorNames";
+import { cleanName, displayNameError, officialNameError, middleNameError, linkError, bareHandle } from "../../lib/creatorNames";
 import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
 import CollaborationPanel     from "../../components/admin/CollaborationPanel";
@@ -808,6 +808,7 @@ export default function AdminPanel() {
           handle: p.handle || '',
           // Private official name (owner-only columns; admins read them via admin-db / service role)
           firstName: p.first_name || '',
+          middleName: p.middle_name || '',
           lastName: p.last_name || '',
           role: p.role || 'Talent',
           tier: p.tier || null,
@@ -1286,16 +1287,21 @@ export default function AdminPanel() {
       const link = String(editUser.linkDraft ?? bareHandle(raw.handle)).trim();
       if (link !== bareHandle(raw.handle)) {
         const err = linkError(link);
-        if (err) { setEditUserError(err.replace('Your link', 'Profile link')); return; }
+        if (err) { setEditUserError(err); return; }
         fields.handle = link;
       }
     }
-    const first = cleanName(editUser.firstName), last = cleanName(editUser.lastName);
-    if (first !== cleanName(raw.first_name) || last !== cleanName(raw.last_name)) {
-      const err = officialNameError(first, last);
+    const first = cleanName(editUser.firstName), middle = cleanName(editUser.middleName), last = cleanName(editUser.lastName);
+    if (first !== cleanName(raw.first_name) || middle !== cleanName(raw.middle_name) || last !== cleanName(raw.last_name)) {
+      const err = officialNameError(first, last) || middleNameError(middle);
       if (err) { setEditUserError(err.replaceAll('your ', '')); return; }
       fields.first_name = first || null;
+      fields.middle_name = middle || null;
       fields.last_name = last || null;
+    }
+    // Support set a valid display name for a creator → it counts as confirmed (locked; no "confirm" step for it).
+    if (isCreator && fields.full_name !== undefined && !displayNameError(fields.full_name) && !raw.names_confirmed_at) {
+      fields.names_confirmed_at = new Date().toISOString();
     }
     const location = editUser.location === '—' ? '' : String(editUser.location || '').trim();
     if (location !== String(raw.location || '').trim()) fields.location = location;
@@ -1313,7 +1319,7 @@ export default function AdminPanel() {
     setUsers(prev => prev.map(u => u.id === editUser.id ? {
       ...u, _raw: newRaw,
       name: newRaw.full_name || u.name, handle: newRaw.handle || '',
-      firstName: newRaw.first_name || '', lastName: newRaw.last_name || '',
+      firstName: newRaw.first_name || '', middleName: newRaw.middle_name || '', lastName: newRaw.last_name || '',
       location: newRaw.location || '—', status: newRaw.status || 'active', verified: !!newRaw.verified,
     } : u));
     setEditUserError('');
@@ -1440,7 +1446,7 @@ export default function AdminPanel() {
       if (searchField === 'referral_code') return (p.referral_code || '').toLowerCase().includes(term);
       if (searchField === 'handle')        return (p.handle        || '').toLowerCase().includes(term);
       if (u.id.toLowerCase().startsWith(term)) return true;
-      return [p.full_name, p.first_name, p.last_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
+      return [p.full_name, p.first_name, p.middle_name, p.last_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
         .some(f => (f || '').toLowerCase().includes(term));
     })();
     const matchRole = userFilter === "Suspended" || userFilter === "Banned"
@@ -1933,7 +1939,7 @@ export default function AdminPanel() {
                             {user.verified && <CheckCircle className="w-3.5 h-3.5 text-blue-500" />}
                           </p>
                           {(user.firstName || user.lastName) && (
-                            <p className="text-xs text-gray-500">Official: {[user.firstName, user.lastName].filter(Boolean).join(' ')}</p>
+                            <p className="text-xs text-gray-500">Official: {[user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ')}</p>
                           )}
                           {user.email && <p className="text-xs text-gray-500">{user.email}</p>}
                           <p className="text-xs text-gray-400">{[user.handle && `@${bareHandle(user.handle)}`, user.phone].filter(Boolean).join(' · ')}</p>
@@ -3613,15 +3619,20 @@ export default function AdminPanel() {
                   <div className="flex items-center rounded-lg border border-gray-200 focus-within:border-indigo-400">
                     <span className="pl-3 text-sm text-gray-400 whitespace-nowrap">/creators/</span>
                     <input value={editUser.linkDraft ?? bareHandle(editUser._raw?.handle)}
-                      onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, linkDraft: e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 30) })) }}
+                      onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, linkDraft: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30) })) }}
                       className="flex-1 min-w-0 px-1 py-2.5 text-sm outline-none bg-transparent" />
                   </div>
-                  <p className="text-[11px] text-gray-400 mt-1">Lowercase letters only. The old link stops working.</p>
+                  <p className="text-[11px] text-gray-400 mt-1">Lowercase letters and numbers. The old link stops working.</p>
                 </div>
               )}
               <div>
                 <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official First Name (private)</label>
                 <input value={editUser.firstName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, firstName: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official Middle Name (optional)</label>
+                <input value={editUser.middleName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, middleName: stripInjection(e.target.value) })) }}
                   className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
               </div>
               <div>

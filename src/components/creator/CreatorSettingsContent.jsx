@@ -7,7 +7,7 @@ import { getMyFullProfile, getMyPrivateProfile } from '../../lib/profile'
 import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
 import { parseLocation, displayLocation } from '../../lib/creatorFilterLogic'
 import { NIGERIA_CITIES } from '../../lib/nigeriaCities'
-import { cleanName, displayNameError, officialNameError, linkFromName, linkError, bareHandle } from '../../lib/creatorNames'
+import { cleanName, displayNameError, officialNameError, middleNameError, linkFromName, linkError, bareHandle } from '../../lib/creatorNames'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -85,7 +85,7 @@ const STATES = {
 }
 
 const emptyProfile = {
-  name: '', nickname: '', firstName: '', lastName: '', privateLoaded: false, email: '', handle: '', location: '',
+  name: '', nickname: '', firstName: '', middleName: '', lastName: '', privateLoaded: false, email: '', handle: '', location: '',
   niches: [], website: '', talentTypes: [], bio: '', initials: '?', avatar: '',
   gender: '', languages: [],
   hashtags: [], contentStyles: [], availableForHire: true, tier: null, rating: 4.2,
@@ -378,12 +378,12 @@ export default function CreatorSettingsContent() {
   const [cityOther, setCityOther] = useState(false)   // "Other" chosen in the City picker (typing a city)
   const [cityMsg, setCityMsg] = useState('')          // typed city validation message
   // Display name and profile link are set ONCE, then locked — changes go through support (brand consistency).
-  // Unlocked only while missing, or (name) while it breaks the display-name rules, so it can be fixed once.
+  // First-time setup happens only in the "Confirm your details" popup (CreatorDetailsGate → the
+  // confirm_my_creator_names() database function), so this page shows them read-only and never writes them.
   const [nameLocked, setNameLocked] = useState(true)
   const [linkLocked, setLinkLocked] = useState(true)
   const [profileSnapshot, setProfileSnapshot] = useState(null)
-  // An empty saved name is never locked (one-time entry) — except identity-verified names, which the database locks.
-  const nameIsLocked = profile.walletReady || (nameLocked && !!cleanName((profileSnapshot || profile).nickname))
+  const nameIsLocked = nameLocked
   const [hashInput, setHashInput] = useState('')
   const [saved, setSaved] = useState(false)
   const [achievementStats, setAchievementStats] = useState({ completions: 0, brands: 0 })
@@ -439,7 +439,7 @@ export default function CreatorSettingsContent() {
       // Real first/last name: owner-only, read through get_my_private_profile() (caller's own row only).
       const { data: priv, error: privErr } = await getMyPrivateProfile()
       if (!privErr) {
-        setProfile(p => ({ ...p, firstName: priv?.first_name || '', lastName: priv?.last_name || '', privateLoaded: true }))
+        setProfile(p => ({ ...p, firstName: priv?.first_name || '', middleName: priv?.middle_name || '', lastName: priv?.last_name || '', privateLoaded: true }))
       }
       if (profileRow) {
         setProfile(p => ({
@@ -455,10 +455,6 @@ export default function CreatorSettingsContent() {
           gender:    profileRow.gender || '',
           languages: Array.isArray(profileRow.languages) ? profileRow.languages : [],
         }))
-        // Locked once set. Name: locked when it's valid (or identity-verified); link: locked when it exists.
-        const savedName = String(profileRow.full_name || '').trim()
-        setNameLocked(!!profileRow.identity_verified || (!!savedName && !displayNameError(savedName)))
-        setLinkLocked(!!bareHandle(profileRow.handle))
       }
       supabase.from('collabs').select('brand_id').eq('creator_id', user.id).eq('status', 'completed').eq('payment_status', 'released')
         .then(({ data: paidCollabs }) => {
@@ -572,7 +568,7 @@ export default function CreatorSettingsContent() {
     const snap = profileSnapshot || profile
     const displayChanged = cleanName(profile.nickname) !== cleanName(snap.nickname)
     const displayErr = displayChanged ? displayNameError(profile.nickname) : ''
-    const officialErr = officialNameError(profile.firstName, profile.lastName)
+    const officialErr = officialNameError(profile.firstName, profile.lastName) || middleNameError(profile.middleName)
     const currentLink = bareHandle(snap.handle)
     const newLink = linkDraft === null ? currentLink : linkDraft
     const linkChanged = linkDraft !== null && linkDraft !== currentLink
@@ -598,7 +594,7 @@ export default function CreatorSettingsContent() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
     const displayName = cleanName(profile.nickname)
-    const first = cleanName(profile.firstName), last = cleanName(profile.lastName)
+    const first = cleanName(profile.firstName), middle = cleanName(profile.middleName), last = cleanName(profile.lastName)
     const rates = profile.pricing?.rates || []
     const minPrice = rates.map(r => Number(r.amount)).filter(n => n > 0).reduce((min, n) => n < min ? n : min, Infinity)
 
@@ -618,7 +614,7 @@ export default function CreatorSettingsContent() {
       // Profile link: only written when changed (the database enforces uniqueness + one change per 60 days).
       ...(linkChanged && !linkLocked ? { handle: newLink } : {}),
       // Private official name: owner-only columns. Only written when they were loaded, so a failed read never blanks them.
-      ...(profile.privateLoaded ? { first_name: first || null, last_name: last || null } : {}),
+      ...(profile.privateLoaded ? { first_name: first || null, middle_name: middle || null, last_name: last || null } : {}),
     }
     const { error } = await updateOwnProfile(user.id, fields)
     if (error) {
@@ -639,7 +635,7 @@ export default function CreatorSettingsContent() {
         pricing: profile.pricing,
       }
     })
-    setProfile(p => ({ ...p, nickname: displayChanged ? displayName : p.nickname, handle: newLink, firstName: first, lastName: last, location: locationOut }))
+    setProfile(p => ({ ...p, nickname: displayChanged ? displayName : p.nickname, handle: newLink, firstName: first, middleName: middle, lastName: last, location: locationOut }))
     setLinkDraft(null); setCityOther(false)
     // Set once: lock what is now valid and saved (further changes go through support).
     if (displayChanged && !displayNameError(displayName)) setNameLocked(true)
@@ -1084,10 +1080,13 @@ export default function CreatorSettingsContent() {
                 <EyeOff className="w-3 h-3" /> Not shown to brands
               </span>
             </div>
-            {/* Real first/last name — owner-only columns; brands only ever see "First L." */}
+            {/* Official first / middle / last name — owner-only columns, never shown to brands */}
             <div className="grid grid-cols-2 gap-3">
               <EditableField label="First name" value={profile.firstName} onChange={v => { updateField('firstName', v); setNameMsg('') }} placeholder="e.g. Chidinma" isEditing={settingsEditMode} onActivate={() => editAt('First name')} autoFocus={focusField === 'First name'} />
               <EditableField label="Last name" value={profile.lastName} onChange={v => { updateField('lastName', v); setNameMsg('') }} placeholder="e.g. Okafor" isEditing={settingsEditMode} onActivate={() => editAt('Last name')} autoFocus={focusField === 'Last name'} />
+            </div>
+            <div className="mt-3">
+              <EditableField label="Middle name (optional)" value={profile.middleName} onChange={v => { updateField('middleName', v); setNameMsg('') }} placeholder="" isEditing={settingsEditMode} onActivate={() => editAt('Middle name')} autoFocus={focusField === 'Middle name'} />
             </div>
             {nameMsg && <p className="text-[11px] mt-2 font-medium" style={{ color: '#dc2626' }}>{nameMsg}</p>}
           </div>
