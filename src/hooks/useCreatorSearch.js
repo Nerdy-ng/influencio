@@ -14,7 +14,7 @@ export { PAGE_SIZE }
 // Social accounts are not included: brands must contact creators through Brandior.
 const CREATOR_SEARCH_COLUMNS = 'id, full_name, handle, location, bio, avatar_url, creator_avatar_url, '
   + 'niches, platforms, content_types, languages, tier, avg_rating, total_followers, avg_engagement, '
-  + 'completed_campaigns, identity_verified, spark_earned, updated_at, created_at, min_price, '
+  + 'completed_campaigns, identity_verified, identifyorg_verified, spark_earned, updated_at, created_at, min_price, '
   + 'available_for_hire, gender, age, featured_video, portfolio'
 
 export function useCreatorSearch() {
@@ -88,6 +88,8 @@ export function useCreatorSearch() {
         avgEngagement: p.avg_engagement || 0,
         completedCampaigns: p.completed_campaigns || 0,
         identityVerified: p.identity_verified || false,
+        // Verified badge: only creators who completed IdentifyOrg verification (prompted after their first collab).
+        identifyorgVerified: !!p.identifyorg_verified,
         sparkEarned: p.spark_earned || false,
         updatedAt: p.updated_at || null,
         createdAt: p.created_at || null,

@@ -5627,6 +5627,10 @@ function RateCardTab() {
     if (types.some(t => t.id === 'influencer' && t.enabled) && platforms.some(p => p.enabled && !(p.fee > 0))) {
       setSaveError('Set a posting fee for every platform you have ticked.'); return
     }
+    // Influencer posts: brands need to know the audience size, so every ticked platform needs a follower count.
+    if (types.some(t => t.id === 'influencer' && t.enabled) && platforms.some(p => p.enabled && !(p.followers > 0))) {
+      setSaveError('Add your follower count for every platform you have ticked.'); return
+    }
     setSaveError('')
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
