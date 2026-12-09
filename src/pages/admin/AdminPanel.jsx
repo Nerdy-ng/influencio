@@ -1274,7 +1274,10 @@ export default function AdminPanel() {
     const isCreator = /talent|creator/i.test(String(raw.role || editUser.role || ''));
     const fields = {};
     const name = cleanName(editUser.name);
-    if (name !== cleanName(raw.full_name)) {
+    // The name box falls back to company name / handle / "Unnamed user" when full_name is empty —
+    // only treat it as a change when the admin actually edited what was shown.
+    const shownName = cleanName(raw.full_name || raw.company_name || raw.handle || 'Unnamed user');
+    if (name !== shownName && name !== cleanName(raw.full_name)) {
       const err = isCreator ? displayNameError(name) : (name ? '' : 'Add a name.');
       if (err) { setEditUserError(err); return; }
       fields.full_name = name;
