@@ -1449,12 +1449,15 @@ function EditableField({ label, value, onChange, placeholder, multiline, isEditi
 }
 
 function NewUserWelcomeBanner({ completion, setActiveTab }) {
+  // Opens the real settings page (/creator/settings) — not the old in-dashboard settings tab, which
+  // doesn't apply the display-name / private-name / location rules.
+  const navigate = useNavigate()
   if (completion >= 40) return null
   return (
     <div className="rounded-2xl p-5 mb-2" style={{ background: 'linear-gradient(135deg, #1a0035 0%, #3d0080 100%)', border: '1px solid rgba(192,132,252,0.25)' }}>
       <p className="text-[11px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: '#c4b5fd' }}>Getting Started</p>
       <h3 className="text-white font-bold text-base mb-4">Complete your profile to get hired and apply for campaigns</h3>
-      <button onClick={() => setActiveTab('settings')}
+      <button onClick={() => navigate('/creator/settings')}
         className="px-5 py-2 rounded-full text-xs font-bold text-white transition-opacity hover:opacity-80"
         style={{ backgroundColor: '#7c3aed' }}>
         Complete Profile →
@@ -3223,7 +3226,7 @@ export default function TalentDashboard() {
                     {profile.bio
                       ? <p className="text-sm text-brand-dark/60 leading-relaxed">{profile.bio}</p>
                       : (
-                        <button onClick={() => setActiveTab('settings')}
+                        <button onClick={() => navigateTo('/creator/settings')}
                           className="text-xs font-semibold flex items-center gap-1" style={{ color: purple }}>
                           <Edit3 className="w-3 h-3" /> Add bio in Profile Settings
                         </button>
