@@ -2,8 +2,10 @@
 //  • Display name — PUBLIC, chosen by the creator, stored in profiles.full_name. Letters and spaces only
 //    (accented / tone-marked letters such as "Adébáyọ̀" are fine), 2–40 characters. Set once; later
 //    changes go through support (admin panel).
-//  • Profile link — profiles.handle → /creators/<handle>, lowercase letters, 3–30. Set once; support changes it.
-//  • First / last name — PRIVATE (owner-only columns, not readable by brands); admins see them.
+//  • Profile link — profiles.handle → /creators/<handle>. Never contains names (stops spammers grabbing famous
+//    names): the system assigns a code (k7m2x9p). Creators can't change it; support can (lowercase letters /
+//    numbers, 3–30). Older links made before this are kept as they are.
+//  • First / middle (optional) / last name — PRIVATE (owner-only columns, not readable by brands); admins see them.
 // \p{M} = combining marks, so tone-marked Yoruba/Igbo letters count as letters.
 export const DISPLAY_RE  = /^\p{L}[\p{L}\p{M} ]*$/u
 export const OFFICIAL_RE = /^\p{L}[\p{L}\p{M} -]*$/u
@@ -28,12 +30,21 @@ export function officialNameError(first, last) {
   return ''
 }
 
+// Optional official middle name (private): letters, spaces and hyphens, up to 50.
+export function middleNameError(middle) {
+  const m = cleanName(middle)
+  if (!m) return ''
+  if (!OFFICIAL_RE.test(m)) return 'Middle name can only contain letters, spaces and hyphens.'
+  if (m.length > 50) return 'Middle name must be 50 characters or fewer.'
+  return ''
+}
+
 // "Glow With Amaka" → "glowwithamaka"  ("Adébáyọ̀" → "adebayo"): accents dropped, lowercase letters only.
 export const linkFromName = (s) => cleanName(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z]/g, '')
 
 export function linkError(link) {
-  if (!/^[a-z]+$/.test(link)) return 'Your link can only contain lowercase letters.'
-  if (link.length < 3 || link.length > 30) return 'Your link must be 3–30 letters.'
+  if (!/^[a-z0-9]+$/.test(link)) return 'Profile link can only contain lowercase letters and numbers.'
+  if (link.length < 3 || link.length > 30) return 'Profile link must be 3–30 characters.'
   return ''
 }
 
