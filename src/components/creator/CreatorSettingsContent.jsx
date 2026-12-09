@@ -7,6 +7,7 @@ import { getMyFullProfile, getMyPrivateProfile } from '../../lib/profile'
 import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
 import { parseLocation, displayLocation } from '../../lib/creatorFilterLogic'
 import { NIGERIA_CITIES } from '../../lib/nigeriaCities'
+import { cleanName, displayNameError, officialNameError, linkFromName, linkError, bareHandle } from '../../lib/creatorNames'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -21,40 +22,7 @@ const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
 const pink = '#F72585'
 
-// Creator naming (decided 2026-12-09):
-//  • Display name — PUBLIC, chosen by the creator, stored in profiles.full_name. Letters and spaces only
-//    (accented / tone-marked letters such as "Adébáyọ̀" are fine), 2–40 characters.
-//  • Profile link — profiles.handle → /creators/<handle>, built from the display name (lowercase letters).
-//    The database allows one change per 60 days (protect_profile_kyc_fields → handle_cooldown).
-//  • First / last name — PRIVATE (owner-only columns, not readable by brands); admins see them.
-// \p{M} = combining marks, so tone-marked Yoruba/Igbo letters count as letters.
-const DISPLAY_RE  = /^\p{L}[\p{L}\p{M} ]*$/u
-const OFFICIAL_RE = /^\p{L}[\p{L}\p{M} -]*$/u
-const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim()
-function displayNameError(name) {
-  const n = cleanName(name)
-  if (!n) return 'Add a display name.'
-  if (!DISPLAY_RE.test(n)) return 'Display name can only contain letters and spaces — no numbers or special characters.'
-  if (Array.from(n.replace(/[\s\p{M}]/gu, '')).length < 2) return 'Display name needs at least 2 letters.'
-  if (Array.from(n).length > 40) return 'Display name must be 40 characters or fewer.'
-  return ''
-}
-function officialNameError(first, last) {
-  const f = cleanName(first), l = cleanName(last)
-  if (!f && !l) return ''
-  if (!f || !l) return 'Add both your first name and your last name.'
-  if (!OFFICIAL_RE.test(f) || !OFFICIAL_RE.test(l)) return 'Names can only contain letters, spaces and hyphens.'
-  if (f.length > 50 || l.length > 50) return 'Names must be 50 characters or fewer.'
-  return ''
-}
-// "Glow With Amaka" → "glowwithamaka"  ("Adébáyọ̀" → "adebayo"): accents dropped, lowercase letters only.
-const linkFromName = (s) => cleanName(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z]/g, '')
-function linkError(link) {
-  if (!/^[a-z]+$/.test(link)) return 'Your link can only contain lowercase letters.'
-  if (link.length < 3 || link.length > 30) return 'Your link must be 3–30 letters.'
-  return ''
-}
-const bareHandle = (h) => String(h ?? '').trim().replace(/^@+/, '')
+// Creator naming rules (display name, profile link, private official name) live in lib/creatorNames.
 // Save the signed-in user's OWN row with UPDATE (not upsert): an upsert needs SELECT on every column it
 // writes, and first_name / last_name are owner-only (not selectable). Insert only if no row exists yet.
 async function updateOwnProfile(userId, fields) {
