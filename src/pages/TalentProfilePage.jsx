@@ -432,7 +432,8 @@ function QuickStats({ talent: c }) {
 
   // Derive response rate: champion = 98%, rising/pro = 95%, otherwise 90%
   const responseRate = c.tier === 'champion' ? '98%' : tierAtLeast(c.tier, 'rising') ? '95%' : '90%'
-  const isVerified = tierAtLeast(c.tier, 'rising') || (c.completedCampaigns || 0) >= 5
+  // Verified only after IdentifyOrg verification (prompted after the creator's first collab).
+  const isVerified = !!c.identifyorgVerified
 
   return (
     <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
@@ -499,15 +500,15 @@ function QuickStats({ talent: c }) {
 }
 
 // ── Verified badge ──────────────────────────────────────────────────────────
-function VerifiedBadge({ tier, campaigns }) {
-  const isVerified = tierAtLeast(tier, 'rising') || (campaigns || 0) >= 5
-  if (!isVerified) return null
+// Shown only for creators who completed IdentifyOrg verification (prompted after their first collab).
+function VerifiedBadge({ verified }) {
+  if (!verified) return null
   return (
     <span className="relative group inline-flex items-center">
       <BadgeCheck className="w-5 h-5" style={{ color: '#3b82f6' }} />
       <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:flex whitespace-nowrap text-[11px] font-medium px-2.5 py-1.5 rounded-lg shadow-lg z-10 pointer-events-none"
         style={{ backgroundColor: '#0e0020', color: 'white' }}>
-        Verified creator · {campaigns || 0}+ campaigns on Brandior
+        Verified creator · identity checked by Brandior
       </span>
     </span>
   )
@@ -890,7 +891,7 @@ export default function TalentProfilePage() {
         // Public columns only (security Phase 1) — exactly what the page renders below.
         const query = supabase.from('profiles').select(
           'id, full_name, handle, location, bio, avatar_url, niches, tier, avg_rating, '
-          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio')
+          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio, identifyorg_verified')
         // Stored handles aren't normalised (some have a leading "@" or a trailing space, which
         // browsers drop from links), so match the common variants of a handle link.
         const h = String(profileId).trim().replace(/^@/, '')
@@ -921,6 +922,7 @@ export default function TalentProfilePage() {
           totalFollowers: p.total_followers,
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
+          identifyorgVerified: !!p.identifyorg_verified,
           availableForHire: p.available_for_hire,
           // Social accounts (profiles.socials) are intentionally NOT shown here: brands must contact
           // creators through Brandior. Admins see them in the Admin Panel (UserDetailModal).
@@ -1073,7 +1075,7 @@ export default function TalentProfilePage() {
             {/* Name + badges */}
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-xl font-extrabold" style={{ color: '#0F0020' }}>{c.name}</h1>
-              <VerifiedBadge tier={c.tier} campaigns={c.completedCampaigns} />
+              <VerifiedBadge verified={c.identifyorgVerified} />
               <TierBadge tier={c.tier} size="sm" />
               {c.availableForHire
                 ? <span className="flex items-center gap-1 text-xs font-medium text-green-600 bg-green-50 px-2.5 py-1 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />Available</span>
