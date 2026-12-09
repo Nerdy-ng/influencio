@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
-import { Zap, Star, TrendingUp, Eye, EyeOff, ArrowRight, CheckCircle, Mail, Lock, User, ChevronLeft, MapPin, Briefcase, FileText, Globe, Hash, Building2 } from 'lucide-react'
+import { Zap, Star, TrendingUp, Eye, EyeOff, ArrowRight, CheckCircle, Mail, Lock, User, ChevronLeft, MapPin, Briefcase, FileText, Globe, Building2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getLogo } from '../lib/brandSettings'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
@@ -136,7 +136,7 @@ export default function SignupPage() {
   const [talentTypes, setTalentTypes] = useState([])
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ name: '', ownerName: '', email: '', password: '', handle: '', website: '', industry: '' })
+  const [form, setForm] = useState({ name: '', ownerName: '', email: '', password: '', website: '', industry: '' })
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
   const [resendStatus, setResendStatus] = useState('') // '' | 'sending' | 'sent' | 'error'
@@ -243,7 +243,7 @@ export default function SignupPage() {
         full_name: role === 'brand' ? form.ownerName : form.name,
         role,
         talent_types: talentTypes,
-        ...(role === 'talent' && form.handle ? { handle: form.handle } : {}),
+        // No handle: profile links never contain names — the database assigns a code (anti-spam).
         ...(role === 'brand' ? {
           industry: form.industry,
           website: form.website,
@@ -549,18 +549,6 @@ export default function SignupPage() {
                     style={{ border: errors.name ? `1.5px solid ${pink}` : '1.5px solid #e9d5ff' }} />
                 </div>
                 {errors.name && <p className="text-xs mt-1" style={{ color: pink }}>{errors.name}</p>}
-              </div>
-
-              <div>
-                <label className="text-brand-dark/50 text-xs font-medium mb-1.5 block">Creator Handle <span className="text-brand-dark/30">(optional)</span></label>
-                <div className="relative">
-                  <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-dark/25" />
-                  <input type="text" value={form.handle} onChange={e => handleChange('handle', e.target.value)}
-                    placeholder="yourhandle"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl text-sm text-brand-dark placeholder-brand-dark/25 outline-none transition-all"
-                    style={{ border: '1.5px solid #e9d5ff' }} />
-                </div>
-                <p className="text-[10px] text-brand-dark/30 mt-1">Your public @username on Brandior</p>
               </div>
 
               <div>
