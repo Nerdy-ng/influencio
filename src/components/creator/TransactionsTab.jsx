@@ -207,6 +207,7 @@ export default function TransactionsTab() {
             ) : rubiesBalance !== null ? (
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
+              // No wallet yet: just show the balance. The wallet is set up when the creator first withdraws.
               <p className="text-3xl font-black">₦0</p>
             )}
           </div>
