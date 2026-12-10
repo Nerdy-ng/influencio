@@ -1,3 +1,4 @@
+import { authorizeAdmin, escapeHtml, safeBrandiorUrl } from './_lib/emailGuards.js'
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const FROM = 'Brandior <support@brandior.africa>'
 
@@ -90,38 +91,28 @@ function buildHtml(title, body, ctaText, ctaUrl) {
 </html>`
 }
 
-const SUPABASE_URL      = process.env.SUPABASE_URL
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY
-
-async function verifySupabaseToken(authHeader) {
-  if (!authHeader?.startsWith('Bearer ')) return false
-  const token = authHeader.slice(7)
-  try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-      headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${token}` },
-    })
-    return res.ok
-  } catch {
-    return false
-  }
-}
-
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', 'https://app.brandior.africa')
-  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-admin-token')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
 
   if (req.method === 'OPTIONS') return res.status(200).end()
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const authed = await verifySupabaseToken(req.headers['authorization'])
-  if (!authed) return res.status(401).json({ error: 'Unauthorized' })
+  // Admin panel only (2026-12-10): any signed-in user could send Brandior-branded email with any content to
+  // any address. No user-facing code calls this endpoint.
+  const raw = req.headers?.['x-admin-token']
+  const authStatus = await authorizeAdmin(Array.isArray(raw) ? raw[0] : raw)
+  if (authStatus !== 200) return res.status(authStatus).json({ error: authStatus === 403 ? 'Admin access required' : authStatus === 503 ? 'Service unavailable' : 'Unauthorized' })
 
   try {
     const { to, subject, title, body, ctaText, ctaUrl } = req.body
     if (!to || !subject || !title || !body) return res.status(400).json({ error: 'Missing fields' })
 
-    const html = buildHtml(title, body, ctaText, ctaUrl)
+    // Text is escaped before it goes into the HTML template; the button only links to Brandior.
+    const link = ctaUrl ? safeBrandiorUrl(ctaUrl) : null
+    if (ctaUrl && !link) return res.status(400).json({ error: 'Links must point to brandior.africa' })
+    const html = buildHtml(escapeHtml(title), escapeHtml(body).replace(/\n/g, '<br/>'), ctaText ? escapeHtml(ctaText) : '', link ? escapeHtml(link) : '')
     const result = await sendEmail(to, subject, html)
     return res.status(200).json(result)
   } catch (err) {
