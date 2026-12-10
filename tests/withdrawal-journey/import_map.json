@@ -1,0 +1,5 @@
+{ "imports": {
+  "WEBLIB": "../../src/lib/withdrawalVerification.js",
+  "../../src/lib/supabase": "./supabase_stub.js",
+  "../../src/lib/supabase.js": "./supabase_stub.js"
+} }
