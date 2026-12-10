@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { Mail, Save, RefreshCw } from "lucide-react";
+import UnsubscribedEmails from "./UnsubscribedEmails";
 
 const EMAIL_TYPES = [
   {
@@ -194,6 +195,8 @@ export default function EmailNotificationsPanel({ showToast, auditLog }) {
           ))}
         </div>
       )}
+
+      <UnsubscribedEmails showToast={showToast} auditLog={auditLog} />
 
       <p className="text-xs text-gray-400">
         Changes take effect immediately — no redeploy needed. Emails that are already in flight are not affected.

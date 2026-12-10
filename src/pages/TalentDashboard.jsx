@@ -22,7 +22,7 @@ import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled } from '../lib/siteSettings'
+import { useFeatureEnabled, isFeatureEnabled, getSupportEmail } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart as RechartsPieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
@@ -4637,6 +4637,12 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       return
     }
 
+    if (!isFeatureEnabled('featureWithdrawals')) {
+      setWithdrawError('Withdrawals are temporarily paused. Please try again later.')
+      setProcessing(false)
+      return
+    }
+
     const { data: prof } = await supabase.from('profiles').select('full_name, handle').eq('id', user.id).maybeSingle()
 
     const { error } = await supabase.from('payout_requests').insert({
@@ -4650,7 +4656,8 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       status:         'pending',
     })
     if (error) {
-      setWithdrawError('Failed to submit request. Please try again.')
+      // withdrawals_paused: the admin Withdrawals switch is off (database trigger, 20261206000100)
+      setWithdrawError(error.message?.includes('withdrawals_paused') ? 'Withdrawals are temporarily paused. Please try again later.' : 'Failed to submit request. Please try again.')
       setProcessing(false)
       return
     }
@@ -6203,7 +6210,7 @@ function PayoutSettingsTab() {
           {[
             { icon: Clock,    label: 'Processing time',    value: '1–3 business days' },
             { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
-            { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
+            { icon: Mail,     label: 'Support',            value: getSupportEmail() },
           ].map(({ icon: Icon, label, value }, i, arr) => (
             <div key={label} className="flex items-center gap-3 px-5 py-3.5"
               style={{ borderBottom: i < arr.length - 1 ? '1px solid #f3eeff' : 'none' }}>

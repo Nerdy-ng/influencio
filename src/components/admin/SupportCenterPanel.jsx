@@ -201,8 +201,8 @@ export default function SupportCenterPanel({ showToast, auditLog }) {
                       <p className="text-sm text-gray-700">{selected.message || selected.body || "No message body"}</p>
                     </div>
                     {msgHistory.filter(m => m.sender !== "admin_note").map(m => (
-                      <div key={m.id} className={`p-3 rounded-xl ${m.sender === "admin" ? "bg-indigo-50 border border-indigo-100 ml-8" : "bg-gray-50 border border-gray-100"}`}>
-                        <p className="text-xs font-semibold text-gray-500 mb-1">{m.sender === "admin" ? "Support Team" : selected.userName}</p>
+                      <div key={m.id} className={`p-3 rounded-xl ${(m.sender === "admin" || m.sender === "staff") ? "bg-indigo-50 border border-indigo-100 ml-8" : "bg-gray-50 border border-gray-100"}`}>
+                        <p className="text-xs font-semibold text-gray-500 mb-1">{(m.sender === "admin" || m.sender === "staff") ? "Support Team" : selected.userName}</p>
                         <p className="text-sm text-gray-700">{m.content}</p>
                       </div>
                     ))}

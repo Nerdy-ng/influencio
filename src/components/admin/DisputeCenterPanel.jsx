@@ -130,10 +130,18 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
     if (!selected || aiLoading) return;
     setAiLoading(true);
     try {
+      // Admin panel session: analyze-dispute authorises the x-admin-token (it has no Supabase login).
       const { data, error } = await supabase.functions.invoke("analyze-dispute", {
         body: { dispute_id: selected.id, force: true },
+        headers: { "x-admin-token": getAdminToken() },
       });
-      if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? "Analysis failed");
+      if (error || !data?.ok) {
+        let code = data?.error;
+        try { code = code || (await error?.context?.json())?.error; } catch { /* ignore */ }
+        throw new Error(code === "ai_disabled"
+          ? "AI dispute analysis is switched off (AI Controls or Feature Switches → AI Features)."
+          : (code ?? error?.message ?? "Analysis failed"));
+      }
       // Update selected in-place with returned AI fields; load() refreshes the list
       setSelected(prev => prev ? {
         ...prev,
@@ -143,7 +151,7 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
       } : null);
       await load();
     } catch (e) {
-      showToast?.(`AI analysis error: ${e.message}`);
+      showToast?.(`AI analysis error: ${e.message}`, "error");
     }
     setAiLoading(false);
   }

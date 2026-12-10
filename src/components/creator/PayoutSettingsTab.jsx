@@ -7,6 +7,7 @@ import {
   Clock, Wallet, Mail, Hash, Eye, EyeOff,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { getSupportEmail } from '../../lib/siteSettings'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
@@ -339,7 +340,7 @@ export default function PayoutSettingsTab() {
           {[
             { icon: Clock,    label: 'Processing time',    value: '1–3 business days' },
             { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
-            { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
+            { icon: Mail,     label: 'Support',            value: getSupportEmail() },
           ].map(({ icon: Icon, label, value }, i, arr) => (
             <div key={label} className="flex items-center gap-3 px-4 sm:px-5 py-3.5"
               style={{ borderBottom: i < arr.length - 1 ? '1px solid #f3eeff' : 'none' }}>

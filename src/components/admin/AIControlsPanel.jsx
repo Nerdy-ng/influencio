@@ -6,17 +6,23 @@ import { Bot, Save, RotateCcw } from "lucide-react";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 
 const AI_TOGGLES = [
-  { key: "ai_dispute_resolution",    label: "AI Dispute Resolution",        desc: "Use AI to suggest resolution outcomes for disputes" },
+  { key: "ai_dispute_resolution",    label: "AI Dispute Resolution",        desc: "Use AI to suggest resolution outcomes for disputes (Dispute Center → Analyze)", built: true, defaultOn: true },
   { key: "ai_recommendations",       label: "AI Creator Recommendations",   desc: "AI-powered creator suggestions for brands" },
-  { key: "ai_campaign_brief",        label: "AI Campaign Brief Assistant",  desc: "Help brands write better campaign briefs" },
-  { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Auto-flag suspicious messages and pitches" },
+  { key: "ai_campaign_brief",        label: "AI Campaign Brief Assistant",  desc: "Brands draft or polish a campaign brief (web \"Help me write this\", app \"Polish with AI\")", built: true, defaultOn: true },
+  { key: "ai_brief_summary",         label: "AI Brief Summary for Creators", desc: "Creators get a 4-point summary of a campaign brief in the app", built: true, defaultOn: true },
+  { key: "ai_spam_detection",        label: "AI Spam Detection",            desc: "Flag suspicious messages and pitches for review (Messaging / Marketplace Moderation). Never hides anything.", built: true, defaultOn: false },
   { key: "ai_content_moderation",    label: "AI Content Moderation",        desc: "Screen bios, portfolios and rate cards automatically" },
   { key: "ai_pitch_quality_score",   label: "AI Pitch Quality Scoring",     desc: "Score creator pitches to help brands decide faster" },
-  { key: "ai_fraud_detection",       label: "AI Fraud Detection",           desc: "Flag suspicious wallet and referral activity" },
+  { key: "ai_fraud_detection",       label: "AI Fraud Detection",           desc: "Daily AI review of suspicious payout and referral activity (Fraud Detection → AI review). Never blocks money.", built: true, defaultOn: false },
   { key: "ai_review_moderation",     label: "AI Review Moderation",         desc: "Auto-hide reviews flagged as abusive" },
 ];
 
-const DEFAULT_SETTINGS = Object.fromEntries(AI_TOGGLES.map(t => [t.key, false]));
+// Only built features are switchable. An unsaved switch uses its defaultOn (the same default the server
+// functions use: _shared/aiControls). The global Feature Switch "AI Features" turns every AI feature off.
+const DEFAULT_SETTINGS = Object.fromEntries(AI_TOGGLES.map(t => [t.key, !!(t.built && t.defaultOn)]));
+const NotBuilt = () => (
+  <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">Not built yet</span>
+);
 DEFAULT_SETTINGS.dispute_prompt_version = "v1";
 DEFAULT_SETTINGS.recommendation_prompt_version = "v1";
 DEFAULT_SETTINGS.spam_sensitivity = "medium";
@@ -42,14 +48,18 @@ export default function AIControlsPanel({ showToast, auditLog }) {
 
   async function save() {
     setSaving(true);
-    const upserts = Object.entries(settings).map(([key, value]) => ({ key, value: String(value), updated_at: new Date().toISOString() }));
-    await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" }).catch(() => {});
+    // Only built features are saved; the others have nothing reading them yet.
+    const upserts = AI_TOGGLES.filter(t => t.built).map(t => ({ key: t.key, value: String(!!settings[t.key]), updated_at: new Date().toISOString() }));
+    upserts.push({ key: "spam_sensitivity", value: ["low", "medium", "high"].includes(settings.spam_sensitivity) ? settings.spam_sensitivity : "medium", updated_at: new Date().toISOString() });
+    const { error } = await adminDb.from("site_settings").upsert(upserts, { onConflict: "key" });
+    setSaving(false);
+    if (error) { showToast("Failed to save AI settings", "error"); return; }
     auditLog?.("update_ai_settings", "ai_controls", null, "AI Controls");
     showToast("AI settings saved");
-    setSaving(false);
   }
 
   function toggle(key) {
+    if (!AI_TOGGLES.find(t => t.key === key)?.built) return;
     setSettings(prev => ({ ...prev, [key]: !prev[key] }));
   }
 
@@ -77,11 +87,11 @@ export default function AIControlsPanel({ showToast, auditLog }) {
           {AI_TOGGLES.map(t => (
             <div key={t.key} className="flex items-center justify-between py-4 gap-4">
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-800">{t.label}</p>
+                <p className="text-sm font-semibold text-gray-800 flex items-center gap-2">{t.label}{!t.built && <NotBuilt />}</p>
                 <p className="text-xs text-gray-500 mt-0.5">{t.desc}</p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                <input type="checkbox" checked={!!settings[t.key]} onChange={() => toggle(t.key)} className="sr-only peer" />
+              <label className={`relative inline-flex items-center flex-shrink-0 ${t.built ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}>
+                <input type="checkbox" checked={!!t.built && !!settings[t.key]} disabled={!t.built} onChange={() => toggle(t.key)} className="sr-only peer" />
                 <div className="w-11 h-6 bg-gray-200 peer-checked:bg-indigo-500 rounded-full transition-colors relative">
                   <div className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${settings[t.key] ? "translate-x-5" : ""}`} />
                 </div>
@@ -93,8 +103,8 @@ export default function AIControlsPanel({ showToast, auditLog }) {
 
       {/* Prompt versioning */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-        <p className="text-sm font-bold text-gray-700 mb-4">Prompt Versioning</p>
-        <div className="grid grid-cols-2 gap-4">
+        <p className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">Prompt Versioning <NotBuilt /></p>
+        <div className="grid grid-cols-2 gap-4 opacity-40 pointer-events-none" aria-disabled="true">
           <div>
             <label className="text-xs font-semibold text-gray-500 mb-1 block">Dispute Resolution Prompt Version</label>
             <select value={settings.dispute_prompt_version || "v1"} onChange={e => setSettings(s => ({ ...s, dispute_prompt_version: e.target.value }))}
@@ -118,7 +128,7 @@ export default function AIControlsPanel({ showToast, auditLog }) {
 
       {/* Spam sensitivity */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-        <p className="text-sm font-bold text-gray-700 mb-4">Spam Detection Sensitivity</p>
+        <p className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">Spam Detection Sensitivity</p>
         <div className="flex gap-3">
           {["low", "medium", "high"].map(level => (
             <button key={level} onClick={() => setSettings(s => ({ ...s, spam_sensitivity: level }))}

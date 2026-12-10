@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { getSupportEmail } from '../lib/siteSettings'
 
 const LEGAL = [
   { label: 'Terms & Conditions',   to: '/terms'           },
@@ -30,7 +31,7 @@ export default function AppFooter() {
             </Link>
           ))}
           <a
-            href="mailto:support@brandior.africa"
+            href={`mailto:${getSupportEmail()}`}
             className="transition-colors hover:text-brand-purple"
             style={{ color: 'rgba(15,0,32,0.4)' }}
           >
