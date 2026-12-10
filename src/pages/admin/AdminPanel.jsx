@@ -2861,6 +2861,7 @@ export default function AdminPanel() {
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },
+    { id: 'featureVerificationBadge', label: 'Show Verification Badge', desc: 'Show the green verified tick (IdentifyOrg + BVN/NIN). Display only — verification works the same either way.', category: 'Trust', color: '#16a34a' },
   ]
   const FEATURE_CATEGORIES = [...new Set(FEATURE_DEFS.map(f => f.category))]
 

@@ -23,7 +23,8 @@ export const ALGO_DEFAULTS = {
   // 'score'      = rank by the weighted score only
   ranking_mode: 'completion',
   completion_items: { ...ALL_COMPLETION_ITEMS },
-  weights: { rating: 35, tier: 30, verified: 15, spark: 12, activity: 8 },
+  // Verification is not a ranking signal (decided 2026-12-10). Previous 35/30/15/12/8 rescaled without it.
+  weights: { rating: 41, tier: 35, spark: 14, activity: 10 },
   activity_window_days: 90,
   newcomer_boost_enabled: false,
   newcomer_boost_days: 90,
@@ -47,12 +48,22 @@ const TIER_NORM = {
 
 export function validateWeights(w) {
   if (!w || typeof w !== 'object') return false
-  const keys = ['rating', 'tier', 'verified', 'spark', 'activity']
+  const keys = ['rating', 'tier', 'spark', 'activity']
   for (const k of keys) {
     if (!Number.isFinite(Number(w[k])) || Number(w[k]) < 0) return false
   }
   const total = keys.reduce((s, k) => s + Number(w[k]), 0)
   return Math.abs(total - 100) < 0.5
+}
+
+// Saved configs from before 2026-12-10 include a 'verified' weight (the five summed to 100). Drop it and
+// rescale the other four to 100 so their proportions are kept.
+function withoutVerified(w) {
+  if (!w || typeof w !== 'object' || w.verified === undefined) return w
+  const keys = ['rating', 'tier', 'spark', 'activity']
+  const total = keys.reduce((s, k) => s + (Number(w[k]) || 0), 0)
+  if (!(total > 0)) return w
+  return Object.fromEntries(keys.map(k => [k, Math.round(((Number(w[k]) || 0) / total) * 1000) / 10]))
 }
 
 export function parseAlgoConfig(raw) {
@@ -61,14 +72,13 @@ export function parseAlgoConfig(raw) {
     ranking_mode:     raw.ranking_mode === 'score' ? 'score' : 'completion',
     completion_items: parseCompletionItems(raw.completion_items),
   }
-  if (!validateWeights(raw.weights)) return { ...ALGO_DEFAULTS, ...ranking }
-  const w = raw.weights
+  const w = withoutVerified(raw.weights)
+  if (!validateWeights(w)) return { ...ALGO_DEFAULTS, ...ranking }
   return {
     ...ranking,
     weights: {
       rating:   Number(w.rating),
       tier:     Number(w.tier),
-      verified: Number(w.verified),
       spark:    Number(w.spark),
       activity: Number(w.activity),
     },
@@ -81,7 +91,7 @@ export function parseAlgoConfig(raw) {
 
 // creator shape expected:
 //   avgRating (0-5), tier (null|'spark'|'rising'|'pro'|'champion'),
-//   identityVerified (bool), sparkEarned (bool),
+//   sparkEarned (bool),   (verification is deliberately NOT a ranking signal)
 //   updatedAt (ISO string|null), createdAt (ISO string|null)
 export function calcScore(creator, config) {
   const cfg = config || ALGO_DEFAULTS
@@ -89,7 +99,6 @@ export function calcScore(creator, config) {
 
   const rating_norm   = Math.min(1, Math.max(0, (Number(creator.avgRating) || 0) / 5))
   const tier_norm     = TIER_NORM[creator.tier] ?? 0
-  const verified_norm = creator.identityVerified ? 1 : 0
   const spark_norm    = creator.sparkEarned ? 1 : 0
 
   let activity_norm = 0
@@ -101,7 +110,6 @@ export function calcScore(creator, config) {
   let score =
     rating_norm   * ((w.rating   || 0) / 100) +
     tier_norm     * ((w.tier     || 0) / 100) +
-    verified_norm * ((w.verified || 0) / 100) +
     spark_norm    * ((w.spark    || 0) / 100) +
     activity_norm * ((w.activity || 0) / 100)
 
