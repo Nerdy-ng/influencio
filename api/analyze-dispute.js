@@ -5,7 +5,7 @@ const SUPABASE_SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY
 const ANTHROPIC_API_KEY     = process.env.ANTHROPIC_API_KEY
 const ANTHROPIC_MODEL       = 'claude-sonnet-4-6'
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+// Created per request, only after the admin check passes (creating it at load crashed the function when unconfigured).
 
 function fmtMessages(messages) {
   if (!messages?.length) return '(no messages exchanged)'
@@ -149,6 +149,8 @@ export default async function handler(req, res) {
   if (authStatus !== 200) {
     return res.status(authStatus).json({ error: authStatus === 403 ? 'Admin access required' : authStatus === 503 ? 'Service unavailable' : 'Admin session required' })
   }
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return res.status(503).json({ error: 'Service unavailable' })
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
   try {
     const { disputeId } = req.body
