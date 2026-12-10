@@ -103,13 +103,52 @@ async function callClaude(prompt) {
   return JSON.parse(jsonMatch[0])
 }
 
+// ── Admin-only (2026-12-10 exposure audit) ─────────────────────────────────────────────────────────────
+// This endpoint reads a dispute, its collab and the parties' messages with the service role and sends them to
+// the AI. It used to accept anyone. It now requires the admin panel's session token (x-admin-token), validated
+// by the existing `admin-validate-session` Edge Function — the same check as api/admin-ops-docs.js — with the
+// roles the `analyze-dispute` Edge Function allows. Fails closed if the validator is unreachable.
+// (The admin panel itself calls the `analyze-dispute` Edge Function, which is already admin-only.)
+const DISPUTE_ROLES = new Set(['admin', 'manager', 'super admin', 'superadmin'])
+const VALIDATE_TIMEOUT_MS = 6000
+
+export async function authorizeAdmin(token, { fetchImpl = fetch, env = process.env } = {}) {
+  if (typeof token !== 'string' || token.length < 8 || token.length > 512) return 401
+  const url = env.SUPABASE_URL, key = env.SUPABASE_ANON_KEY
+  if (!url || !key) return 503
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), VALIDATE_TIMEOUT_MS)
+  try {
+    const r = await fetchImpl(`${url}/functions/v1/admin-validate-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ token }),
+      signal: ctrl.signal,
+    })
+    const data = await r.json().catch(() => ({}))
+    if (!r.ok || !data || data.ok !== true) return 401
+    const role = typeof data.role === 'string' ? data.role.toLowerCase().trim() : ''
+    return DISPUTE_ROLES.has(role) ? 200 : 403
+  } catch {
+    return 503
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Headers', 'content-type')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, x-admin-token')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
 
   if (req.method === 'OPTIONS') return res.status(200).end()
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+
+  const raw = req.headers?.['x-admin-token']
+  const authStatus = await authorizeAdmin(Array.isArray(raw) ? raw[0] : raw)
+  if (authStatus !== 200) {
+    return res.status(authStatus).json({ error: authStatus === 403 ? 'Admin access required' : authStatus === 503 ? 'Service unavailable' : 'Admin session required' })
+  }
 
   try {
     const { disputeId } = req.body
