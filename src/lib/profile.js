@@ -5,6 +5,19 @@ import { supabase } from './supabase'
  * Use this everywhere instead of supabase.from('profiles').update().
  * (Signed-in user's OWN row only. Admin panels must use adminUpdateProfile in lib/adminDb.)
  */
+/**
+ * Save the signed-in user's OWN row with UPDATE (insert only if no row exists yet). Use this whenever the fields
+ * include owner-only columns (website, pricing, first/last name, …): an upsert needs SELECT on every column it
+ * writes, and owner-only columns aren't selectable by clients.
+ */
+export async function updateOwnProfile(userId, fields) {
+  const upd = await supabase.from('profiles').update(fields).eq('id', userId).select('id')
+  if (upd.error) return { error: upd.error }
+  if ((upd.data ?? []).length > 0) return { error: null }
+  const ins = await supabase.from('profiles').insert({ ...fields, id: userId })
+  return { error: ins.error ?? null }
+}
+
 export async function saveProfile(userId, fields) {
   return supabase.from('profiles').upsert({ id: userId, ...fields }, { onConflict: 'id' })
 }
