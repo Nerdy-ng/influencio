@@ -22,7 +22,7 @@ import { useFeatureEnabled } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
-import { saveProfile, getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
+import { saveProfile, getMyFullProfile, getMyPrivateProfile, updateOwnProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
@@ -2954,13 +2954,13 @@ function SettingsTab() {
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
     if (user) {
-      await supabase.from('profiles').upsert({
-        id:           user.id,
+      // update (not upsert): website is owner-only, and an upsert needs SELECT on every column it writes
+      await updateOwnProfile(user.id, {
         company_name: form.companyName.trim(),
         owner_name:   form.ownerName.trim(),
         industry:     form.industry,
         website:      form.website.trim(),
-      }, { onConflict: 'id' })
+      })
     }
     setSaving(false)
     setSaved(true)
