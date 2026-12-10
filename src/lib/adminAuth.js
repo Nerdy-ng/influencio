@@ -63,16 +63,23 @@ export async function callAdminFn(name, body) {
 
 // ── Security event logger ─────────────────────────────────────────────────────
 
+// Recorded by the database function log_admin_security_event (2026-12-10): it only accepts a live admin session
+// token, takes the admin's identity from the server and never stores the token. (Direct inserts into
+// admin_security_events used to be open to anyone, so the log could be forged.) adminData is kept for callers.
 export async function logSecurityEvent(eventType, adminData = {}, metadata = {}) {
-  const sessionId = localStorage.getItem(SESSION_KEY)
-  await dbInsert('admin_security_events', {
-    event_type:  eventType,
-    admin_email: adminData.email || null,
-    admin_name:  adminData.name  || null,
-    admin_role:  adminData.role  || null,
-    session_id:  sessionId       || null,
-    metadata:    metadata,
-  })
+  const token = localStorage.getItem('brandiór_admin_token')
+  if (!token) return
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/rpc/log_admin_security_event`, {
+      method: 'POST',
+      headers: {
+        'Content-Type':  'application/json',
+        'apikey':        SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify({ p_token: token, p_event_type: eventType, p_metadata: metadata || {} }),
+    })
+  } catch { /* logging must never block sign-in / sign-out */ }
 }
 
 // ── Session registration (called once after login) ────────────────────────────
