@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { useAdminWriteFailures } from "../../lib/useAdminWriteFailures";
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
 
@@ -186,7 +187,9 @@ export default function StaffPanel() {
     }
   }
 
+  const suppressSuccess = useAdminWriteFailures(setToast);
   const showToast = (message, type = "success") => {
+    if (suppressSuccess(type)) return; // a write just failed; don't cover its error with "success"
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
