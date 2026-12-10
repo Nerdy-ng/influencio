@@ -207,7 +207,7 @@ export default function TransactionsTab() {
             ) : rubiesBalance !== null ? (
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
-              <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Your wallet is set up when you make your first withdrawal</p>
+              <p className="text-3xl font-black">₦0</p>
             )}
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
           </div>
