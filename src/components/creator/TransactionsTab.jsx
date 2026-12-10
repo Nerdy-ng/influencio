@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useVerificationUnlocked, VERIFICATION_LOCKED_TEXT } from '../../lib/verificationAccess'
+import { requestWithdrawal, notEligibleMessage } from '../../lib/withdrawalVerification'
+import WithdrawalVerification from './WithdrawalVerification'
 import PromoCodeRedeemer from '../PromoCodeRedeemer'
 import {
-  ShieldCheck, Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
-  CreditCard, CheckCircle, Loader2, X, Clock, ChevronRight,
+  Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
+  CreditCard, CheckCircle, Loader2, X, Clock, AlertTriangle,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
 import { attachBrandCompanyNames } from '../../lib/brandNames'
@@ -34,7 +34,6 @@ const TX_STATUS = {
 }
 
 export default function TransactionsTab() {
-  const navigate = useNavigate()
   const [showWithdraw, setShowWithdraw] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawStep, setWithdrawStep] = useState('account')
@@ -50,8 +49,9 @@ export default function TransactionsTab() {
   const [payoutAccounts, setPayoutAccounts] = useState([])
   const [selectedAccountId, setSelectedAccountId] = useState(null)
   const [identityVerified, setIdentityVerified] = useState(null)
-
-  const hasRubies = rubiesBalance !== null
+  // Withdrawal journey: Withdraw → request_withdrawal() decides (server-side) what happens next.
+  const [gate, setGate] = useState(null)          // null | result of request_withdrawal() | { state: 'no_wallet' | 'min' }
+  const [gateBusy, setGateBusy] = useState(false)
 
   function isAccountRestricted(acc) {
     if (!acc.added_at) return false
@@ -156,6 +156,29 @@ export default function TransactionsTab() {
     setWithdrawStep('success')
   }
 
+  // The ONLY place identity verification can start: the creator pressed Withdraw. The server records the
+  // request and decides — no earnings ready → explain; ready but unverified → verify here; verified → withdraw.
+  async function startWithdraw() {
+    if (gateBusy) return
+    setGateBusy(true)
+    const res = await requestWithdrawal()
+    setGateBusy(false)
+    if (res.state === 'verified') { setIdentityVerified(true); await openWithdrawForm(); return }
+    setGate(res)
+  }
+
+  async function openWithdrawForm() {
+    let balance = rubiesBalance
+    if (balance === null) {   // the wallet may have just been opened during verification
+      const { data: rb } = await supabase.functions.invoke('rubies-balance')
+      if (rb?.ok) { balance = rb.balance; setRubiesBalance(rb.balance) }
+    }
+    if (balance === null) { setGate({ state: 'no_wallet' }); return }
+    if (balance < 5000) { setGate({ state: 'min' }); return }
+    setGate(null)
+    setShowWithdraw(true)
+  }
+
   function resetWithdraw() {
     setShowWithdraw(false)
     setWithdrawStep('account')
@@ -164,9 +187,6 @@ export default function TransactionsTab() {
   }
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
-  const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const verificationUnlocked = useVerificationUnlocked()   // verification opens after the first completed collab
-  const showKycPrompt = hasReleasedEarning && identityVerified === false && verificationUnlocked === true
 
   return (
     <div className="space-y-5">
@@ -176,25 +196,6 @@ export default function TransactionsTab() {
         <h2 className="text-xl font-black" style={{ color: '#4c1d95' }}>Transactions</h2>
         <p className="text-sm mt-0.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Track your earnings, wallet balance and payouts</p>
       </div>
-
-      {showKycPrompt && (
-        <div className="rounded-2xl p-5 flex items-start gap-4" style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fef3c7' }}>
-            <ShieldCheck className="w-5 h-5" style={{ color: '#d97706' }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to access your earnings</p>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
-              You have earnings ready, but identity verification is required before you can withdraw. This is a one-time security check — it takes under two minutes.
-            </p>
-            <button onClick={() => navigate('/creator/payout-settings')}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-              style={{ backgroundColor: '#d97706' }}>
-              <ShieldCheck className="w-3.5 h-3.5" /> Complete Verification
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Wallet Balance */}
       <div className="rounded-2xl p-5 text-white" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)' }}>
@@ -206,17 +207,7 @@ export default function TransactionsTab() {
             ) : rubiesBalance !== null ? (
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                {verificationUnlocked === false ? (
-                  <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Your wallet opens after your first completed collab</p>
-                ) : (<>
-                <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Complete KYC to activate wallet</p>
-                <button type="button" onClick={() => navigate('/creator/payout-settings')}
-                  className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full bg-white transition-opacity hover:opacity-90" style={{ color: '#4c1d95' }}>
-                  Verify now <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-                </>)}
-              </div>
+              <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Your wallet is set up when you make your first withdrawal</p>
             )}
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
           </div>
@@ -286,10 +277,10 @@ export default function TransactionsTab() {
               {availableTotal >= 5000 ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Processed within 24h` : `You need at least ₦5,000 available to withdraw`}
             </p>
           </div>
-          <button onClick={() => setShowWithdraw(true)} disabled={availableTotal < 5000 || !identityVerified || !hasRubies}
+          <button onClick={startWithdraw} disabled={gateBusy}
             className="flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-40"
             style={{ backgroundColor: '#22c55e' }}>
-            <ArrowUpRight className="w-4 h-4" /> Withdraw
+            {gateBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUpRight className="w-4 h-4" />} Withdraw
           </button>
         </div>
         <div className="flex flex-wrap gap-2 mt-4">
@@ -366,6 +357,36 @@ export default function TransactionsTab() {
           })}
         </div>
       </div>
+
+      {/* Withdrawal journey: eligibility answer / identity verification (server-decided) */}
+      {gate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          onClick={() => setGate(null)}>
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white shadow-2xl p-6" style={{ border: '1px solid #e9d5ff' }}
+            onClick={e => e.stopPropagation()}>
+            {gate.state === 'verification_required' ? (
+              <WithdrawalVerification request={gate} onVerified={openWithdrawForm} onClose={() => setGate(null)} />
+            ) : (
+              <div className="text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto" style={{ backgroundColor: '#f5f3ff' }}>
+                  {gate.state === 'not_eligible' ? <Clock className="w-6 h-6" style={{ color: purple }} /> : <AlertTriangle className="w-6 h-6" style={{ color: '#d97706' }} />}
+                </div>
+                <p className="font-black text-lg" style={{ color: '#0F0020' }}>
+                  {gate.state === 'not_eligible' ? 'Nothing to withdraw yet' : gate.state === 'min' ? 'Below the minimum' : 'Withdrawal unavailable'}
+                </p>
+                <p className="text-sm text-brand-dark/60 leading-relaxed">
+                  {gate.state === 'not_eligible' ? notEligibleMessage(gate)
+                    : gate.state === 'restricted' ? 'Withdrawals are paused on your account. Please contact support.'
+                    : gate.state === 'min' ? 'You need at least ₦5,000 available to withdraw.'
+                    : gate.state === 'no_wallet' ? "We couldn't open your wallet yet. Please try again shortly or contact support."
+                    : 'We could not check your withdrawal right now. Please try again.'}
+                </p>
+                <button onClick={() => setGate(null)} className="px-6 py-2.5 rounded-full text-sm font-bold text-white" style={{ backgroundColor: darkPurple }}>OK</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Withdraw Modal */}
       {showWithdraw && (

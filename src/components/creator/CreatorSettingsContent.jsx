@@ -1091,14 +1091,14 @@ export default function CreatorSettingsContent() {
             {nameMsg && <p className="text-[11px] mt-2 font-medium" style={{ color: '#dc2626' }}>{nameMsg}</p>}
           </div>
 
-          {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+          {/* Wallet → Payout Settings (bank accounts; identity verification happens only when withdrawing) */}
           <Link to="/creator/payout-settings"
             className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
             style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
             <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
               <Wallet className="w-4 h-4" style={{ color: darkPurple }} />
             </span>
-            <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">{profile.walletReady ? 'Wallet & payouts' : 'Set up wallet'}</span>
+            <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">Wallet & payouts</span>
             <ChevronRight className="w-4 h-4 flex-shrink-0 text-brand-dark/30" />
           </Link>
 

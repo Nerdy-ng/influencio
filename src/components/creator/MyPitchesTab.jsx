@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Zap, MessageCircle, CheckCircle, Clock, Send,
-  Plus, Wallet, CreditCard, Shield, Loader2,
+  Plus, Wallet, CreditCard, Loader2,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { useVerificationUnlocked, VERIFICATION_LOCKED_TEXT } from '../../lib/verificationAccess'
+import { getWithdrawalVerificationStatus } from '../../lib/withdrawalVerification'
 import { openRubiesCheckout, checkoutOutcome } from '../../lib/rubiesCheckout'
 import { getMyPrivateProfile } from '../../lib/profile'
 import { attachBrandCompanyNames } from '../../lib/brandNames'
@@ -49,7 +49,6 @@ const PITCH_TABS = [
 ]
 
 export default function MyPitchesTab() {
-  const verificationUnlocked = useVerificationUnlocked()   // verification opens after the first completed collab
   const navigate = useNavigate()
   const [tab, setTab]             = useState(0)
   const [pitches, setPitches]     = useState([])
@@ -62,7 +61,8 @@ export default function MyPitchesTab() {
   const [extraPitches, setExtraPitches] = useState(0)
   const [walletBal, setWalletBal]       = useState(0)
   const [hasRubies, setHasRubies]       = useState(false)
-  const [kycVerified, setKycVerified]   = useState(false)
+  // Pitch packs are card-only until the creator has completed withdrawal verification (read-only status check).
+  const [walletPayAllowed, setWalletPayAllowed] = useState(false)
   const [balLoading, setBalLoading]     = useState(true)
 
   const [buyOpen, setBuyOpen]               = useState(false)
@@ -89,8 +89,9 @@ export default function MyPitchesTab() {
     }
     setExtraPitches(profileRes.data?.extra_pitches ?? 0)
     setMonthCount(countRes.count ?? 0)
-    setKycVerified(!!profileRes.data?.kyc_verified)
-    const hasWallet = !!profileRes.data?.rubies_account_number
+    const status = await getWithdrawalVerificationStatus()
+    const hasWallet = !!profileRes.data?.rubies_account_number && status?.verified === true
+    setWalletPayAllowed(hasWallet)
     setHasRubies(hasWallet)
     if (hasWallet) {
       try {
@@ -412,33 +413,7 @@ export default function MyPitchesTab() {
 
             <div className="w-9 h-1 rounded-full mx-auto mb-5 sm:hidden" style={{ backgroundColor: '#e9d5ff' }} />
 
-            {!kycVerified ? (
-              <>
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#fef3c718' }}>
-                  <Shield className="w-6 h-6" style={{ color: '#d97706' }} />
-                </div>
-                <h3 className="text-lg font-black mb-1" style={{ color: '#0F0020' }}>{verificationUnlocked === false ? 'Not available yet' : 'Verification Required'}</h3>
-                <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.5)', lineHeight: 1.6 }}>
-                  {verificationUnlocked === false
-                    ? 'Pitch credits need a verified wallet. ' + VERIFICATION_LOCKED_TEXT
-                    : 'You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.'}
-                </p>
-                {verificationUnlocked !== false && (
-                <button
-                  onClick={() => { setBuyOpen(false); navigate('/creator/payout-settings') }}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3"
-                  style={{ backgroundColor: purple }}>
-                  <Shield className="w-4 h-4" /> Complete Verification
-                </button>
-                )}
-                <button
-                  onClick={() => setBuyOpen(false)}
-                  className="w-full py-3 rounded-2xl text-sm font-semibold"
-                  style={{ color: 'rgba(15,0,32,0.4)' }}>
-                  Later
-                </button>
-              </>
-            ) : (
+            {(
               <>
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: `${purple}18` }}>
                   <Send className="w-6 h-6" style={{ color: purple }} />
@@ -458,7 +433,8 @@ export default function MyPitchesTab() {
                   <span className="text-xl font-black" style={{ color: purple }}>₦{packPrice.toLocaleString()}</span>
                 </div>
 
-                {/* Wallet balance row */}
+                {/* Wallet balance row (wallet payment only after withdrawal verification) */}
+                {walletPayAllowed ? (
                 <div className="flex items-center gap-2 mb-5">
                   <Wallet className="w-4 h-4" style={{ color: 'rgba(15,0,32,0.4)' }} />
                   <span className="text-xs" style={{ color: 'rgba(15,0,32,0.5)' }}>
@@ -468,20 +444,25 @@ export default function MyPitchesTab() {
                     </span>
                   </span>
                 </div>
+                ) : (
+                <p className="text-xs mb-5" style={{ color: 'rgba(15,0,32,0.5)', lineHeight: 1.6 }}>
+                  Pay by card. Wallet payment becomes available after you verify your identity for your first withdrawal.
+                </p>
+                )}
 
                 {buyError && (
                   <p className="text-xs text-red-600 bg-red-50 rounded-xl px-3 py-2 mb-4">{buyError}</p>
                 )}
 
                 {/* Pay from Wallet */}
-                <button
+                {walletPayAllowed && <button
                   onClick={handleBuyWallet}
                   disabled={buying || buyingCard || !hasRubies || walletBal < packPrice}
                   className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3 transition-opacity"
                   style={{ backgroundColor: purple, opacity: (buying || buyingCard || !hasRubies || walletBal < packPrice) ? 0.4 : 1 }}>
                   {buying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wallet className="w-4 h-4" />}
                   {buying ? 'Processing…' : 'Pay from Wallet'}
-                </button>
+                </button>}
 
                 {/* Pay by Card */}
                 <button
