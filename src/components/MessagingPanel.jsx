@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
+import { attachBrandCompanyNames } from '../lib/brandNames'
 import { useChatFileUrl } from '../lib/chatFiles'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
@@ -415,20 +416,21 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       .not('last_message', 'is', null)
       .order('last_message_at', { ascending: false })
     if (!error && data) {
-      // For creator-side views: resolve brand owner name from profiles so creators
-      // see the brand owner's full_name rather than the denormalized company_name.
+      // For creator-side views: show the brand owner's name (profiles.full_name); the company name only once the
+      // brand has paid this creator (lib/brandNames). Never the denormalized conversations.brand_name.
       if (userType !== 'brand') {
         const brandIds = [...new Set(data.map(c => c.brand_id).filter(Boolean))]
         if (brandIds.length > 0) {
           const { data: brandProfiles } = await supabase
             .from('profiles')
-            .select('id, full_name, company_name')
+            .select('id, full_name')
             .in('id', brandIds)
           if (brandProfiles) {
+            await attachBrandCompanyNames(brandProfiles)
             const ownerNameMap = Object.fromEntries(
-              brandProfiles.map(p => [p.id, p.full_name || p.company_name || null])
+              brandProfiles.map(p => [p.id, p.company_name || p.full_name || null])
             )
-            setConversations(data.map(c => mapConv({ ...c, brand_name: ownerNameMap[c.brand_id] ?? c.brand_name })))
+            setConversations(data.map(c => mapConv({ ...c, brand_name: ownerNameMap[c.brand_id] ?? 'Brand' })))
             return
           }
         }

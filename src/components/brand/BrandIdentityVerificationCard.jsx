@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ShieldCheck, Loader2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { getMyPrivateProfile } from '../../lib/profile'
 import SecretNumberInput from '../creator/SecretNumberInput'
 
 const darkPurple = '#4c1d95'
@@ -24,7 +25,8 @@ export default function BrandIdentityVerificationCard({ onVerified }) {
     ;(async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { setLoaded(true); return }
-      const { data } = await supabase.from('profiles').select('identity_verified').eq('id', user.id).maybeSingle()
+      // identity_verified is owner-only: read via get_my_private_profile()
+      const { data } = await getMyPrivateProfile()
       setVerified(!!data?.identity_verified)
       setLoaded(true)
     })()

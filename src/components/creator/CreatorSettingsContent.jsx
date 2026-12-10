@@ -430,7 +430,7 @@ export default function CreatorSettingsContent() {
         pricing:          m.pricing ? { ...m.pricing, rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' })) } : p.pricing,
         socials:          m.socials || p.socials,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, handle, portfolio, avatar_url, creator_avatar_url, tier, identity_verified, available_for_hire, gender, languages').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, handle, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire, gender, languages').eq('id', user.id).single()
       // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
       // is only a fallback when the profile name is empty — so saving settings never copies
       // the Google name over the creator's chosen name.
@@ -447,7 +447,7 @@ export default function CreatorSettingsContent() {
           portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
           avatar:    profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier:      profileRow.tier || null,
-          walletReady: !!profileRow.identity_verified,
+          walletReady: !!priv?.identity_verified,   // KYC status is owner-only (get_my_private_profile)
           // the live profile link (profiles.handle) wins over the copy in account metadata, which can be stale
           handle:    profileRow.handle ?? '',
           // the profile's live value wins over the copy in account metadata (which can be stale)

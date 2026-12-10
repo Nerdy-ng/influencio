@@ -7,6 +7,7 @@ import {
 import { supabase } from '../../lib/supabase'
 import { openRubiesCheckout, checkoutOutcome } from '../../lib/rubiesCheckout'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { attachBrandCompanyNames } from '../../lib/brandNames'
 
 const pink   = '#F72585'
 const purple = '#7c3aed'
@@ -123,9 +124,10 @@ export default function MyPitchesTab() {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, company_name, owner_name')
+            .select('id, full_name')
             .in('id', brandIds)
-          if (brands) brandMap = Object.fromEntries(brands.map(b => [b.id, b]))
+          // company name only once the brand has paid this creator (lib/brandNames)
+          if (brands) { await attachBrandCompanyNames(brands); brandMap = Object.fromEntries(brands.map(b => [b.id, b])) }
         }
         jobMap = Object.fromEntries(jobs.map(j => [j.id, { ...j, _brand: brandMap[j.brand_id] ?? {} }]))
       }
@@ -134,7 +136,7 @@ export default function MyPitchesTab() {
     setPitches(apps.map(a => {
       const job   = jobMap[a.job_id] ?? {}
       const brand = job._brand ?? {}
-      const bname = brand.company_name || brand.owner_name || 'Brand'
+      const bname = brand.company_name || brand.full_name || 'Brand'
       return {
         id: a.id, job_id: a.job_id,
         brand: bname,

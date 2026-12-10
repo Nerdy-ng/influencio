@@ -822,9 +822,10 @@ export default function BrandDashboard() {
     // Check server-authoritative capability — not user_metadata
     const { data: profile } = await supabase
       .from('profiles')
-      .select('has_creator_access, full_name, company_name')
+      .select('has_creator_access, full_name')
       .eq('id', user.id)
       .single()
+    const { data: priv } = await getMyPrivateProfile()   // company_name is owner-only
     if (profile?.has_creator_access) {
       // Already has creator capability — just switch workspace via EF
       const { error } = await supabase.functions.invoke('sync-workspace', { body: { workspace: 'creator' } })
@@ -836,7 +837,7 @@ export default function BrandDashboard() {
       return
     }
     setCsProfileId(user.id)
-    const suggested = (profile?.full_name || profile?.company_name || '')
+    const suggested = (profile?.full_name || priv?.company_name || '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, '_').slice(0, 24)
     setCsUsername(suggested)
     setCsUsernameStatus('idle')
@@ -2496,8 +2497,11 @@ function WalletTab() {
       if (!user) { setLoading(false); return }
       setUserId(user.id)
       await reload(user.id)
-      const { data: prof } = await supabase.from('profiles').select('full_name, company_name, role').eq('id', user.id).maybeSingle()
-      setUserProfile(prof)
+      const [{ data: prof }, { data: priv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
+        getMyPrivateProfile(),   // company_name is owner-only
+      ])
+      setUserProfile(prof ? { ...prof, company_name: priv?.company_name ?? null } : prof)
       setLoading(false)
     })()
   }, [])
@@ -2931,12 +2935,13 @@ function SettingsTab() {
             creators: new Set(data.map(c => c.creator_id)).size,
           })
         })
-      // Public fields from the table; own website (owner-only) via get_my_private_profile()
+      // Public fields from the table; owner-only ones (website, company / owner name) via get_my_private_profile()
       const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
-        supabase.from('profiles').select('company_name, owner_name, industry, full_name').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('industry, full_name').eq('id', user.id).maybeSingle(),
         getMyPrivateProfile(),
       ])
-      const profile = profilePub ? { ...profilePub, website: profilePriv?.website ?? null } : null
+      const profile = profilePub ? { ...profilePub, website: profilePriv?.website ?? null,
+        company_name: profilePriv?.company_name ?? null, owner_name: profilePriv?.owner_name ?? null } : null
       const meta = user.user_metadata || {}
       setForm({
         companyName: profile?.company_name || meta.brand_name || meta.full_name || '',
@@ -2956,6 +2961,8 @@ function SettingsTab() {
     if (user) {
       // update (not upsert): website is owner-only, and an upsert needs SELECT on every column it writes
       await updateOwnProfile(user.id, {
+        // public name of a brand = the owner's name; company / owner name themselves are private
+        ...(form.ownerName.trim() ? { full_name: form.ownerName.trim() } : {}),
         company_name: form.companyName.trim(),
         owner_name:   form.ownerName.trim(),
         industry:     form.industry,

@@ -36,7 +36,7 @@ function initialsOf(name) {
 async function loadFeaturedCreators() {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, handle, location, niches, identity_verified, total_followers, avg_engagement, featured_video, portfolio_hidden')
+    .select('id, full_name, handle, location, niches, verified_tick, total_followers, avg_engagement, featured_video, portfolio_hidden')
     .eq('has_creator_access', true)
     .not('featured_video', 'is', null)
     .order('updated_at', { ascending: false })
@@ -56,7 +56,7 @@ async function loadFeaturedCreators() {
         location: p.location || '',
         followers: formatCount(p.total_followers),
         engagement,
-        verified: !!p.identity_verified,
+        verified: !!p.verified_tick,
         initials: initialsOf(p.full_name),
         accent: ACCENTS[i % ACCENTS.length],
         videoId,
