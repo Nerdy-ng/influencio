@@ -8,6 +8,7 @@ import {
   X, SlidersHorizontal, ChevronDown,
   Lock, BadgeCheck, Play, Users,
 } from 'lucide-react'
+import VerificationTick from '../components/VerificationTick'
 import { useFavorites } from '../hooks/useFavorites'
 import Navbar from '../components/Navbar'
 import { useCreatorSearch, PAGE_SIZE } from '../hooks/useCreatorSearch'
@@ -234,7 +235,8 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1 mb-0.5">
               <p className="font-black text-sm truncate leading-snug" style={{ color: '#0F0020' }}>{talent.name}</p>
-              {(talent.identifyorgVerified || talent.completedCampaigns >= 10) && (
+              <VerificationTick verified={talent.identifyorgVerified} size={12} />
+              {talent.completedCampaigns >= 10 && (
                 <span className="w-3.5 h-3.5 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: purple }}>
                   <BadgeCheck className="w-2 h-2 text-white" strokeWidth={3} />
                 </span>

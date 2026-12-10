@@ -16,6 +16,7 @@ import {
   BadgeCheck, ThumbsUp, MessageSquare, TrendingUp,
   Send, X, ChevronDown,
 } from 'lucide-react'
+import VerificationTick from '../components/VerificationTick'
 import { useFavorites } from '../hooks/useFavorites'
 import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
@@ -432,8 +433,7 @@ function QuickStats({ talent: c }) {
 
   // Derive response rate: champion = 98%, rising/pro = 95%, otherwise 90%
   const responseRate = c.tier === 'champion' ? '98%' : tierAtLeast(c.tier, 'rising') ? '95%' : '90%'
-  // Verified: IdentifyOrg-verified (prompted after the first collab), or the track-record rule (Rising tier / 5+ campaigns).
-  const isVerified = !!c.identifyorgVerified || tierAtLeast(c.tier, 'rising') || (c.completedCampaigns || 0) >= 5
+  const isVerified = tierAtLeast(c.tier, 'rising') || (c.completedCampaigns || 0) >= 5
 
   return (
     <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
@@ -500,17 +500,15 @@ function QuickStats({ talent: c }) {
 }
 
 // ── Verified badge ──────────────────────────────────────────────────────────
-// Shown for creators who completed IdentifyOrg verification (prompted after their first collab) or who meet the
-// track-record rule (Rising tier or 5+ campaigns). Both can apply.
-function VerifiedBadge({ verified, tier, campaigns }) {
-  const trackRecord = tierAtLeast(tier, 'rising') || (campaigns || 0) >= 5
-  if (!verified && !trackRecord) return null
+function VerifiedBadge({ tier, campaigns }) {
+  const isVerified = tierAtLeast(tier, 'rising') || (campaigns || 0) >= 5
+  if (!isVerified) return null
   return (
     <span className="relative group inline-flex items-center">
       <BadgeCheck className="w-5 h-5" style={{ color: '#3b82f6' }} />
       <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:flex whitespace-nowrap text-[11px] font-medium px-2.5 py-1.5 rounded-lg shadow-lg z-10 pointer-events-none"
         style={{ backgroundColor: '#0e0020', color: 'white' }}>
-        {trackRecord ? `Verified creator · ${campaigns || 0}+ campaigns on Brandior` : 'Verified creator · identity checked by Brandior'}
+        Verified creator · {campaigns || 0}+ campaigns on Brandior
       </span>
     </span>
   )
@@ -924,6 +922,7 @@ export default function TalentProfilePage() {
           totalFollowers: p.total_followers,
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
+          // Identity-verification tick (separate from the badge): IdentifyOrg verification only.
           identifyorgVerified: !!p.identifyorg_verified,
           availableForHire: p.available_for_hire,
           // Social accounts (profiles.socials) are intentionally NOT shown here: brands must contact
@@ -1077,7 +1076,8 @@ export default function TalentProfilePage() {
             {/* Name + badges */}
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-xl font-extrabold" style={{ color: '#0F0020' }}>{c.name}</h1>
-              <VerifiedBadge verified={c.identifyorgVerified} tier={c.tier} campaigns={c.completedCampaigns} />
+              <VerificationTick verified={c.identifyorgVerified} size={18} />
+              <VerifiedBadge tier={c.tier} campaigns={c.completedCampaigns} />
               <TierBadge tier={c.tier} size="sm" />
               {c.availableForHire
                 ? <span className="flex items-center gap-1 text-xs font-medium text-green-600 bg-green-50 px-2.5 py-1 rounded-full"><span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />Available</span>
