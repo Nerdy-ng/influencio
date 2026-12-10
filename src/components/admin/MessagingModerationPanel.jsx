@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { openChatFileAsAdmin } from "../../lib/chatFiles";
 import {
   MessageSquare, Search, RotateCcw, Flag, ShieldOff, ShieldCheck,
   Trash2, Lock, AlertTriangle, Send, Shield,
@@ -388,8 +389,8 @@ export default function MessagingModerationPanel({ showToast, auditLog }) {
                                 : "bg-gray-100 text-gray-800 rounded-tl-sm"
                             }`}>
                               {m.text || m.body || (m.file_url ? (
-                                <a href={m.file_url} target="_blank" rel="noopener noreferrer"
-                                  className="underline text-xs">{m.file_name || "Attachment"}</a>
+                                <button type="button" onClick={() => openChatFileAsAdmin(m.file_url)}
+                                  className="underline text-xs">{m.file_name || "Attachment"}</button>
                               ) : "—")}
                             </div>
                           </div>
