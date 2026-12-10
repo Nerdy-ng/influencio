@@ -4584,7 +4584,6 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
                 <p className="text-3xl font-black">₦0</p>
               </div>
             )}
-            <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
           </div>
           <Wallet className="w-8 h-8 opacity-30" />
         </div>
