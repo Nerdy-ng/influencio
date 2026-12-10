@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 
 // Identity-verification tick — separate from the creator badge (different criteria).
-// Shown only for creators who completed IdentifyOrg verification (profiles.identifyorg_verified).
+// Shown only for creators with profiles.verified_tick: IdentifyOrg verified AND BVN or NIN verified (Rubies).
 export default function VerificationTick({ verified, size = 14 }) {
   if (!verified) return null
   return (

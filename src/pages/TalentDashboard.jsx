@@ -22,6 +22,7 @@ import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
+import { attachBrandCompanyNames } from '../lib/brandNames'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
@@ -540,9 +541,10 @@ function MyPitchesTab({ setActiveTab }) {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, company_name, owner_name')
+            .select('id, full_name')
             .in('id', brandIds)
-          if (brands) brandMap = Object.fromEntries(brands.map(b => [b.id, b]))
+          // company name only once the brand has paid this creator (see lib/brandNames)
+          if (brands) { await attachBrandCompanyNames(brands); brandMap = Object.fromEntries(brands.map(b => [b.id, b])) }
         }
         jobMap = Object.fromEntries(jobs.map(j => [j.id, { ...j, _brand: brandMap[j.brand_id] ?? {} }]))
       }
@@ -551,7 +553,7 @@ function MyPitchesTab({ setActiveTab }) {
     setPitches(apps.map(a => {
       const job   = jobMap[a.job_id] ?? {}
       const brand = job._brand ?? {}
-      const bname = brand.company_name || brand.owner_name || 'Brand'
+      const bname = brand.company_name || brand.full_name || 'Brand'
       return {
         id: a.id, job_id: a.job_id,
         brand: bname,
@@ -975,7 +977,7 @@ function BrowseTab({ setActiveTab }) {
       const [{ data: p }, { data: rate }, { data: jobRows }, { data: apps }] = await Promise.all([
         supabase.from('profiles').select('full_name, creator_avatar_url, niches').eq('id', user.id).single(),
         supabase.from('rate_cards').select('id').eq('creator_id', user.id).maybeSingle(),
-        supabase.from('public_jobs').select('*, brand:profiles!brand_id(company_name)').eq('status', 'open').order('created_at', { ascending: false }),
+        supabase.from('public_jobs').select('*, brand:profiles!brand_id(id, full_name)').eq('status', 'open').order('created_at', { ascending: false }),
         supabase.from('job_applications').select('job_id').eq('creator_id', user.id),
       ])
 
@@ -988,9 +990,10 @@ function BrowseTab({ setActiveTab }) {
         ])
       }
       setSetupLoaded(true)
+      await attachBrandCompanyNames((jobRows || []).map(j => j.brand))
       setJobs((jobRows || []).map(j => ({
         id: j.id, brand_id: j.brand_id,
-        brand: j.brand?.company_name || 'Brand',
+        brand: j.brand?.company_name || j.brand?.full_name || 'Brand',
         title: j.campaign_name,
         type: j.collab_type || (j.content_types?.[0]) || 'UGC',
         budget: `₦${Number(j.budget).toLocaleString()}`,
@@ -1511,8 +1514,9 @@ function MyCollabsTab({ completion = 100, setActiveTab }) {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, full_name, company_name, avatar_url')
+            .select('id, full_name, avatar_url')
             .in('id', brandIds)
+          await attachBrandCompanyNames(brands || [])
           ;(brands || []).forEach(b => { brandMap[b.id] = b })
         }
 
@@ -1910,10 +1914,11 @@ function CustomOffersInbox() {
       if (!user) { setLoading(false); return }
       const { data } = await supabase
         .from('custom_offers')
-        .select('*, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
+        .select('*, brand:profiles!brand_id(id, full_name, avatar_url)')
         .eq('creator_id', user.id)
         .eq('status', 'offer_pending')
         .order('created_at', { ascending: false })
+      await attachBrandCompanyNames((data || []).map(o => o.brand))
       setOffers(data || [])
       setLoading(false)
     })()
@@ -2394,16 +2399,14 @@ export default function TalentDashboard() {
     if (activeTab === 'settings' && !kycLoaded) {
       supabase.auth.getUser().then(async ({ data: { user } }) => {
         if (!user) return
-        // identifyorg_verified is in a separate query so a missing column
-        // (migration not yet applied) cannot break KYC form pre-population.
-        const [{ data: kycData }, { data: profData }, { data: badgeData }] = await Promise.all([
+        // KYC status (identity_verified / identifyorg_verified) is owner-only: read via get_my_private_profile()
+        const [{ data: kycData }, { data: priv }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('full_name, identity_verified').eq('id', user.id).maybeSingle(),  // phone was selected but unused
-          supabase.from('profiles').select('identifyorg_verified').eq('id', user.id).maybeSingle(),
+          getMyPrivateProfile(),
         ])
         setKycSubmission(kycData || null)
-        setIdentityVerified(!!profData?.identity_verified)
-        setIdentifyorgVerified(badgeData?.identifyorg_verified ?? false)
+        setIdentityVerified(!!priv?.identity_verified)
+        setIdentifyorgVerified(priv?.identifyorg_verified ?? false)
         setKycLoaded(true)
       })
     }
@@ -2531,9 +2534,10 @@ export default function TalentDashboard() {
     // Check server-authoritative capability — not user_metadata
     const { data: profile } = await supabase
       .from('profiles')
-      .select('has_brand_access, full_name, company_name')
+      .select('has_brand_access, full_name')
       .eq('id', user.id)
       .single()
+    const { data: priv } = await getMyPrivateProfile()   // company_name is owner-only
     if (profile?.has_brand_access) {
       // Already has brand capability — just switch workspace via EF
       const { error } = await supabase.functions.invoke('sync-workspace', { body: { workspace: 'brand' } })
@@ -2545,7 +2549,7 @@ export default function TalentDashboard() {
       return
     }
     setBsProfileId(user.id)
-    setBsCompanyName(profile?.company_name || profile?.full_name || '')
+    setBsCompanyName(priv?.company_name || profile?.full_name || '')
     setBsIndustry('')
     setBsError('')
     setShowBrandSetup(true)
@@ -4530,7 +4534,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   async function loadData(uid) {
     const [collabsRes, payoutsRes] = await Promise.all([
       supabase.from('collabs')
-        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(company_name, full_name)')
+        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(id, full_name)')
         .eq('creator_id', uid)
         .neq('payment_status', 'unpaid')
         .order('created_at', { ascending: false }),
@@ -4540,6 +4544,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
         .eq('type', 'payout')
         .order('created_at', { ascending: false }),
     ])
+    await attachBrandCompanyNames((collabsRes.data || []).map(c => c.brand))
     const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
     const payoutTxs = (payoutsRes.data || []).map(p => ({
       id: 'payout-' + p.id,
@@ -4562,10 +4567,12 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       setTxUser(user)
       // Public fields from the table; payout accounts (owner-only) via get_my_private_profile()
       const [{ data: pub }, { data: priv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, role, identity_verified, identifyorg_verified').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
         getMyPrivateProfile(),
       ])
-      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null } : null
+      // KYC status is owner-only too: from get_my_private_profile()
+      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null,
+        identity_verified: priv?.identity_verified ?? false, identifyorg_verified: priv?.identifyorg_verified ?? false } : null
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
       setIdentifyorgVerifiedTx(prof?.identifyorg_verified ?? false)

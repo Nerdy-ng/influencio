@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, Circle, ChevronRight, X, PartyPopper } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { getMyPrivateProfile } from '../lib/profile'
 
 const purple = '#7c3aed'
 const pink   = '#ec4899'
@@ -53,10 +54,12 @@ export default function OnboardingChecklist({ role, setActiveTab }) {
       setAllDone(filled.every(s => s.done))
     } else {
       const [profileRes, collabRes] = await Promise.all([
-        supabase.from('profiles').select('company_name, industry').eq('id', uid).single(),
+        supabase.from('profiles').select('industry').eq('id', uid).single(),
         supabase.from('collabs').select('id', { count: 'exact', head: true }).eq('brand_id', uid),
       ])
-      const p = profileRes.data || {}
+      // company_name is owner-only: read via get_my_private_profile()
+      const { data: priv } = await getMyPrivateProfile()
+      const p = { ...(profileRes.data || {}), company_name: priv?.company_name ?? null }
       const filled = [
         { ...BRAND_STEPS[0], done: !!(p.company_name?.trim() && p.industry?.trim()) },
         { ...BRAND_STEPS[1], done: !!localStorage.getItem(`brandior_browsed_${uid}`) },

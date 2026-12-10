@@ -891,7 +891,7 @@ export default function TalentProfilePage() {
         // Public columns only (security Phase 1) — exactly what the page renders below.
         const query = supabase.from('profiles').select(
           'id, full_name, handle, location, bio, avatar_url, niches, tier, avg_rating, '
-          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio, identifyorg_verified')
+          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio, verified_tick')
         // Stored handles aren't normalised (some have a leading "@" or a trailing space, which
         // browsers drop from links), so match the common variants of a handle link.
         const h = String(profileId).trim().replace(/^@/, '')
@@ -922,8 +922,8 @@ export default function TalentProfilePage() {
           totalFollowers: p.total_followers,
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
-          // Identity-verification tick (separate from the badge): IdentifyOrg verification only.
-          identifyorgVerified: !!p.identifyorg_verified,
+          // Verification tick (separate from the badge): IdentifyOrg + BVN or NIN (public verified_tick).
+          identifyorgVerified: !!p.verified_tick,
           availableForHire: p.available_for_hire,
           // Social accounts (profiles.socials) are intentionally NOT shown here: brands must contact
           // creators through Brandior. Admins see them in the Admin Panel (UserDetailModal).

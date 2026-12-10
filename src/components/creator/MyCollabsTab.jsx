@@ -6,6 +6,7 @@ import {
   Clock, Mail, FileText, ChevronRight,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { attachBrandCompanyNames } from '../../lib/brandNames'
 import HireRequestsInbox from './HireRequestsInbox'
 
 const pink       = '#F72585'
@@ -53,10 +54,11 @@ function CustomOffersInbox() {
     if (!user) { setLoading(false); return }
     const { data } = await supabase
       .from('custom_offers')
-      .select('*, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
+      .select('*, brand:profiles!brand_id(id, full_name, avatar_url)')
       .eq('creator_id', user.id)
       .eq('status', 'offer_pending')
       .order('created_at', { ascending: false })
+    await attachBrandCompanyNames((data || []).map(o => o.brand))   // company name only once paid
     setOffers(data || [])
     setLoading(false)
   }
@@ -252,8 +254,9 @@ export default function MyCollabsTab() {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, full_name, company_name, avatar_url')
+            .select('id, full_name, avatar_url')
             .in('id', brandIds)
+          await attachBrandCompanyNames(brands || [])   // company name only once paid
           ;(brands || []).forEach(b => { brandMap[b.id] = b })
         }
 

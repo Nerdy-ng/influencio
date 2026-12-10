@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { CheckCircle, Clock, ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { attachBrandCompanyNames } from '../../lib/brandNames'
 
 const purple     = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -43,11 +44,12 @@ export default function HireRequestsInbox({ onAccepted }) {
     if (!user) { setLoading(false); return }
     const { data } = await supabase
       .from('hire_requests')
-      .select('id, brand_id, content_type, deliverables, timeline, platform, addons, brief, total_amount, creator_payout, status, payment_status, expires_at, created_at, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
+      .select('id, brand_id, content_type, deliverables, timeline, platform, addons, brief, total_amount, creator_payout, status, payment_status, expires_at, created_at, brand:profiles!brand_id(id, full_name, avatar_url)')
       .eq('creator_id', user.id)
       .eq('status', 'pending')
       .eq('payment_status', 'paid')
       .order('expires_at', { ascending: true })
+    await attachBrandCompanyNames((data || []).map(r => r.brand))   // company name only once paid
     setRequests(data || [])
     setLoading(false)
   }

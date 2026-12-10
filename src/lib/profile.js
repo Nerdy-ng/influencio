@@ -31,11 +31,11 @@ export const PUBLIC_PROFILE_COLUMNS = [
   'id', 'handle', 'full_name', 'bio', 'location', 'avatar_url', 'creator_avatar_url',
   'professional_title', 'featured_video', 'portfolio', 'portfolio_hidden', 'bio_hidden', 'skills',
   'niches', 'platforms', 'content_types', 'content_styles', 'talent_types', 'hashtags', 'languages',
-  'available_for_hire', 'min_price', 'gender', 'age',
+  'available_for_hire', 'min_price', 'gender',
   'tier', 'avg_rating', 'review_count', 'completed_campaigns', 'total_followers', 'avg_engagement',
-  'identity_verified', 'identifyorg_verified', 'spark_earned', 'verified',
+  'verified_tick', 'spark_earned', 'verified',
   'has_creator_access', 'has_brand_access', 'role',
-  'company_name', 'owner_name', 'industry', 'created_at', 'updated_at',
+  'industry', 'created_at', 'updated_at',
 ].join(', ')
 
 // Owner-only fields returned by get_my_private_profile() (M1). Listed here only for the

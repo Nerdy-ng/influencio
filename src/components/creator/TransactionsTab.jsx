@@ -7,6 +7,7 @@ import {
   CreditCard, CheckCircle, Loader2, X, Clock, ChevronRight,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { attachBrandCompanyNames } from '../../lib/brandNames'
 
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -64,7 +65,7 @@ export default function TransactionsTab() {
   async function loadData(uid) {
     const [collabsRes, payoutsRes] = await Promise.all([
       supabase.from('collabs')
-        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(company_name, full_name)')
+        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(id, full_name)')
         .eq('creator_id', uid)
         .neq('payment_status', 'unpaid')
         .order('created_at', { ascending: false }),
@@ -74,6 +75,7 @@ export default function TransactionsTab() {
         .eq('type', 'payout')
         .order('created_at', { ascending: false }),
     ])
+    await attachBrandCompanyNames((collabsRes.data || []).map(c => c.brand))   // company name only once paid
     const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
     const payoutTxs = (payoutsRes.data || []).map(p => ({
       id: 'payout-' + p.id,
@@ -96,10 +98,11 @@ export default function TransactionsTab() {
       setTxUser(user)
       // Public fields from the table; payout accounts (owner-only) via get_my_private_profile()
       const [{ data: pub }, { data: priv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, role, identity_verified').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
         getMyPrivateProfile(),
       ])
-      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null } : null
+      // KYC status is owner-only too: from get_my_private_profile()
+      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null, identity_verified: priv?.identity_verified ?? false } : null
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
       if (prof?.payout_accounts) {
