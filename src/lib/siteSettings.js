@@ -21,6 +21,7 @@ export const KEYS = {
   featureReviews:       'feature_reviews',
   featureProposals:     'feature_proposals',
   featureAI:            'feature_ai',
+  featureVerificationBadge: 'feature_verification_badge',
 }
 
 const DEFAULTS = {
@@ -43,6 +44,8 @@ const DEFAULTS = {
   featureReviews:       true,
   featureProposals:     true,
   featureAI:            true,
+  // Display only: shows the green verified tick. Verification itself works the same either way. Off until launch.
+  featureVerificationBadge: false,
 }
 
 const CACHE_PREFIX = 'brandior_setting_'

@@ -5,6 +5,7 @@ import {
   Plus, Wallet, CreditCard, Shield, Loader2,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { useVerificationUnlocked, VERIFICATION_LOCKED_TEXT } from '../../lib/verificationAccess'
 import { openRubiesCheckout, checkoutOutcome } from '../../lib/rubiesCheckout'
 import { getMyPrivateProfile } from '../../lib/profile'
 import { attachBrandCompanyNames } from '../../lib/brandNames'
@@ -48,6 +49,7 @@ const PITCH_TABS = [
 ]
 
 export default function MyPitchesTab() {
+  const verificationUnlocked = useVerificationUnlocked()   // verification opens after the first completed collab
   const navigate = useNavigate()
   const [tab, setTab]             = useState(0)
   const [pitches, setPitches]     = useState([])
@@ -415,16 +417,20 @@ export default function MyPitchesTab() {
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#fef3c718' }}>
                   <Shield className="w-6 h-6" style={{ color: '#d97706' }} />
                 </div>
-                <h3 className="text-lg font-black mb-1" style={{ color: '#0F0020' }}>Verification Required</h3>
+                <h3 className="text-lg font-black mb-1" style={{ color: '#0F0020' }}>{verificationUnlocked === false ? 'Not available yet' : 'Verification Required'}</h3>
                 <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.5)', lineHeight: 1.6 }}>
-                  You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.
+                  {verificationUnlocked === false
+                    ? 'Pitch credits need a verified wallet. ' + VERIFICATION_LOCKED_TEXT
+                    : 'You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.'}
                 </p>
+                {verificationUnlocked !== false && (
                 <button
                   onClick={() => { setBuyOpen(false); navigate('/creator/payout-settings') }}
                   className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3"
                   style={{ backgroundColor: purple }}>
                   <Shield className="w-4 h-4" /> Complete Verification
                 </button>
+                )}
                 <button
                   onClick={() => setBuyOpen(false)}
                   className="w-full py-3 rounded-2xl text-sm font-semibold"

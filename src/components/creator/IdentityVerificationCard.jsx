@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ShieldCheck, Loader2, AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { useVerificationUnlocked, VERIFICATION_LOCKED_TEXT } from '../../lib/verificationAccess'
 import SecretNumberInput from './SecretNumberInput'
 import { getMyPrivateProfile } from '../../lib/profile'
 
@@ -11,6 +12,7 @@ const darkPurple = '#4c1d95'
 // Name fields are the creator's LEGAL name (as on BVN/NIN), kept separate from the Brandior
 // display name: prefilled only from a previously verified legal name, otherwise left empty.
 export default function IdentityVerificationCard() {
+  const verificationUnlocked = useVerificationUnlocked()   // opens after the creator's first completed collab
   const [kycSubmission, setKycSubmission] = useState(null)
   const [kycLoaded, setKycLoaded] = useState(false)
   const [kycSubmitting, setKycSubmitting] = useState(false)
@@ -75,6 +77,15 @@ export default function IdentityVerificationCard() {
       }
     } catch (e) { alert('Verification failed. Please try again.'); console.error(e) }
     setKycSubmitting(false)
+  }
+
+  if (verificationUnlocked === false && kycSubmission?.status !== 'approved') {
+    return (
+      <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
+        <p className="font-bold text-brand-dark">Identity Verification</p>
+        <p className="text-sm text-brand-dark/50 mt-1">{VERIFICATION_LOCKED_TEXT}</p>
+      </div>
+    )
   }
 
   return (

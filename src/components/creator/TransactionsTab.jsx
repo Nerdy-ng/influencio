@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { useVerificationUnlocked, VERIFICATION_LOCKED_TEXT } from '../../lib/verificationAccess'
 import PromoCodeRedeemer from '../PromoCodeRedeemer'
 import {
   ShieldCheck, Wallet, Ticket, Briefcase, Eye, ArrowUpRight, ArrowDownLeft,
@@ -164,7 +165,8 @@ export default function TransactionsTab() {
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
   const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const showKycPrompt = hasReleasedEarning && identityVerified === false
+  const verificationUnlocked = useVerificationUnlocked()   // verification opens after the first completed collab
+  const showKycPrompt = hasReleasedEarning && identityVerified === false && verificationUnlocked === true
 
   return (
     <div className="space-y-5">
@@ -205,11 +207,15 @@ export default function TransactionsTab() {
               <p className="text-3xl font-black">₦{rubiesBalance.toLocaleString()}</p>
             ) : (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {verificationUnlocked === false ? (
+                  <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Your wallet opens after your first completed collab</p>
+                ) : (<>
                 <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>Complete KYC to activate wallet</p>
                 <button type="button" onClick={() => navigate('/creator/payout-settings')}
                   className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full bg-white transition-opacity hover:opacity-90" style={{ color: '#4c1d95' }}>
                   Verify now <ChevronRight className="w-3.5 h-3.5" />
                 </button>
+                </>)}
               </div>
             )}
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
