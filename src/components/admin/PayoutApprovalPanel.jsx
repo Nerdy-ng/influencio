@@ -24,6 +24,8 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   const [rejectModal, setRejectModal]   = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [processing, setProcessing]     = useState(null);
+  const [checking, setChecking]         = useState(null);   // request id being checked with Rubies
+  const [checkResult, setCheckResult]   = useState({});     // request id → { decision, tone, text, at }
   const [adminName, setAdminName]       = useState("Admin");
 
   useEffect(() => {
@@ -124,6 +126,45 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
       : r));
     setExpanded(null);
     setProcessing(null);
+  }
+
+  // A request is LOCKED when a payout was started but its Rubies outcome is unknown (network error after
+  // submission, or an error after the request was begun). Only "Check with Rubies" applies to it: it asks Rubies
+  // about the ORIGINAL payout reference and records only a definitive answer (admin-payout-request-reconcile).
+  // It never starts, retries or re-sends a payout, and an unknown answer keeps the request locked.
+  const isLocked = (req) => req.status === "processing" && !!req.executed_by && !req.payout_reference;
+
+  const RECONCILE_OUTCOMES = {
+    confirmed_success:     { tone: "success", text: "Rubies confirmed the payout was made. The request is now approved — nothing was re-sent." },
+    confirmed_failure:     { tone: "info",    text: "Rubies confirmed the payout failed and no money left. The request is back in Pending — approve it again or reject it." },
+    no_transfer_attempted: { tone: "info",    text: "No transfer was ever sent for this request. It is back in Pending." },
+    unresolved:            { tone: "warning", text: "Rubies could not confirm the outcome (no record, still processing, or no answer). The request stays locked and nothing was sent. Check again later." },
+    inconsistent:          { tone: "error",   text: "The payout records do not match this request. It stays locked for investigation — nothing was sent." },
+    too_recent:            { tone: "warning", text: "This payout started less than 15 minutes ago. Wait, then check again." },
+    already_resolved:      { tone: "info",    text: "This request has already been resolved." },
+    not_locked:            { tone: "info",    text: "This request is not waiting for a Rubies check." },
+    in_progress:           { tone: "warning", text: "Another admin is checking or paying this request right now. Try again in a moment." },
+  };
+
+  async function handleCheckWithRubies(req) {
+    const adminToken = localStorage.getItem("brandiór_admin_token");
+    if (!adminToken) { showToast?.("Session expired. Please log in again.", "error"); return; }
+    setChecking(req.id);
+    const { data, error } = await supabase.functions.invoke("admin-payout-request-reconcile", {
+      body: { payout_request_id: req.id },
+      headers: { "x-admin-token": adminToken },
+    });
+    let out = data;
+    if (error && error?.context?.json) { try { out = await error.context.json(); } catch { /* keep generic */ } }
+    const decision = out?.decision;
+    const outcome = RECONCILE_OUTCOMES[decision]
+      || { tone: "error", text: `Could not check with Rubies: ${PAYOUT_ERRORS[out?.error] || out?.error || error?.message || "unknown error"}. Nothing was sent.` };
+    setCheckResult(prev => ({ ...prev, [req.id]: { decision: decision || out?.error || "error", ...outcome, at: new Date().toISOString(),
+      reference: out?.payout_reference || out?.tsq?.reference || null } }));
+    showToast?.(outcome.text, outcome.tone === "success" ? "success" : outcome.tone === "error" ? "error" : "info");
+    auditLog?.("payout_request_checked_with_rubies", { request_id: req.id, decision: decision || out?.error });
+    setChecking(null);
+    load();
   }
 
   async function handleReject(req) {
@@ -297,6 +338,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                       <InfoRow label="Requested"  value={fmtDate(req.created_at)} />
                       {req.reviewed_by && <InfoRow label="Reviewed By" value={req.reviewed_by} />}
                       {req.reviewed_at && <InfoRow label="Reviewed At" value={fmtDate(req.reviewed_at)} />}
+                      {req.payout_reference && <InfoRow label="Payout Reference" value={req.payout_reference} />}
                       {req.rejection_reason && (
                         <div className="sm:col-span-2">
                           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Rejection Reason</p>
@@ -304,6 +346,33 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                         </div>
                       )}
                     </div>
+
+                    {/* Locked: payout outcome unknown — only "Check with Rubies" (never pays) */}
+                    {isLocked(req) && (
+                      <div className="space-y-2 pt-2 border-t" style={{ borderColor: "#e5e7eb" }} data-testid="locked-request">
+                        <p className="text-sm text-gray-700">
+                          A payout was started for this request but its Rubies outcome is not confirmed. The request is locked so it
+                          can never be paid twice. Checking asks Rubies about the original payout — it does not send any money.
+                        </p>
+                        <button onClick={() => handleCheckWithRubies(req)} disabled={checking === req.id}
+                          className="flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50"
+                          style={{ backgroundColor: "#0369a1" }}>
+                          {checking === req.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                          Check with Rubies
+                        </button>
+                      </div>
+                    )}
+                    {checkResult[req.id] && (
+                      <div data-testid="rubies-check-result" className="text-sm rounded-xl px-3 py-2 border" style={{
+                        backgroundColor: { success: "#ecfdf5", info: "#eff6ff", warning: "#fffbeb", error: "#fef2f2" }[checkResult[req.id].tone],
+                        borderColor:     { success: "#6ee7b7", info: "#93c5fd", warning: "#fcd34d", error: "#fca5a5" }[checkResult[req.id].tone],
+                        color:           { success: "#065f46", info: "#1e3a8a", warning: "#92400e", error: "#991b1b" }[checkResult[req.id].tone] }}>
+                        <p className="font-semibold">{checkResult[req.id].text}</p>
+                        <p className="text-xs mt-0.5 opacity-75">
+                          {checkResult[req.id].decision}{checkResult[req.id].reference ? ` · ${checkResult[req.id].reference}` : ""} · {fmtDate(checkResult[req.id].at)}
+                        </p>
+                      </div>
+                    )}
 
                     {/* Actions — only for pending */}
                     {req.status === "pending" && (
