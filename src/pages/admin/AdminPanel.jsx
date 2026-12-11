@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import "./adminMobile.css";
 import { validateAdminSession, clearAdminSession, callAdminFn, getAdminToken, registerAdminSession, logSecurityEvent } from "../../lib/adminAuth";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 import {
@@ -372,7 +373,15 @@ export default function AdminPanel() {
   const [cmdQuery, setCmdQuery] = useState("");
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarPinned, setSidebarPinned]   = useState(() => localStorage.getItem('brandior_sidebar_pinned') === 'true');
-  const sidebarOpen = sidebarPinned || sidebarHovered;
+  // Phones: the sidebar becomes a scrolling tab row under the section bar (see adminMobile.css).
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const on = () => setIsMobile(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const sidebarOpen = isMobile || sidebarPinned || sidebarHovered;
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('admin_theme') === 'dark');
   const activeDomain = getDomainForTab(activeTab);
   const [toast, setToast] = useState(null);
@@ -3131,7 +3140,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen" style={{ backgroundColor: T.bg }}>
+    <div className="adm-root flex flex-col min-h-screen" style={{ backgroundColor: T.bg }}>
 
       {/* ══ TOP DOMAIN BAR ══════════════════════════════════════════════════════ */}
       <div style={{
@@ -3146,7 +3155,7 @@ export default function AdminPanel() {
         {/* Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginRight: 8 }}>
           <img src="/brandior-mark.png" alt="Brandior" style={{ width: 24, height: 24, objectFit: "contain" }} />
-          <span style={{ fontSize: 14, fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>Brandior</span>
+          {!isMobile && <span style={{ fontSize: 14, fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>Brandior</span>}
         </div>
 
         {/* Divider */}
@@ -3202,13 +3211,17 @@ export default function AdminPanel() {
       </div>
 
       {/* ══ BODY (sidebar + main) ═══════════════════════════════════════════════ */}
-      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", flex: 1, minHeight: 0, overflow: "hidden" }}>
 
-        {/* ── Contextual Sidebar ── */}
+        {/* ── Contextual Sidebar (phones: a scrolling tab row) ── */}
         <aside
-          onMouseEnter={() => !sidebarPinned && setSidebarHovered(true)}
-          onMouseLeave={() => !sidebarPinned && setSidebarHovered(false)}
-          style={{
+          onMouseEnter={() => !isMobile && !sidebarPinned && setSidebarHovered(true)}
+          onMouseLeave={() => !isMobile && !sidebarPinned && setSidebarHovered(false)}
+          style={isMobile ? {
+            backgroundColor: "#0d1117",
+            borderBottom: "1px solid #161b22",
+            flexShrink: 0,
+          } : {
             width: sidebarOpen ? 168 : 48,
             backgroundColor: "#0d1117",
             borderRight: "1px solid #161b22",
@@ -3221,7 +3234,7 @@ export default function AdminPanel() {
           }}
         >
           {/* Domain heading + pin toggle */}
-          <div style={{
+          {!isMobile && <div style={{
             height: 36, flexShrink: 0,
             display: "flex", alignItems: "center",
             paddingLeft: 14, paddingRight: 6,
@@ -3257,10 +3270,12 @@ export default function AdminPanel() {
                 : <PanelLeftOpen  style={{ width: 14, height: 14 }} />
               }
             </button>
-          </div>
+          </div>}
 
           {/* Submenu items */}
-          <nav style={{ flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
+          <nav style={isMobile
+            ? { padding: "6px 8px", display: "flex", flexDirection: "row", gap: 4, overflowX: "auto", scrollbarWidth: "none" }
+            : { flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
             {(NAV_DOMAINS.find(d => d.id === activeDomain)?.items || []).map(id => {
               const item = navItemMap[id];
               if (!item) return null;
@@ -3279,7 +3294,7 @@ export default function AdminPanel() {
                   style={{
                     height: 36, borderRadius: 8, flexShrink: 0,
                     display: "flex", alignItems: "center",
-                    paddingLeft: 11, paddingRight: 6, gap: 9,
+                    paddingLeft: 11, paddingRight: isMobile ? (badge && badgeCount > 0 ? 32 : 12) : 6, gap: 9,
                     backgroundColor: active ? "#7c3aed" : "transparent",
                     color: active ? "#fff" : "#6e7681",
                     position: "relative",
@@ -3323,10 +3338,10 @@ export default function AdminPanel() {
       {/* ── Main Content ── */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="flex-shrink-0 flex items-center gap-4 px-6" style={{ backgroundColor: T.header, borderBottom: `1px solid ${T.headerBd}`, height: 64 }}>
+        <header className={`flex-shrink-0 flex items-center ${isMobile ? "flex-wrap gap-x-3 gap-y-2 px-3 py-2.5" : "gap-4 px-6"}`} style={{ backgroundColor: T.header, borderBottom: `1px solid ${T.headerBd}`, height: isMobile ? "auto" : 64 }}>
           {/* Title */}
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-black" style={{ fontSize: 17, color: T.text }}>
                   {activeTab === "overview" ? "Command Center" : NAV_ITEMS.find(n => n.id === activeTab)?.label}
@@ -3338,13 +3353,13 @@ export default function AdminPanel() {
                   </span>
                 )}
               </div>
-              <p className="text-xs font-medium" style={{ color: T.textMuted }}>Real-time overview of the Brandior ecosystem</p>
+              {!isMobile && <p className="text-xs font-medium" style={{ color: T.textMuted }}>Real-time overview of the Brandior ecosystem</p>}
             </div>
           </div>
 
           {/* Filter tabs — overview only */}
           {activeTab === "overview" && (
-            <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: T.tabBg }}>
+            <div className={`flex items-center gap-1 rounded-xl p-1 ${isMobile ? "order-last w-full overflow-x-auto" : ""}`} style={{ backgroundColor: T.tabBg }}>
               {[
                 { key: "all",      label: "ALL" },
                 { key: "creator",  label: "CREATOR" },
@@ -3363,8 +3378,14 @@ export default function AdminPanel() {
           )}
 
           {/* Right controls */}
-          <div className="flex items-center gap-3 flex-shrink-0">
-            {/* Search */}
+          <div className={`flex items-center flex-shrink-0 ${isMobile ? "gap-2" : "gap-3"}`}>
+            {/* Search (phones: icon only) */}
+            {isMobile && (
+              <button onClick={() => { setCmdOpen(true); setCmdQuery(""); }} aria-label="Search panels"
+                style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${T.headerBd}`, backgroundColor: T.hover, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: T.textSub }}>
+                <Search style={{ width: 15, height: 15 }} />
+              </button>
+            )}
             <button onClick={() => { setCmdOpen(true); setCmdQuery(""); }}
               className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl transition-all"
               style={{ backgroundColor: "#f3f4f6", border: "1px solid #e5e7eb", cursor: "pointer" }}
@@ -3409,13 +3430,13 @@ export default function AdminPanel() {
                 <p className="text-sm font-semibold leading-none" style={{ color: T.text }}>{adminUser.name}</p>
                 <p className="text-xs" style={{ color: T.textMuted }}>Super Admin</p>
               </div>
-              <ChevronDown style={{ width: 14, height: 14, color: T.textMuted }} />
+              {!isMobile && <ChevronDown style={{ width: 14, height: 14, color: T.textMuted }} />}
             </div>
           </div>
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-auto" style={{ padding: "24px 28px" }}>
+        <div className="flex-1 overflow-auto" style={{ padding: isMobile ? "14px 12px 32px" : "24px 28px" }}>
           {TAB_CONTENT[activeTab]?.()}
         </div>
       </main>
@@ -3434,11 +3455,11 @@ export default function AdminPanel() {
       {/* ── Command Palette ── */}
       {cmdOpen && (
         <div
-          style={{ position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: 120 }}
+          style={{ position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: isMobile ? 56 : 120 }}
           onClick={() => setCmdOpen(false)}
         >
           <div
-            style={{ width: 560, backgroundColor: "#fff", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.25)", overflow: "hidden" }}
+            style={{ width: "min(560px, calc(100vw - 24px))", backgroundColor: "#fff", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.25)", overflow: "hidden" }}
             onClick={e => e.stopPropagation()}
           >
             {/* Input */}

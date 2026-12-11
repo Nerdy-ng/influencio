@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import "./adminMobile.css";
 import { validateAdminSession, clearAdminSession, getAdminToken, callAdminFn } from "../../lib/adminAuth";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 import {
@@ -778,10 +779,10 @@ export default function StaffPanel() {
   if (!staffUser) return null;
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: "#f8fafc" }}>
+    <div className="adm-root adm-shell flex min-h-screen" style={{ backgroundColor: "#f8fafc" }}>
       {/* Sidebar */}
-      <aside className="w-60 flex-shrink-0 flex flex-col" style={{ backgroundColor: "#0f172a", minHeight: "100vh" }}>
-        <div className="px-5 py-5 border-b" style={{ borderColor: "#1e293b" }}>
+      <aside className="adm-side w-60 flex-shrink-0 flex flex-col" style={{ backgroundColor: "#0f172a", minHeight: "100vh" }}>
+        <div className="adm-side-head px-5 py-5 border-b" style={{ borderColor: "#1e293b" }}>
           <div className="flex items-center gap-2.5">
             <img src="/brandior-mark.png" alt="Brandior" className="w-8 h-8" />
             <div>
@@ -791,7 +792,7 @@ export default function StaffPanel() {
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5">
+        <nav className="adm-nav flex-1 px-3 py-4 space-y-0.5">
           {NAV_ITEMS.map(({ id, label, Icon, badge }) => {
             const badgeCount = id === "requests" ? pendingRequests : id === "support" ? openTickets : 0;
             return (
@@ -816,7 +817,7 @@ export default function StaffPanel() {
           })}
         </nav>
 
-        <div className="px-3 py-4 border-t" style={{ borderColor: "#1e293b" }}>
+        <div className="adm-side-foot px-3 py-4 border-t" style={{ borderColor: "#1e293b" }}>
           <div className="flex items-center gap-2.5 px-2">
             <Avatar initials="SM" size="sm" color="#0ea5e9" />
             <div className="flex-1 min-w-0">
@@ -838,7 +839,7 @@ export default function StaffPanel() {
 
       {/* Main */}
       <main className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between flex-shrink-0">
+        <header className="adm-header bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div>
             <h1 className="font-bold text-gray-900 text-lg">{NAV_ITEMS.find((n) => n.id === activeTab)?.label}</h1>
             <p className="text-xs text-gray-400">Brandior Admin Portal · Staff</p>
@@ -858,7 +859,7 @@ export default function StaffPanel() {
           </div>
         </header>
 
-        <div className="flex-1 p-6 overflow-auto">
+        <div className="adm-pad flex-1 p-6 overflow-auto">
           {TAB_CONTENT[activeTab]?.()}
         </div>
       </main>

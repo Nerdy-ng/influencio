@@ -613,7 +613,7 @@ export default function CmsEditor() {
               value={searchQuery}
               onChange={e => setSearchQuery(stripInjection(e.target.value))}
               className="pl-9 pr-3 py-2 text-sm rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              style={{ borderColor: '#e2e8f0', width: '200px' }}
+              style={{ borderColor: '#e2e8f0', width: '200px', maxWidth: '100%' }}
             />
             {searchQuery && (
               <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2">
@@ -625,7 +625,7 @@ export default function CmsEditor() {
       </div>
 
       {/* ── Three-Column Layout ────────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="adm-cms-cols flex flex-1 overflow-hidden">
 
         {/* ── LEFT SIDEBAR: Page Tree ──────────────────────────────────── */}
         <aside
