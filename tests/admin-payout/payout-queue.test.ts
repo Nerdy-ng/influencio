@@ -29,3 +29,19 @@ Deno.test('every refusal code from rubies-payout has an admin-readable message',
     assert(src.includes(`${code}:`), code)
   }
 })
+
+const check = src.slice(src.indexOf('async function handleCheckWithRubies'), src.indexOf('async function handleReject'))
+Deno.test('Check with Rubies calls ONLY the reconciliation function, with ONLY the request id — never rubies-payout', () => {
+  assert(check.includes('functions.invoke("admin-payout-request-reconcile"'), 'calls the reconciliation function')
+  assert(check.includes('body: { payout_request_id: req.id }'), 'sends only the request id')
+  assert(!check.includes('rubies-payout') && !check.includes('payout_requests'), 'never pays and never writes the request')
+})
+Deno.test('Check with Rubies is offered only for a locked request (processing, executed, no payout reference)', () => {
+  assert(src.includes('const isLocked = (req) => req.status === "processing" && !!req.executed_by && !req.payout_reference;'))
+  const i = src.indexOf('Check with Rubies\n'); assert(i > 0)
+  assert(src.lastIndexOf('{isLocked(req) && (', i) > src.lastIndexOf('{req.status === "pending" && (', i), 'button sits inside the isLocked block')
+})
+Deno.test('every reconciliation outcome has a clear message (success, failure, unresolved, inconsistent, wait, concurrent)', () => {
+  for (const d of ['confirmed_success', 'confirmed_failure', 'no_transfer_attempted', 'unresolved', 'inconsistent', 'too_recent', 'already_resolved', 'not_locked', 'in_progress']) assert(src.includes(`${d}:`), d)
+  assert(/unresolved:.*stays locked and nothing was sent/.test(src))
+})
