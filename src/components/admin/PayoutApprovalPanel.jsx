@@ -51,61 +51,52 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     setLoading(false);
   }
 
+  // Server-side execution (brandior-mobile migration 20261214090000 + rubies-payout): the payout is executed from
+  // THIS withdrawal request only. rubies-payout locks the request, pays the request's own amount to the request's
+  // own account, hands it back to 'pending' on any definitive refusal and marks it 'approved' with the Rubies
+  // reference. The browser no longer changes request statuses.
+  const PAYOUT_ERRORS = {
+    payout_request_not_found:        "This withdrawal request no longer exists.",
+    payout_request_not_pending:      "This request is no longer pending.",
+    payout_request_already_executed: "This request has already been paid.",
+    payout_request_in_execution:     "Another admin is processing this request right now.",
+    minimum_withdrawal:              "The amount is below the ₦5,000 minimum.",
+    verification_incomplete:         "The creator has not completed BVN, NIN and ID verification.",
+    account_not_registered:          "The bank account was not registered through Brandior.",
+    account_restricted:              "The bank account was added less than 24 hours ago.",
+    payout_already_in_progress:      "A payout for this creator is already in progress.",
+    earnings_transfer_pending:       "The creator's earnings transfer is still being confirmed. Try again later.",
+    approval_required:               "Your admin session is missing. Please log in again.",
+    Forbidden:                       "Only an active admin or manager can pay out.",
+    Unauthorized:                    "Your admin session has expired. Please log in again.",
+  };
+
   async function handleApprove(req) {
     setProcessing(req.id);
     const now = new Date().toISOString();
 
-    // CAS guard: only transitions from 'pending' → 'processing', preventing double-approval
-    const { data: locked, error: lockErr } = await adminDb
-      .from("payout_requests")
-      .update({ status: "processing", reviewed_by: adminName, reviewed_at: now, updated_at: now })
-      .eq("id", req.id)
-      .eq("status", "pending")
-      .select("id");
-
-    if (lockErr || !locked?.length) {
-      showToast?.("Could not process — request may already be in progress.", "error");
-      setProcessing(null);
-      load();
-      return;
-    }
-
     const adminToken = localStorage.getItem("brandiór_admin_token");
     if (!adminToken) {
-      await adminDb.from("payout_requests")
-        .update({ status: "pending", reviewed_by: null, reviewed_at: null, updated_at: now })
-        .eq("id", req.id);
       showToast?.("Session expired. Please log in again.", "error");
       setProcessing(null);
       return;
     }
 
     const { data, error } = await supabase.functions.invoke("rubies-payout", {
-      body: {
-        target_user_id:    req.user_id,
-        bankName:          req.bank_name,
-        bankAccountNumber: req.account_number,
-        amount:            Number(req.amount),
-      },
+      body: { payout_request_id: req.id },
       headers: { "x-admin-token": adminToken },
     });
 
     if (error || !data?.ok) {
-      await adminDb.from("payout_requests")
-        .update({ status: "pending", reviewed_by: null, reviewed_at: null, updated_at: now })
-        .eq("id", req.id);
-      const msg = data?.error || error?.message || "Transfer failed";
-      showToast?.(`Payout failed: ${msg}`, "error");
+      let code = data?.error;
+      if (!code && error?.context?.json) { try { code = (await error.context.json())?.error; } catch { /* keep generic */ } }
+      showToast?.(`Payout not made: ${PAYOUT_ERRORS[code] || code || error?.message || "Transfer failed"}`, "error");
       setProcessing(null);
+      load();
       return;
     }
 
-    // Transfer accepted by Rubies — mark approved
     const approvedAt = new Date().toISOString();
-    await adminDb.from("payout_requests").update({
-      status: "approved",
-      updated_at: approvedAt,
-    }).eq("id", req.id);
 
     // Notify creator
     await adminDb.from("notifications").insert({
@@ -129,7 +120,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     auditLog?.("payout_approve", { request_id: req.id, creator: req.creator_name, amount: req.amount });
     showToast?.(`Payout of ${fmtMoney(req.amount)} approved for ${req.creator_name}`);
     setRequests(prev => prev.map(r => r.id === req.id
-      ? { ...r, status: "approved", reviewed_by: adminName, reviewed_at: now }
+      ? { ...r, status: data.request_status || "approved", payout_reference: data.reference, reviewed_by: adminName, reviewed_at: now }
       : r));
     setExpanded(null);
     setProcessing(null);
@@ -139,14 +130,20 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     if (!rejectReason.trim()) { showToast?.("Please enter a rejection reason", "error"); return; }
     setProcessing(req.id);
     const now = new Date().toISOString();
-    const { error } = await adminDb.from("payout_requests").update({
+    const { data: rejected, error } = await adminDb.from("payout_requests").update({
       status: "rejected",
       rejection_reason: rejectReason.trim(),
       reviewed_by: adminName,
       reviewed_at: now,
       updated_at: now,
-    }).eq("id", req.id);
+    }).eq("id", req.id).eq("status", "pending").select("id");   // never reject a request that is being paid or paid
 
+    if (!error && !rejected?.length) {
+      showToast?.("Only a pending request can be rejected — this one is being processed or was already paid.", "error");
+      setProcessing(null);
+      load();
+      return;
+    }
     if (error) {
       showToast?.("Failed to reject request", "error");
       setProcessing(null);
