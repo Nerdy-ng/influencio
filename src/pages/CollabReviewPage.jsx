@@ -35,7 +35,6 @@ async function readFunctionError(error, data) {
 
 function hireErrorMessage(body) {
   const code = body?.error || ''
-  if (code === 'kyc_required') return { kind: 'kyc', text: 'Verify your identity before booking a creator. It only takes a minute.' }
   if (code === 'Insufficient wallet balance') {
     return { kind: 'funds', text: `Your wallet balance is ${fmt(body.available)}. Add at least ${fmt(body.shortfall)} to book this package (${fmt(body.required)}).` }
   }
@@ -336,9 +335,6 @@ export default function CollabReviewPage() {
             <p>{error.text}</p>
             {error.kind === 'funds' && (
               <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Fund your wallet →</Link>
-            )}
-            {error.kind === 'kyc' && (
-              <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Verify your identity →</Link>
             )}
             {error.kind === 'confirming' && (
               <Link to="/brand-dashboard?tab=collabs" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Go to your dashboard →</Link>

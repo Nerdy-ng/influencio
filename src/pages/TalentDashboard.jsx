@@ -827,31 +827,7 @@ function MyPitchesTab({ setActiveTab }) {
 
             <div className="w-9 h-1 rounded-full mx-auto mb-5 sm:hidden" style={{ backgroundColor: '#e9d5ff' }} />
 
-            {!kycVerified ? (
-              /* ── KYC gate (mirrors mobile checkKyc alert) ── */
-              <>
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#fef3c718' }}>
-                  <Shield className="w-6 h-6" style={{ color: '#d97706' }} />
-                </div>
-                <h3 className="text-lg font-black mb-1" style={{ color: '#0F0020' }}>Verification Required</h3>
-                <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.5)', lineHeight: 1.6 }}>
-                  You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.
-                </p>
-                <Link
-                  to="/creator/payout-settings"
-                  onClick={() => setBuyOpen(false)}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3"
-                  style={{ backgroundColor: purple }}>
-                  <Shield className="w-4 h-4" /> Complete Verification
-                </Link>
-                <button
-                  onClick={() => setBuyOpen(false)}
-                  className="w-full py-3 rounded-2xl text-sm font-semibold"
-                  style={{ color: 'rgba(15,0,32,0.4)' }}>
-                  Later
-                </button>
-              </>
-            ) : (
+            {(
               /* ── Normal purchase flow ── */
               <>
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: `${purple}18` }}>
@@ -2412,20 +2388,9 @@ export default function TalentDashboard() {
     }
   }, [activeTab, kycLoaded])
 
-  async function startIdentifyOrgVerification() {
-    setIdentifyOrgLoading(true)
-    try {
-      const { data, error } = await supabase.functions.invoke('identifyorg-kyc', { body: {} })
-      if (error) throw error
-      if (data?.already_verified) { setIdentifyorgVerified(true); return }
-      const url = data?.applicant_url
-      if (!url) throw new Error('No verification link returned. Please try again.')
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } catch (e) {
-      alert(e?.message ?? 'Could not start verification. Please try again.')
-    } finally {
-      setIdentifyOrgLoading(false)
-    }
+  // Identity verification starts only inside the withdrawal journey (Transactions → Withdraw), never from here.
+  function startIdentifyOrgVerification() {
+    navigateTo('/creator/transactions')
   }
 
   async function handleChangePassword() {
@@ -4122,7 +4087,7 @@ export default function TalentDashboard() {
                 <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
               </div>
 
-              {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+              {/* Wallet → Payout Settings (bank accounts; identity verification happens only when withdrawing) */}
               <Link to="/creator/payout-settings"
                 className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
                 style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -4137,63 +4102,6 @@ export default function TalentDashboard() {
 
               <SecurityCard />
 
-
-              {/* ── IdentifyOrg Verified Creator Badge ───────────────────── */}
-              {kycLoaded && identifyorgVerified !== null && (
-                <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <p className="font-bold text-brand-dark">Verified Creator Badge</p>
-                      <p className="text-xs text-brand-dark/40 mt-0.5">A second trust layer that unlocks higher brand visibility</p>
-                    </div>
-                    {identifyorgVerified && (
-                      <span className="flex items-center gap-1 text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
-                        <ShieldCheck className="w-3.5 h-3.5" /> Verified
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Already verified */}
-                  {identifyorgVerified && (
-                    <div className="flex items-center gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
-                      <ShieldCheck className="w-8 h-8 text-indigo-500 flex-shrink-0" />
-                      <div>
-                        <p className="font-semibold text-indigo-800">You're a Verified Creator</p>
-                        <p className="text-xs text-indigo-600 mt-0.5">Your Verified Creator badge is live on your profile.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Rubies KYC not yet complete — blocked */}
-                  {!identifyorgVerified && !identityVerified && (
-                    <div className="flex items-start gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
-                      <ShieldCheck className="w-5 h-5 text-violet-400 flex-shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-semibold text-violet-800">Complete Identity Verification first</p>
-                        <p className="text-xs text-violet-600 mt-1">Complete identity verification in Payout Settings to unlock the Verified Creator badge.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Rubies KYC done — ready to start IdentifyOrg */}
-                  {!identifyorgVerified && identityVerified && (
-                    <div className="space-y-4">
-                      <div className="flex items-start gap-2 p-3 rounded-xl text-sm" style={{ backgroundColor: '#eef2ff', color: '#4f46e5' }}>
-                        <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                        <span>A quick selfie + document check. Takes about 2 minutes in a secure hosted flow.</span>
-                      </div>
-                      <button onClick={startIdentifyOrgVerification} disabled={identifyOrgLoading}
-                        className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50"
-                        style={{ backgroundColor: '#4f46e5' }}>
-                        {identifyOrgLoading
-                          ? <><Loader2 className="w-4 h-4 animate-spin" /> Starting…</>
-                          : <><ShieldCheck className="w-4 h-4" /> Become a Verified Creator</>}
-                      </button>
-                      <p className="text-xs text-brand-dark/30 text-center">Opens a secure identity check in a new tab. Come back once complete.</p>
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center justify-between mb-4">
@@ -4658,57 +4566,9 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
   const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const showKycPrompt = hasReleasedEarning && identityVerified === false
-  const showIdentifyorgPrompt = hasReleasedEarning && identityVerified === true && identifyorgVerifiedTx === false
 
   return (
     <div className="space-y-5">
-
-      {/* First-earnings KYC prompt */}
-      {showKycPrompt && (
-        <div className="rounded-2xl p-5 flex items-start gap-4"
-          style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fef3c7' }}>
-            <ShieldCheck className="w-5 h-5" style={{ color: '#d97706' }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw your earnings</p>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
-              You have earnings ready. Identity verification is required before you can withdraw — it's a one-time security check that takes under two minutes.
-            </p>
-            <Link
-              to="/creator/payout-settings"
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-              style={{ backgroundColor: '#d97706' }}>
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Complete Verification
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* First-earnings IdentifyOrg prompt */}
-      {showIdentifyorgPrompt && (
-        <div className="rounded-2xl p-5 flex items-start gap-4"
-          style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#e0e7ff' }}>
-            <ShieldCheck className="w-5 h-5" style={{ color: '#4f46e5' }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#312e81' }}>Unlock your Verified Creator badge</p>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#4338ca' }}>
-              Congratulations on your first earning! As an extra trust layer for brands, we invite you to complete a quick identity check — a selfie and document scan that takes about 2 minutes. This is separate from your existing verification and is entirely optional.
-            </p>
-            <button
-              onClick={startIdentifyOrgVerification}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-              style={{ backgroundColor: '#4f46e5' }}>
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Get Verified Creator Badge
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Wallet Balance */}
       <div className="rounded-2xl p-5 text-white" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)' }}>
@@ -4722,7 +4582,6 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             ) : (
               <div>
                 <p className="text-3xl font-black">₦0</p>
-                <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.6)' }}>Complete KYC to unlock withdrawals</p>
               </div>
             )}
           </div>
@@ -4843,18 +4702,6 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             <ArrowUpRight className="w-4 h-4" /> Withdraw
           </button>
         </div>
-        {!rubiesLoading && availableTotal >= 5000 && (!identityVerified || rubiesBalance === null) && (
-          <div className="mt-3 flex items-start gap-3 p-4 rounded-2xl"
-            style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-            <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#d97706' }} />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw</p>
-              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: '#b45309' }}>
-                To withdraw your earnings, you'll need to verify your identity with your BVN or NIN and set up your payout account.
-              </p>
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap gap-2 mt-4">
           {['Bank Transfer', 'All Major Nigerian Banks'].map(m => (
             <span key={m} className="flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full"
