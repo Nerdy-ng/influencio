@@ -37,5 +37,6 @@ export function notEligibleMessage(res) {
       : null
     return `Your earnings are still in the 7-day security hold${when ? ` until ${when}` : ''}. You can withdraw — and verify your identity — once the hold ends.`
   }
-  return "You don't have any earnings ready to withdraw yet. Earnings become withdrawable 7 days after a brand releases payment for a completed collab."
+  // reason 'no_earnings': nothing earned and nothing on hold, so the hold rule isn't relevant here.
+  return "You don't have any earnings ready to withdraw yet."
 }
