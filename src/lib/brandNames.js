@@ -1,10 +1,9 @@
 import { supabase } from './supabase'
 
-// Brand privacy (decided 2026-12-10):
-//  • A brand's company name is private. Creators see it only once the brand has PAID them for a collab;
-//    the database function get_brand_company_names() returns it only in that case (and to the brand itself).
-//  • Otherwise creators see the brand owner's name (profiles.full_name) — and only for brands they're allowed
-//    to see (contacted them, they applied to its post, or it has an open public post). Others: "Brand".
+// Brand names are PUBLIC (owner decision 2026-12-12, reversing the 2026-12-10 "only once paid" rule):
+//  • A brand's public name is its brand (company) name, for everyone. get_brand_company_names() returns it for
+//    every brand (migration 20261212120000), and the database keeps profiles.full_name = company_name for brands.
+//  • The owner's personal name (owner_name / first_name / last_name) stays private.
 // Screens load brand rows WITHOUT company_name, then call attachBrandCompanyNames() so the usual
 // `brand.company_name || brand.full_name || 'Brand'` display keeps working.
 

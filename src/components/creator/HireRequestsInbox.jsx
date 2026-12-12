@@ -49,7 +49,7 @@ export default function HireRequestsInbox({ onAccepted }) {
       .eq('status', 'pending')
       .eq('payment_status', 'paid')
       .order('expires_at', { ascending: true })
-    await attachBrandCompanyNames((data || []).map(r => r.brand))   // company name only once paid
+    await attachBrandCompanyNames((data || []).map(r => r.brand))   // brand name (public; lib/brandNames)
     setRequests(data || [])
     setLoading(false)
   }

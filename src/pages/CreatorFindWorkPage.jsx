@@ -149,7 +149,7 @@ export default function CreatorFindWorkPage() {
             .from('profiles')
             .select('id, full_name')
             .in('id', ids)
-          await attachBrandCompanyNames(brands || [])   // company name only once paid
+          await attachBrandCompanyNames(brands || [])   // brand name (public; lib/brandNames)
           brandMap = Object.fromEntries(
             (brands || []).map(b => [b.id, b.company_name || b.full_name || 'Brand'])
           )

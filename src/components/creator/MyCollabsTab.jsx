@@ -58,7 +58,7 @@ function CustomOffersInbox() {
       .eq('creator_id', user.id)
       .eq('status', 'offer_pending')
       .order('created_at', { ascending: false })
-    await attachBrandCompanyNames((data || []).map(o => o.brand))   // company name only once paid
+    await attachBrandCompanyNames((data || []).map(o => o.brand))   // brand name (public; lib/brandNames)
     setOffers(data || [])
     setLoading(false)
   }
@@ -256,7 +256,7 @@ export default function MyCollabsTab() {
             .from('profiles')
             .select('id, full_name, avatar_url')
             .in('id', brandIds)
-          await attachBrandCompanyNames(brands || [])   // company name only once paid
+          await attachBrandCompanyNames(brands || [])   // brand name (public; lib/brandNames)
           ;(brands || []).forEach(b => { brandMap[b.id] = b })
         }
 
