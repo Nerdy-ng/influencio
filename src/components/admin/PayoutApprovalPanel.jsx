@@ -13,7 +13,7 @@ const STATUS = {
   pending:    { bg: "#fef3c7", text: "#92400e", border: "#fde68a",  label: "Pending Approval" },
   approved:   { bg: "#d1fae5", text: "#065f46", border: "#6ee7b7",  label: "Approved" },
   rejected:   { bg: "#fee2e2", text: "#991b1b", border: "#fca5a5",  label: "Rejected" },
-  processing: { bg: "#e0f2fe", text: "#0c4a6e", border: "#7dd3fc",  label: "Processing" },
+  processing: { bg: "#e0f2fe", text: "#0c4a6e", border: "#7dd3fc",  label: "Locked" },
 };
 
 export default function PayoutApprovalPanel({ showToast, auditLog }) {
@@ -26,6 +26,9 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   const [processing, setProcessing]     = useState(null);
   const [checking, setChecking]         = useState(null);   // request id being checked with Rubies
   const [checkResult, setCheckResult]   = useState({});     // request id → { decision, tone, text, at }
+  // request id → { kind: "unknown" | "no_answer", reference, at }: a payout whose outcome is NOT known. While set,
+  // the request offers no Approve / Reject (even if a stale list still shows it as pending); only Check with Rubies.
+  const [outcomeUnknown, setOutcomeUnknown] = useState({});
   const [adminName, setAdminName]       = useState("Admin");
 
   useEffect(() => {
@@ -50,6 +53,18 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     const { data, error } = await q;
     if (error) showToast?.("Failed to load payout requests", "error");
     setRequests(data || []);
+    // Forget an unknown outcome only from the server's own state, never from anything the browser did:
+    //   • "unknown" (rubies-payout said payout_outcome_unknown): only when the request is approved / rejected, or after
+    //     a Check with Rubies decision that resolved it (handleCheckWithRubies);
+    //   • "no_answer" (we never got a reply): when the server shows the request is not locked.
+    if (!error && data) setOutcomeUnknown(prev => {
+      const next = { ...prev };
+      for (const r of data) {
+        const f = next[r.id];
+        if (f && (r.status === "approved" || r.status === "rejected" || (f.kind === "no_answer" && r.status !== "processing"))) delete next[r.id];
+      }
+      return next;
+    });
     setLoading(false);
   }
 
@@ -73,7 +88,29 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     Unauthorized:                    "Your admin session has expired. Please log in again.",
   };
 
+  // rubies-payout (brandior-mobile PR #54) answers 503 { error: "payout_outcome_unknown", payout_request_id, reference }
+  // when Rubies did not confirm the transfer: the payout row stays pending and the request stays LOCKED. That is not a
+  // failure: money may have left. So is any answer we never received (network / relay error, gateway timeout, a 5xx
+  // without a known pre-transfer refusal). Only these server answers are definite "not made" refusals.
+  const DEFINITE_5XX = new Set([
+    "earnings_transfer_pending",                                   // stopped before any bank transfer; request handed back
+    "Internal error",                                               // lock row not written; request handed back
+    "Could not confirm verification status. Please try again.",
+    "Could not read wallet balance. Please try again.",
+    "Could not verify bank account. Please try again.",
+    "Could not prepare earnings for withdrawal. Please try again.",  // earnings claim could not start; no bank transfer
+    "Could not load the withdrawal request. Please try again.",      // before any transfer (a lock, if any, shows as Locked)
+  ]);
+  const OUTCOME_UNKNOWN_TEXT = {
+    unknown:   "Payout outcome unknown. Rubies did not confirm whether this payout was made. The withdrawal request stays " +
+               "locked and nothing will be sent again. Use Check with Rubies (after 15 minutes) to find out what happened. " +
+               "Do not approve, retry or pay this creator another way.",
+    no_answer: "No confirmed answer from the payout service, so this payout may or may not have been made. Do not retry " +
+               "or pay this creator another way. Refresh the queue: if the request shows as locked, use Check with Rubies.",
+  };
+
   async function handleApprove(req) {
+    if (outcomeUnknown[req.id]) return;                    // never a second attempt while the outcome is unknown
     setProcessing(req.id);
     const now = new Date().toISOString();
 
@@ -90,8 +127,25 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     });
 
     if (error || !data?.ok) {
-      let code = data?.error;
-      if (!code && error?.context?.json) { try { code = (await error.context.json())?.error; } catch { /* keep generic */ } }
+      let body = data;
+      if (!body?.error && error?.context?.json) { try { body = await error.context.json(); } catch { /* no readable body */ } }
+      const code = body?.error;
+      const httpStatus = error?.context?.status;
+      const noAnswer = !code && (!httpStatus || httpStatus >= 500);              // network / relay error, gateway timeout
+      const uncertain5xx = !!code && httpStatus >= 500 && !DEFINITE_5XX.has(code) && !PAYOUT_ERRORS[code];
+      if (code === "payout_outcome_unknown" || noAnswer || uncertain5xx) {
+        const kind = code === "payout_outcome_unknown" ? "unknown" : "no_answer";
+        setOutcomeUnknown(prev => ({ ...prev, [req.id]: { kind, reference: body?.reference || null, at: new Date().toISOString() } }));
+        showToast?.(OUTCOME_UNKNOWN_TEXT[kind], "info");
+        auditLog?.("payout_outcome_unknown", { request_id: req.id, reference: body?.reference || null, kind });
+        setProcessing(null);
+        // Show the request where the server now has it: "Locked" for a known lock; "All" when we never got an answer
+        // (it may be locked, or still pending if the payout never started).
+        setExpanded(req.id);
+        const view = kind === "unknown" ? "processing" : "all";
+        if (filter !== view) setFilter(view); else load();
+        return;
+      }
       showToast?.(`Payout not made: ${PAYOUT_ERRORS[code] || code || error?.message || "Transfer failed"}`, "error");
       setProcessing(null);
       load();
@@ -157,6 +211,10 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     let out = data;
     if (error && error?.context?.json) { try { out = await error.context.json(); } catch { /* keep generic */ } }
     const decision = out?.decision;
+    // A definitive Rubies answer (or a request already resolved) ends the unknown state; anything else keeps it.
+    if (["confirmed_success", "confirmed_failure", "no_transfer_attempted", "already_resolved"].includes(decision)) {
+      setOutcomeUnknown(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+    }
     const outcome = RECONCILE_OUTCOMES[decision]
       || { tone: "error", text: `Could not check with Rubies: ${PAYOUT_ERRORS[out?.error] || out?.error || error?.message || "unknown error"}. Nothing was sent.` };
     setCheckResult(prev => ({ ...prev, [req.id]: { decision: decision || out?.error || "error", ...outcome, at: new Date().toISOString(),
@@ -168,6 +226,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   }
 
   async function handleReject(req) {
+    if (outcomeUnknown[req.id]) { setRejectModal(null); return; }   // a payout may have left: never reject it here
     if (!rejectReason.trim()) { showToast?.("Please enter a rejection reason", "error"); return; }
     setProcessing(req.id);
     const now = new Date().toISOString();
@@ -254,7 +313,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
 
       {/* Filter tabs */}
       <div className="flex gap-2 flex-wrap">
-        {["pending", "approved", "rejected", "all"].map(f => {
+        {["pending", "processing", "approved", "rejected", "all"].map(f => {
           const meta = STATUS[f] || { bg: "#f3f4f6", text: "#374151", border: "#d1d5db" };
           const active = filter === f;
           return (
@@ -347,6 +406,16 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                       )}
                     </div>
 
+                    {/* Payout outcome unknown (this session): never a definite failure, never an action to pay again */}
+                    {outcomeUnknown[req.id] && (
+                      <div data-testid="payout-outcome-unknown" role="alert" className="text-sm rounded-xl px-3 py-2 border"
+                        style={{ backgroundColor: "#fffbeb", borderColor: "#fcd34d", color: "#92400e" }}>
+                        <p className="font-semibold flex items-center gap-1.5"><AlertCircle className="w-4 h-4" /> Payout outcome unknown</p>
+                        <p className="mt-1">{OUTCOME_UNKNOWN_TEXT[outcomeUnknown[req.id].kind]}</p>
+                        {outcomeUnknown[req.id].reference && <p className="text-xs mt-1 opacity-75">Payout reference {outcomeUnknown[req.id].reference}</p>}
+                      </div>
+                    )}
+
                     {/* Locked: payout outcome unknown — only "Check with Rubies" (never pays) */}
                     {isLocked(req) && (
                       <div className="space-y-2 pt-2 border-t" style={{ borderColor: "#e5e7eb" }} data-testid="locked-request">
@@ -375,7 +444,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                     )}
 
                     {/* Actions — only for pending */}
-                    {req.status === "pending" && (
+                    {req.status === "pending" && !outcomeUnknown[req.id] && (
                       <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: "#e5e7eb" }}>
                         <button onClick={() => handleApprove(req)} disabled={busy}
                           className="flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50"

@@ -45,3 +45,35 @@ Deno.test('every reconciliation outcome has a clear message (success, failure, u
   for (const d of ['confirmed_success', 'confirmed_failure', 'no_transfer_attempted', 'unresolved', 'inconsistent', 'too_recent', 'already_resolved', 'not_locked', 'in_progress']) assert(src.includes(`${d}:`), d)
   assert(/unresolved:.*stays locked and nothing was sent/.test(src))
 })
+
+// ── payout_outcome_unknown (rubies-payout, brandior-mobile PR #54) ─────────────────────────────────────────────
+const unknownBranch = approve.slice(approve.indexOf('if (code === "payout_outcome_unknown"'), approve.indexOf('showToast?.(`Payout not made:'))
+Deno.test('payout_outcome_unknown is detected before, and returns before, the "Payout not made" message', () => {
+  assert(approve.includes('if (code === "payout_outcome_unknown" || noAnswer || uncertain5xx)'), 'detects the code and no-answer cases')
+  assert(unknownBranch.length > 0 && approve.indexOf('payout_outcome_unknown') < approve.indexOf('Payout not made'), 'checked first')
+  assert(/\n\s*return;\n\s*\}\n\s*showToast\?\.\(`Payout not made:/.test(approve), 'the unknown branch returns before the definite-failure toast')
+})
+Deno.test('the unknown branch never writes, never pays, never unlocks: no adminDb / rubies-payout / reconcile call', () => {
+  for (const s of ['adminDb', 'functions.invoke', 'payout_requests', 'status:']) assert(!unknownBranch.includes(s), s)
+})
+Deno.test('while the outcome is unknown there is no Approve / Reject, and both handlers refuse', () => {
+  assert(src.includes('{req.status === "pending" && !outcomeUnknown[req.id] && ('), 'actions hidden')
+  assert(/async function handleApprove\(req\) \{\n\s*if \(outcomeUnknown\[req\.id\]\) return;/.test(src), 'approve refuses')
+  assert(/async function handleReject\(req\) \{\n\s*if \(outcomeUnknown\[req\.id\]\)/.test(src), 'reject refuses')
+})
+Deno.test('the unknown message says: outcome unknown, request stays locked, use Check with Rubies — never "not made"', () => {
+  const msg = src.slice(src.indexOf('const OUTCOME_UNKNOWN_TEXT'), src.indexOf('async function handleApprove'))
+  assert(/Payout outcome unknown/.test(msg) && /stays " *\+?\s*"?locked/.test(msg.replace(/\n\s*/g, ' ')) && /Check with Rubies/.test(msg), msg)
+  assert(!/not made|failed/i.test(msg), 'no definite-failure wording')
+})
+Deno.test('the unknown state ends only from the server: approved / rejected rows, or a definitive Check with Rubies decision', () => {
+  assert(src.includes('if (f && (r.status === "approved" || r.status === "rejected" || (f.kind === "no_answer" && r.status !== "processing"))) delete next[r.id];'))
+  assert(check.includes('["confirmed_success", "confirmed_failure", "no_transfer_attempted", "already_resolved"].includes(decision)'))
+})
+Deno.test('every pre-transfer 5xx refusal of rubies-payout (PR #54) is listed as definite; the uncertain ones are not', () => {
+  const set = src.slice(src.indexOf('const DEFINITE_5XX'), src.indexOf(']);', src.indexOf('const DEFINITE_5XX')))
+  for (const m of ['earnings_transfer_pending', 'Internal error', 'Could not confirm verification status. Please try again.',
+    'Could not read wallet balance. Please try again.', 'Could not verify bank account. Please try again.',
+    'Could not prepare earnings for withdrawal. Please try again.', 'Could not load the withdrawal request. Please try again.']) assert(set.includes(`"${m}"`), m)
+  for (const m of ['payout_outcome_unknown', 'Could not process this payout right now']) assert(!set.includes(m), `${m} must stay uncertain`)
+})
