@@ -175,7 +175,7 @@ function TalentCard({ c, onPlay }) {
           <p className="text-white font-bold text-sm truncate">{c.name}</p>
           {c.verified && <BadgeCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: c.accent }} />}
         </div>
-        <p className="text-white/40 text-xs mb-2 truncate">{[c.handle, c.location].filter(Boolean).join(' · ')}</p>
+        <p className="text-white/40 text-xs mb-2 truncate">{c.location}</p>
         <span
           className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-3"
           style={{ color: c.accent, backgroundColor: `${c.accent}18`, border: `1px solid ${c.accent}33` }}

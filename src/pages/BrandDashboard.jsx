@@ -413,7 +413,6 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
             </div>
             <div className="min-w-0">
               <p className="font-black text-sm leading-snug" style={{ color: '#0F0020' }}>{order.talent?.name || 'Creator'}</p>
-              {order.talent?.handle && <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{order.talent.handle}</p>}
             </div>
           </div>
           <StatusBadge status={order.status} />
@@ -1383,7 +1382,6 @@ function TalentMiniCard({ talent }) {
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{talent.name}</p>
-          <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>{talent.handle}</p>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <button
@@ -1789,7 +1787,6 @@ function MyCampaignsTab() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
-                        {c.handle && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</span>}
                         {tierInfo && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tierInfo.color + '1a', color: tierInfo.color }}>
                             {tierInfo.label}
@@ -2814,7 +2811,6 @@ function FavoritesTab() {
                   />
                   <div className="min-w-0">
                     <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{talent.name}</p>
-                    {talent.handle && <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>@{talent.handle}</p>}
                   </div>
                 </div>
                 <button
