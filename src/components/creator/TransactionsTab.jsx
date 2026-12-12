@@ -76,7 +76,7 @@ export default function TransactionsTab() {
         .eq('type', 'payout')
         .order('created_at', { ascending: false }),
     ])
-    await attachBrandCompanyNames((collabsRes.data || []).map(c => c.brand))   // company name only once paid
+    await attachBrandCompanyNames((collabsRes.data || []).map(c => c.brand))   // brand name (public; lib/brandNames)
     const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
     const payoutTxs = (payoutsRes.data || []).map(p => ({
       id: 'payout-' + p.id,

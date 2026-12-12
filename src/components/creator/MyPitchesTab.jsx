@@ -129,7 +129,7 @@ export default function MyPitchesTab() {
             .from('profiles')
             .select('id, full_name')
             .in('id', brandIds)
-          // company name only once the brand has paid this creator (lib/brandNames)
+          // brand name (public; lib/brandNames)
           if (brands) { await attachBrandCompanyNames(brands); brandMap = Object.fromEntries(brands.map(b => [b.id, b])) }
         }
         jobMap = Object.fromEntries(jobs.map(j => [j.id, { ...j, _brand: brandMap[j.brand_id] ?? {} }]))

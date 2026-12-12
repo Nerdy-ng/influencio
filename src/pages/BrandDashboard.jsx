@@ -2961,8 +2961,9 @@ function SettingsTab() {
     if (user) {
       // update (not upsert): website is owner-only, and an upsert needs SELECT on every column it writes
       await updateOwnProfile(user.id, {
-        // public name of a brand = the owner's name; company / owner name themselves are private
-        ...(form.ownerName.trim() ? { full_name: form.ownerName.trim() } : {}),
+        // public name of a brand = its brand (company) name; the owner's name stays private.
+        // (The database also enforces this: trigger a1_brand_public_name, migration 20261212120000.)
+        ...(form.companyName.trim() ? { full_name: form.companyName.trim() } : {}),
         company_name: form.companyName.trim(),
         owner_name:   form.ownerName.trim(),
         industry:     form.industry,

@@ -84,7 +84,7 @@ export default function CampaignDetailPage() {
           .select('id, full_name')
           .eq('id', job.brand_id)
           .maybeSingle()
-        if (brandProfile) await attachBrandCompanyNames([brandProfile])   // company name only once paid
+        if (brandProfile) await attachBrandCompanyNames([brandProfile])   // brand name (public; lib/brandNames)
         brandName = brandProfile?.company_name || brandProfile?.full_name || 'Brand'
       }
 

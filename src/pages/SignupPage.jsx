@@ -336,10 +336,9 @@ export default function SignupPage() {
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
-        // Brands: this field is the COMPANY name, which is private (shown to creators only once the brand has paid
-        // them). full_name keeps the owner's name from the first step, so it's never overwritten with the company.
+        // Brands: this field is the brand (company) name, which is the brand's PUBLIC name.
         const fields = {
-          ...(role === 'talent' ? { full_name: profile.displayName } : {}),
+          full_name: profile.displayName,
           ...(role === 'talent' ? {
             bio: profile.bio || null,
             location: profile.location || null,

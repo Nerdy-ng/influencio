@@ -416,8 +416,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       .not('last_message', 'is', null)
       .order('last_message_at', { ascending: false })
     if (!error && data) {
-      // For creator-side views: show the brand owner's name (profiles.full_name); the company name only once the
-      // brand has paid this creator (lib/brandNames). Never the denormalized conversations.brand_name.
+      // For creator-side views: show the brand's public name, its brand name (lib/brandNames).
+      // Never the denormalized conversations.brand_name.
       if (userType !== 'brand') {
         const brandIds = [...new Set(data.map(c => c.brand_id).filter(Boolean))]
         if (brandIds.length > 0) {
