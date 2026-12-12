@@ -1085,8 +1085,6 @@ export default function TalentProfilePage() {
               }
             </div>
 
-            <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</p>
-
             <div className="flex items-center gap-1 text-sm mb-3" style={{ color: 'rgba(15,0,32,0.4)' }}>
               <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
               <span>{displayLocation(c.location)}</span>

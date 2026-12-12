@@ -111,7 +111,6 @@ export default function TalentProfile() {
                     {profile.verified && <BadgeCheck className="w-5 h-5" style={{ color: profile.accentColor }} />}
                   </div>
                   <div className="flex items-center gap-3 text-brand-dark/40 text-sm">
-                    <span>{profile.handle}</span>
                     <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{profile.location}</span>
                   </div>
                 </div>

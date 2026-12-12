@@ -242,7 +242,6 @@ export function TalentCard({ talent, onGate, from = '/marketplace' }) {
                 </span>
               )}
             </div>
-            <p className="text-[11px] leading-none" style={{ color: 'rgba(76,29,149,0.5)' }}>@{talent.handle}</p>
           </div>
           <div className="flex-shrink-0 pt-0.5">
             <StarRating rating={talent.avgRating} />
