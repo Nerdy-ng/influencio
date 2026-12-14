@@ -1,35 +1,34 @@
-const PHYLLO_BASE_URL = 'https://api.staging.getphyllo.com'
+import { phylloFetch, requestUser, checkPhylloUserOwner, FAIL_MESSAGES } from './_lib/phylloGuards.js'
 
-function basicAuth() {
-  const CLIENT_ID = process.env.PHYLLO_CLIENT_ID
-  const CLIENT_SECRET = process.env.PHYLLO_CLIENT_SECRET
-  return Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')
-}
+const ALLOWED_PRODUCTS = new Set(['IDENTITY', 'ENGAGEMENT'])
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+// Connect token for the signed-in user's own Phyllo user.
+export function createHandler({ fetchImpl = fetch, env = process.env } = {}) {
+  const deps = { fetchImpl, env }
+  return async function handler(req, res) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const { phyllo_user_id, products } = req.body
-  if (!phyllo_user_id) return res.status(400).json({ error: 'phyllo_user_id is required' })
+    const user = await requestUser(req, deps)
+    if (!user) return res.status(401).json({ error: FAIL_MESSAGES[401] })
 
-  try {
-    const response = await fetch(`${PHYLLO_BASE_URL}/v1/sdk-tokens`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Basic ${basicAuth()}`,
-      },
-      body: JSON.stringify({
-        user_id: phyllo_user_id,
-        products: products || ['IDENTITY', 'ENGAGEMENT'],
-      }),
-    })
+    const { phyllo_user_id, products } = req.body || {}
+    const owner = await checkPhylloUserOwner(user.id, phyllo_user_id, deps)
+    if (owner !== 200) return res.status(owner).json({ error: FAIL_MESSAGES[owner] || FAIL_MESSAGES[403] })
 
-    const data = await response.json()
-    if (!response.ok) return res.status(response.status).json({ error: data })
+    const wanted = Array.isArray(products) ? products.filter((p) => ALLOWED_PRODUCTS.has(p)) : []
 
-    res.json({ sdk_token: data.sdk_token, expires_at: data.expires_at })
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to generate SDK token' })
+    try {
+      const r = await phylloFetch('/v1/sdk-tokens', {
+        ...deps,
+        method: 'POST',
+        body: { user_id: phyllo_user_id, products: wanted.length ? wanted : ['IDENTITY', 'ENGAGEMENT'] },
+      })
+      if (r.status !== 200 && r.status !== 201) return res.status(502).json({ error: 'Failed to generate SDK token' })
+      res.json({ sdk_token: r.data.sdk_token, expires_at: r.data.expires_at })
+    } catch {
+      res.status(500).json({ error: 'Failed to generate SDK token' })
+    }
   }
 }
+
+export default createHandler()

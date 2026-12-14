@@ -1,6 +1,16 @@
 import { supabase } from './supabase'
 import { getMyPrivateProfile } from './profile'
 
+// The Phyllo endpoints act only for the signed-in user, so every call carries their access token.
+async function authHeaders() {
+  const { data } = await supabase.auth.getSession()
+  const token = data?.session?.access_token
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+// Cache per Brandior user, so a different account on the same browser never reuses another's Phyllo user.
+const cacheKey = (supabaseUserId) => `brandior_phyllo_user_id:${supabaseUserId}`
+
 // Phyllo work platform IDs (staging + production)
 export const PHYLLO_PLATFORMS = {
   Instagram:  '9bb8913b-ddd9-430b-a66a-d74d846e6c66',
@@ -15,7 +25,7 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
   await supabase.auth.refreshSession()
 
   // Check localStorage cache first to avoid unnecessary DB calls
-  const cached = localStorage.getItem('brandior_phyllo_user_id')
+  const cached = localStorage.getItem(cacheKey(supabaseUserId))
   if (cached) return cached
 
   // Check if we already stored the phyllo_user_id in DB
@@ -25,7 +35,7 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
     const { data: profile } = await getMyPrivateProfile()
 
     if (profile?.phyllo_user_id) {
-      localStorage.setItem('brandior_phyllo_user_id', profile.phyllo_user_id)
+      localStorage.setItem(cacheKey(supabaseUserId), profile.phyllo_user_id)
       return profile.phyllo_user_id
     }
   } catch (_) { /* continue to create */ }
@@ -33,7 +43,7 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
   // Create new Phyllo user via our backend
   const res = await fetch('/api/phyllo-create-user', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({ user_id: supabaseUserId, name }),
   })
   const data = await res.json()
@@ -44,7 +54,7 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
     .from('profiles')
     .update({ phyllo_user_id: data.phyllo_user_id })
     .eq('id', supabaseUserId)
-  localStorage.setItem('brandior_phyllo_user_id', data.phyllo_user_id)
+  localStorage.setItem(cacheKey(supabaseUserId), data.phyllo_user_id)
 
   return data.phyllo_user_id
 }
@@ -53,7 +63,7 @@ export async function getOrCreatePhylloUser(supabaseUserId, name) {
 export async function getPhylloSDKToken(phylloUserId) {
   const res = await fetch('/api/phyllo-sdk-token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({
       phyllo_user_id: phylloUserId,
       products: ['IDENTITY', 'ENGAGEMENT'],
@@ -105,7 +115,8 @@ export function openPhylloConnect({ token, userId, platformId, onConnected, onEx
 
 // Step 4 — fetch account data from Phyllo after connection
 export async function fetchPhylloAccountData(phylloUserId, accountId) {
-  const res = await fetch(`/api/phyllo-account-data?user_id=${phylloUserId}&account_id=${accountId}`)
+  const q = `user_id=${encodeURIComponent(phylloUserId)}&account_id=${encodeURIComponent(accountId)}`
+  const res = await fetch(`/api/phyllo-account-data?${q}`, { headers: await authHeaders() })
   const data = await res.json()
   return data
 }
