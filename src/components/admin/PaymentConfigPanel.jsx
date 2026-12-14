@@ -5,14 +5,8 @@ import { getAdminToken } from "../../lib/adminAuth";
 import { keepStoredMinimums } from "../../lib/lockedMinimums";
 import { CreditCard, Save, RotateCcw, Info, Globe, Lock } from "lucide-react";
 
-// Minimum amounts are LOCKED here (owner decision 2026-12-14). The boxes used to write app_config.min_*, which the
-// server never read: it enforces the amounts below, fixed in code. They will be changed on the admin-only
-// "Minimum amounts" screen once the server reads them. This panel no longer writes the min_* keys (kept as stored).
-export const FIXED_MINIMUMS = [
-  { label: "Minimum booking (collab) amount", amount: 20000, note: "First booking of a collaboration" },
-  { label: "Minimum creator rate",            amount: 20000, note: "Lowest price on a creator's rate card" },
-  { label: "Minimum withdrawal",              amount: 5000,  note: "Lowest creator withdrawal" },
-];
+// Minimum amounts are no longer edited here (owner decision 2026-12-14): they are set on Finance → Minimum Amounts,
+// admins only (admin-platform-minimums). This panel never writes the app_config min_* keys (kept as stored).
 
 const DEFAULT_CONFIG = {
   commission_pct:          10,   // legacy app_config.platform_commission_pct: no longer edited here, kept as stored
@@ -150,20 +144,10 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
           <div className="rounded-xl p-3 bg-amber-50 border border-amber-100 flex gap-2" data-testid="minimums-locked-note">
             <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-amber-800">
-              Fixed for now. These are the amounts the system actually uses. Changing them will move to a new
-              admin-only <span className="font-semibold">Minimum amounts</span> screen.
+              Minimum booking, creator rate and withdrawal amounts are set on{" "}
+              <span className="font-semibold">Finance → Minimum Amounts</span> (admins only).
             </p>
           </div>
-
-          {FIXED_MINIMUMS.map(f => (
-            <div key={f.label} className="flex items-baseline justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-gray-500">{f.label}</p>
-                <p className="text-[11px] text-gray-400">{f.note}</p>
-              </div>
-              <p className="text-sm font-bold text-gray-800 font-mono">₦{f.amount.toLocaleString("en-NG")}</p>
-            </div>
-          ))}
         </div>
 
         {/* Escrow Settings */}
