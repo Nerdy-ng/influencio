@@ -11,6 +11,7 @@ import CreatorBottomNav from './components/CreatorBottomNav'
 import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
 import CreatorDetailsGate from './components/creator/CreatorDetailsGate'
 import { getMyRoutingProfile } from './lib/profile'
+import { rememberAccountBlockedFromUrl } from './lib/accountStatus'
 
 // Wraps React.lazy so that a stale-chunk 404 (after a Vercel redeploy) silently
 // reloads the page once instead of showing the ErrorBoundary. A sessionStorage flag
@@ -38,6 +39,9 @@ const STARTED_WITH_RECOVERY = (
   new URLSearchParams(window.location.search).has('code') ||
   new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery'
 )
+// Same moment: Google sign-in for a suspended/banned/deleted account returns with error_code=user_banned,
+// which the redirect to /login would drop. The login page shows the "account unavailable" message.
+rememberAccountBlockedFromUrl()
 
 // Domain routing — app.brandior.africa is the web app, www.brandior.africa is marketing/SEO.
 // localhost/127.0.0.1 behave as app domain so all routes work during development.

@@ -70,6 +70,7 @@ import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDef
 import { supabase } from "../../lib/supabase";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
 import { useAdminWriteFailures } from "../../lib/useAdminWriteFailures";
+import { setAccountStatus as callSetAccountStatus, ACTION_FOR_STATUS } from "../../lib/accountStatus";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -1206,26 +1207,20 @@ export default function AdminPanel() {
         const ok = await setAccountStatus(userId, 'ban');
         setConfirmModal(null);
         if (!ok) return;
-        auditLog('ban_user', 'user', userId, target?.name);
-        showToast("User has been banned.");
+        showToast(`${target?.name || "User"} has been banned and can no longer sign in.`);
       },
     });
   };
 
-  // Suspend / unsuspend / ban go through admin-user-suspend, which also blocks sign-in at the Auth level
-  // (a profiles.status write alone was never enforced). The list only changes once the server confirms.
+  // Account status (suspend / unsuspend / ban / delete) changes only through admin-user-suspend, which also
+  // blocks or restores sign-in and writes the audit row. The list only changes once the server confirms.
   const setAccountStatus = async (userId, action) => {
-    const { data, error } = await supabase.functions.invoke("admin-user-suspend", {
-      body: { user_id: userId, action },
-      headers: { "x-admin-token": getAdminToken() },
-    });
-    if (error || !data?.ok) {
-      let msg = data?.error;
-      try { msg = msg || (await error?.context?.json())?.error; } catch { /* ignore */ }
-      showToast(`Could not update account: ${msg || error?.message || "unknown error"}`, "error");
+    const res = await callSetAccountStatus(supabase, getAdminToken(), userId, action);
+    if (!res.ok) {
+      showToast(`Could not update account: ${res.message}`, "error");
       return false;
     }
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: data.status } : u));
+    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: res.status, _raw: u._raw ? { ...u._raw, status: res.status } : u._raw } : u));
     return true;
   };
 
@@ -1233,8 +1228,7 @@ export default function AdminPanel() {
     const user = users.find(u => u.id === userId)
     const action = user?.status === "suspended" ? "unsuspend" : "suspend"
     if (!(await setAccountStatus(userId, action))) return;
-    auditLog(action === 'suspend' ? 'suspend_user' : 'unsuspend_user', 'user', userId, user?.name);
-    showToast(action === 'suspend' ? `${user?.name || "User"} suspended and signed out.` : `${user?.name || "User"} unsuspended.`);
+    showToast(action === 'suspend' ? `${user?.name || "User"} suspended and can no longer sign in.` : `${user?.name || "User"} unsuspended.`);
   };
 
   const handleVerifyUser = async (userId) => {
@@ -1283,17 +1277,28 @@ export default function AdminPanel() {
     }
     const location = editUser.location === '—' ? '' : String(editUser.location || '').trim();
     if (location !== String(raw.location || '').trim()) fields.location = location;
-    if (editUser.status !== (raw.status || 'active')) fields.status = editUser.status;
+    // Account status is saved through admin-user-suspend (it also blocks or restores sign-in), never as a field.
+    const statusAction = editUser.status !== (raw.status || 'active') ? ACTION_FOR_STATUS[editUser.status] : null;
     if (!!editUser.verified !== !!raw.verified) fields.verified = editUser.verified;
-    if (Object.keys(fields).length === 0) { setEditUser(null); setEditUserError(''); return; }
+    if (Object.keys(fields).length === 0 && !statusAction) { setEditUser(null); setEditUserError(''); return; }
 
-    const { error } = await adminUpdateProfile(editUser.id, fields);
-    if (error) {
-      setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
-        ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
-      return;
+    if (Object.keys(fields).length > 0) {
+      const { error } = await adminUpdateProfile(editUser.id, fields);
+      if (error) {
+        setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
+          ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
+        return;
+      }
     }
-    const newRaw = { ...raw, ...fields };
+    let savedStatus = raw.status || 'active';
+    if (statusAction) {
+      const res = await callSetAccountStatus(supabase, getAdminToken(), editUser.id, statusAction);
+      if (!res.ok) {
+        setEditUserError((Object.keys(fields).length > 0 ? 'Profile saved, but the account status was not changed: ' : 'Could not change the account status: ') + res.message);
+        if (Object.keys(fields).length === 0) return;
+      } else savedStatus = res.status;
+    }
+    const newRaw = { ...raw, ...fields, status: savedStatus };
     setUsers(prev => prev.map(u => u.id === editUser.id ? {
       ...u, _raw: newRaw,
       name: newRaw.full_name || u.name, handle: newRaw.handle || '',
@@ -1309,12 +1314,12 @@ export default function AdminPanel() {
     const target = users.find(u => u.id === userId);
     setConfirmModal({
       title: "Delete Account",
-      message: `Permanently delete ${target?.name}'s account? This sets their profile to deleted and cannot be undone.`,
+      message: `Delete ${target?.name}'s account? They will no longer be able to sign in. Their records are kept.`,
       onConfirm: async () => {
-        await adminUpdateProfile(userId, { status: 'deleted' });
-        setUsers(prev => prev.filter(u => u.id !== userId));
-        auditLog('delete_user', 'user', userId, target?.name);
+        const ok = await setAccountStatus(userId, 'delete');
         setConfirmModal(null);
+        if (!ok) return;
+        setUsers(prev => prev.filter(u => u.id !== userId));
         setViewUser(null);
         showToast("Account deleted.");
       },
