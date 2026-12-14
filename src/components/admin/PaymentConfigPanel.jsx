@@ -2,14 +2,21 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
-import { CreditCard, Save, RotateCcw, Info, Globe } from "lucide-react";
+import { keepStoredMinimums } from "../../lib/lockedMinimums";
+import { CreditCard, Save, RotateCcw, Info, Globe, Lock } from "lucide-react";
+
+// Minimum amounts are LOCKED here (owner decision 2026-12-14). The boxes used to write app_config.min_*, which the
+// server never read: it enforces the amounts below, fixed in code. They will be changed on the admin-only
+// "Minimum amounts" screen once the server reads them. This panel no longer writes the min_* keys (kept as stored).
+export const FIXED_MINIMUMS = [
+  { label: "Minimum booking (collab) amount", amount: 20000, note: "First booking of a collaboration" },
+  { label: "Minimum creator rate",            amount: 20000, note: "Lowest price on a creator's rate card" },
+  { label: "Minimum withdrawal",              amount: 5000,  note: "Lowest creator withdrawal" },
+];
 
 const DEFAULT_CONFIG = {
   commission_pct:          10,   // legacy app_config.platform_commission_pct: no longer edited here, kept as stored
   escrow_auto_release_days: 14,
-  min_creator_rate:        20000,
-  min_withdrawal:          5000,
-  min_collab_amount:       20000,
   auto_release_enabled:    true,
   bank_verification_required: true,
   support_email:           "support@brandior.africa",
@@ -45,9 +52,6 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
     setConfig({
       commission_pct:           Number(cfg.platform_commission_pct   ?? DEFAULT_CONFIG.commission_pct),
       escrow_auto_release_days: Number(cfg.auto_release_days         ?? DEFAULT_CONFIG.escrow_auto_release_days),
-      min_creator_rate:         Number(cfg.min_creator_rate          ?? DEFAULT_CONFIG.min_creator_rate),
-      min_withdrawal:           Number(cfg.min_withdrawal            ?? DEFAULT_CONFIG.min_withdrawal),
-      min_collab_amount:        Number(cfg.min_collab_amount         ?? DEFAULT_CONFIG.min_collab_amount),
       auto_release_enabled:     cfg.auto_release_enabled !== false,
       bank_verification_required: cfg.bank_verification_required !== false,
       support_email:                        cfg.support_email                        ?? DEFAULT_CONFIG.support_email,
@@ -66,17 +70,15 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
 
   async function save() {
     setSaving(true);
-    // Load full blob so we never destroy other fields (pitch config etc.)
+    // Load full blob so we never destroy other fields (pitch config etc.). The min_* keys are carried over exactly
+    // as stored: this panel no longer changes minimums.
     const { data: existing } = await adminDb.from("site_settings").select("value").eq("key", "app_config").single();
     const current = existing?.value ? JSON.parse(existing.value) : {};
-    const merged = {
+    const merged = keepStoredMinimums({
       ...current,
       platform_commission_pct:    Number(config.commission_pct),
       escrow_release_delay_hours: Number(config.escrow_auto_release_days) * 24,
       auto_release_days:          Number(config.escrow_auto_release_days),
-      min_creator_rate:           Number(config.min_creator_rate),
-      min_withdrawal:             Number(config.min_withdrawal),
-      min_collab_amount:          Number(config.min_collab_amount),
       auto_release_enabled:       config.auto_release_enabled,
       bank_verification_required: config.bank_verification_required,
       support_email:                        config.support_email,
@@ -87,7 +89,7 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
       onboarding_collabs_completed:         config.onboarding_collabs_completed,
       onboarding_paid_to_creators:          config.onboarding_paid_to_creators,
       onboarding_avg_rating:                config.onboarding_avg_rating,
-    };
+    }, current);
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       "admin-site-settings-write",
       {
@@ -145,22 +147,21 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
             <CreditCard className="w-4 h-4 text-indigo-500" /> Platform Minimums
           </p>
 
-          {[
-            { key: "min_creator_rate",  label: "Minimum Creator Rate (₦)",   prefix: "₦", min: 0 },
-            { key: "min_withdrawal",    label: "Minimum Withdrawal (₦)",     prefix: "₦", min: 0 },
-            { key: "min_collab_amount", label: "Minimum Collab Amount (₦)",  prefix: "₦", min: 0 },
-          ].map(f => (
-            <div key={f.key}>
-              <label className="text-xs font-semibold text-gray-500 mb-1 block">{f.label}</label>
-              <div className="relative">
-                {f.prefix && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-semibold">{f.prefix}</span>}
-                <input
-                  type="number" value={config[f.key] ?? ""} min={f.min} max={f.max} step={f.step || 1}
-                  onChange={e => set(f.key, Number(e.target.value))}
-                  className={`w-full py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 ${f.prefix ? "pl-6 pr-3" : "px-3"} ${f.suffix ? "pr-8" : ""}`}
-                />
-                {f.suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-semibold">{f.suffix}</span>}
+          <div className="rounded-xl p-3 bg-amber-50 border border-amber-100 flex gap-2" data-testid="minimums-locked-note">
+            <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-800">
+              Fixed for now. These are the amounts the system actually uses. Changing them will move to a new
+              admin-only <span className="font-semibold">Minimum amounts</span> screen.
+            </p>
+          </div>
+
+          {FIXED_MINIMUMS.map(f => (
+            <div key={f.label} className="flex items-baseline justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-gray-500">{f.label}</p>
+                <p className="text-[11px] text-gray-400">{f.note}</p>
               </div>
+              <p className="text-sm font-bold text-gray-800 font-mono">₦{f.amount.toLocaleString("en-NG")}</p>
             </div>
           ))}
         </div>
