@@ -20,7 +20,9 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import HireRequestsInbox from '../components/creator/HireRequestsInbox'
 import { supabase } from '../lib/supabase'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 import { getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
+import { attachBrandCompanyNames } from '../lib/brandNames'
 import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { getTalentAnalytics } from '../lib/analytics'
@@ -539,9 +541,10 @@ function MyPitchesTab({ setActiveTab }) {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, company_name, owner_name')
+            .select('id, full_name')
             .in('id', brandIds)
-          if (brands) brandMap = Object.fromEntries(brands.map(b => [b.id, b]))
+          // company name only once the brand has paid this creator (see lib/brandNames)
+          if (brands) { await attachBrandCompanyNames(brands); brandMap = Object.fromEntries(brands.map(b => [b.id, b])) }
         }
         jobMap = Object.fromEntries(jobs.map(j => [j.id, { ...j, _brand: brandMap[j.brand_id] ?? {} }]))
       }
@@ -550,7 +553,7 @@ function MyPitchesTab({ setActiveTab }) {
     setPitches(apps.map(a => {
       const job   = jobMap[a.job_id] ?? {}
       const brand = job._brand ?? {}
-      const bname = brand.company_name || brand.owner_name || 'Brand'
+      const bname = brand.company_name || brand.full_name || 'Brand'
       return {
         id: a.id, job_id: a.job_id,
         brand: bname,
@@ -606,15 +609,6 @@ function MyPitchesTab({ setActiveTab }) {
     }
   }
 
-  function loadIsw(cb) {
-    if (window.PaymentEngine) { cb(); return }
-    const s = document.createElement('script')
-    s.src = 'https://newwebpay.interswitchng.com/collections/javascript/plugin.js'
-    s.onload = cb
-    s.onerror = () => setBuyError('Could not load payment SDK. Please try again.')
-    document.head.appendChild(s)
-  }
-
   async function handleBuyCard() {
     setBuyingCard(true)
     setBuyError('')
@@ -623,26 +617,17 @@ function MyPitchesTab({ setActiveTab }) {
       if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Failed to set up payment')
       if (!data.inline) throw new Error('Payment setup failed. Please try again.')
       setBuyOpen(false)
-      loadIsw(() => {
-        window.PaymentEngine.init({
-          merchantCode:         data.inline.merchantCode,
-          payItemId:            data.inline.payItemId,
-          transactionReference: data.inline.txnRef,
-          amount:               Number(data.inline.amount),
-          currency:             data.inline.currency,
-          mode:                 data.inline.mode,
-          customerEmail:        data.inline.customerEmail || '',
-          onSuccess: async () => {
-            setCardProcessing(true)
-            setTimeout(async () => {
-              const { data: { user } } = await supabase.auth.getUser()
-              if (user) await loadBalance(user.id)
-              setCardProcessing(false)
-            }, 2000)
-          },
-          onError: () => setBuyError('Card payment failed. Please try again.'),
-          onClose: () => {},
-        })
+      // Rubies checkout (inline-checkout.js / webpayCheckout) with Rubies' inline block unchanged. Pitches are
+      // added when Rubies confirms the payment (webhook), so refresh the balance a few times.
+      await openRubiesCheckout(data.inline, async (response) => {
+        if (checkoutOutcome(response) === 'not_completed') { setBuyError("The payment wasn't completed, so you haven't been charged."); return }
+        setCardProcessing(true)
+        const { data: { user } } = await supabase.auth.getUser()
+        for (const wait of [3000, 7000, 15000]) {
+          await new Promise(r => setTimeout(r, wait))
+          if (user) await loadBalance(user.id)
+        }
+        setCardProcessing(false)
       })
     } catch (e) {
       setBuyError(e.message ?? 'Payment setup failed. Please try again.')
@@ -842,31 +827,7 @@ function MyPitchesTab({ setActiveTab }) {
 
             <div className="w-9 h-1 rounded-full mx-auto mb-5 sm:hidden" style={{ backgroundColor: '#e9d5ff' }} />
 
-            {!kycVerified ? (
-              /* ── KYC gate (mirrors mobile checkKyc alert) ── */
-              <>
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#fef3c718' }}>
-                  <Shield className="w-6 h-6" style={{ color: '#d97706' }} />
-                </div>
-                <h3 className="text-lg font-black mb-1" style={{ color: '#0F0020' }}>Verification Required</h3>
-                <p className="text-xs mb-6" style={{ color: 'rgba(15,0,32,0.5)', lineHeight: 1.6 }}>
-                  You need to complete identity verification before buying pitch credits. This keeps the platform safe for everyone.
-                </p>
-                <Link
-                  to="/creator/payout-settings"
-                  onClick={() => setBuyOpen(false)}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-sm font-black text-white mb-3"
-                  style={{ backgroundColor: purple }}>
-                  <Shield className="w-4 h-4" /> Complete Verification
-                </Link>
-                <button
-                  onClick={() => setBuyOpen(false)}
-                  className="w-full py-3 rounded-2xl text-sm font-semibold"
-                  style={{ color: 'rgba(15,0,32,0.4)' }}>
-                  Later
-                </button>
-              </>
-            ) : (
+            {(
               /* ── Normal purchase flow ── */
               <>
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: `${purple}18` }}>
@@ -957,7 +918,7 @@ function BrowseTab({ setActiveTab }) {
 
   // Setup wizard
   const [setupSteps, setSetupSteps] = useState([
-    { key: 'profile', label: 'Complete your profile',  sub: 'Add your name and photo.',            cta: 'Enter name →' },
+    { key: 'profile', label: 'Complete your profile',  sub: 'Add your profile photo.',             cta: 'Add photo →' },
     { key: 'niche',   label: 'Set your niche & skills', sub: 'Tell brands what content you create.', cta: 'Pick niche →' },
     { key: 'rate',    label: 'Set your rate card',      sub: 'Show brands your rates.',              cta: 'Set rate →'   },
   ])
@@ -992,7 +953,7 @@ function BrowseTab({ setActiveTab }) {
       const [{ data: p }, { data: rate }, { data: jobRows }, { data: apps }] = await Promise.all([
         supabase.from('profiles').select('full_name, creator_avatar_url, niches').eq('id', user.id).single(),
         supabase.from('rate_cards').select('id').eq('creator_id', user.id).maybeSingle(),
-        supabase.from('public_jobs').select('*, brand:profiles!brand_id(company_name)').eq('status', 'open').order('created_at', { ascending: false }),
+        supabase.from('public_jobs').select('*, brand:profiles!brand_id(id, full_name)').eq('status', 'open').order('created_at', { ascending: false }),
         supabase.from('job_applications').select('job_id').eq('creator_id', user.id),
       ])
 
@@ -1005,9 +966,10 @@ function BrowseTab({ setActiveTab }) {
         ])
       }
       setSetupLoaded(true)
+      await attachBrandCompanyNames((jobRows || []).map(j => j.brand))
       setJobs((jobRows || []).map(j => ({
         id: j.id, brand_id: j.brand_id,
-        brand: j.brand?.company_name || 'Brand',
+        brand: j.brand?.company_name || j.brand?.full_name || 'Brand',
         title: j.campaign_name,
         type: j.collab_type || (j.content_types?.[0]) || 'UGC',
         budget: `₦${Number(j.budget).toLocaleString()}`,
@@ -1052,7 +1014,7 @@ function BrowseTab({ setActiveTab }) {
   async function saveAndNext() {
     setFormError('')
     const key = currentStep?.key
-    if (key === 'profile' && !formName.trim() && !formPhoto) { setFormError('Enter your name or add a photo.'); return }
+    if (key === 'profile' && !formPhoto?.file) { setFormError('Add a photo.'); return }
     if (key === 'niche'   && formNiches.length === 0)         { setFormError('Pick at least one niche.'); return }
     if (key === 'rate'    && !formRate.trim())                 { setFormError('Enter your minimum rate.'); return }
 
@@ -1063,8 +1025,8 @@ function BrowseTab({ setActiveTab }) {
       const { data: { session } } = await supabase.auth.getSession()
 
       if (key === 'profile') {
+        // Photo only: the display name is set once in the "Confirm your details" popup (database-locked after).
         const updates = { id: user.id }
-        if (formName.trim()) updates.full_name = formName.trim()
         if (formPhoto?.file) {
           const ext = formPhoto.file.name.split('.').pop() || 'jpg'
           const path = `${user.id}/${Date.now()}.${ext}`
@@ -1200,8 +1162,6 @@ function BrowseTab({ setActiveTab }) {
                       <input ref={photoRef} type="file" accept="image/*" style={{ display: 'none' }}
                         onChange={e => { const f = e.target.files?.[0]; if (f) setFormPhoto({ file: f, preview: URL.createObjectURL(f) }) }} />
                     </div>
-                    <input value={formName} onChange={e => setFormName(e.target.value)} placeholder="Your full name"
-                      style={{ width: '100%', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, padding: '11px 14px', fontSize: 14, color: '#fff', outline: 'none', boxSizing: 'border-box' }} />
                   </div>
                 )}
                 {currentStep.key === 'niche' && (
@@ -1466,12 +1426,15 @@ function EditableField({ label, value, onChange, placeholder, multiline, isEditi
 }
 
 function NewUserWelcomeBanner({ completion, setActiveTab }) {
+  // Opens the real settings page (/creator/settings) — not the old in-dashboard settings tab, which
+  // doesn't apply the display-name / private-name / location rules.
+  const navigate = useNavigate()
   if (completion >= 40) return null
   return (
     <div className="rounded-2xl p-5 mb-2" style={{ background: 'linear-gradient(135deg, #1a0035 0%, #3d0080 100%)', border: '1px solid rgba(192,132,252,0.25)' }}>
       <p className="text-[11px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: '#c4b5fd' }}>Getting Started</p>
       <h3 className="text-white font-bold text-base mb-4">Complete your profile to get hired and apply for campaigns</h3>
-      <button onClick={() => setActiveTab('settings')}
+      <button onClick={() => navigate('/creator/settings')}
         className="px-5 py-2 rounded-full text-xs font-bold text-white transition-opacity hover:opacity-80"
         style={{ backgroundColor: '#7c3aed' }}>
         Complete Profile →
@@ -1527,8 +1490,9 @@ function MyCollabsTab({ completion = 100, setActiveTab }) {
         if (brandIds.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, full_name, company_name, avatar_url')
+            .select('id, full_name, avatar_url')
             .in('id', brandIds)
+          await attachBrandCompanyNames(brands || [])
           ;(brands || []).forEach(b => { brandMap[b.id] = b })
         }
 
@@ -1926,10 +1890,11 @@ function CustomOffersInbox() {
       if (!user) { setLoading(false); return }
       const { data } = await supabase
         .from('custom_offers')
-        .select('*, brand:profiles!brand_id(id, full_name, company_name, avatar_url)')
+        .select('*, brand:profiles!brand_id(id, full_name, avatar_url)')
         .eq('creator_id', user.id)
         .eq('status', 'offer_pending')
         .order('created_at', { ascending: false })
+      await attachBrandCompanyNames((data || []).map(o => o.brand))
       setOffers(data || [])
       setLoading(false)
     })()
@@ -2410,35 +2375,22 @@ export default function TalentDashboard() {
     if (activeTab === 'settings' && !kycLoaded) {
       supabase.auth.getUser().then(async ({ data: { user } }) => {
         if (!user) return
-        // identifyorg_verified is in a separate query so a missing column
-        // (migration not yet applied) cannot break KYC form pre-population.
-        const [{ data: kycData }, { data: profData }, { data: badgeData }] = await Promise.all([
+        // KYC status (identity_verified / identifyorg_verified) is owner-only: read via get_my_private_profile()
+        const [{ data: kycData }, { data: priv }] = await Promise.all([
           supabase.from('kyc_submissions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-          supabase.from('profiles').select('full_name, identity_verified').eq('id', user.id).maybeSingle(),  // phone was selected but unused
-          supabase.from('profiles').select('identifyorg_verified').eq('id', user.id).maybeSingle(),
+          getMyPrivateProfile(),
         ])
         setKycSubmission(kycData || null)
-        setIdentityVerified(!!profData?.identity_verified)
-        setIdentifyorgVerified(badgeData?.identifyorg_verified ?? false)
+        setIdentityVerified(!!priv?.identity_verified)
+        setIdentifyorgVerified(priv?.identifyorg_verified ?? false)
         setKycLoaded(true)
       })
     }
   }, [activeTab, kycLoaded])
 
-  async function startIdentifyOrgVerification() {
-    setIdentifyOrgLoading(true)
-    try {
-      const { data, error } = await supabase.functions.invoke('identifyorg-kyc', { body: {} })
-      if (error) throw error
-      if (data?.already_verified) { setIdentifyorgVerified(true); return }
-      const url = data?.applicant_url
-      if (!url) throw new Error('No verification link returned. Please try again.')
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } catch (e) {
-      alert(e?.message ?? 'Could not start verification. Please try again.')
-    } finally {
-      setIdentifyOrgLoading(false)
-    }
+  // Identity verification starts only inside the withdrawal journey (Transactions → Withdraw), never from here.
+  function startIdentifyOrgVerification() {
+    navigateTo('/creator/transactions')
   }
 
   async function handleChangePassword() {
@@ -2547,9 +2499,10 @@ export default function TalentDashboard() {
     // Check server-authoritative capability — not user_metadata
     const { data: profile } = await supabase
       .from('profiles')
-      .select('has_brand_access, full_name, company_name')
+      .select('has_brand_access, full_name')
       .eq('id', user.id)
       .single()
+    const { data: priv } = await getMyPrivateProfile()   // company_name is owner-only
     if (profile?.has_brand_access) {
       // Already has brand capability — just switch workspace via EF
       const { error } = await supabase.functions.invoke('sync-workspace', { body: { workspace: 'brand' } })
@@ -2561,7 +2514,7 @@ export default function TalentDashboard() {
       return
     }
     setBsProfileId(user.id)
-    setBsCompanyName(profile?.company_name || profile?.full_name || '')
+    setBsCompanyName(priv?.company_name || profile?.full_name || '')
     setBsIndustry('')
     setBsError('')
     setShowBrandSetup(true)
@@ -3190,7 +3143,6 @@ export default function TalentDashboard() {
                   <div className="mb-4">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <h2 className="text-xl font-black text-brand-dark">{profile.nickname || <span className="text-brand-dark/25 font-normal italic text-base">No name set</span>}</h2>
-                      {profile.handle && <span className="text-sm text-brand-dark/40">{profile.handle}</span>}
                       {/* Available for hire badge */}
                       <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1"
                         style={{
@@ -3240,7 +3192,7 @@ export default function TalentDashboard() {
                     {profile.bio
                       ? <p className="text-sm text-brand-dark/60 leading-relaxed">{profile.bio}</p>
                       : (
-                        <button onClick={() => setActiveTab('settings')}
+                        <button onClick={() => navigateTo('/creator/settings')}
                           className="text-xs font-semibold flex items-center gap-1" style={{ color: purple }}>
                           <Edit3 className="w-3 h-3" /> Add bio in Profile Settings
                         </button>
@@ -4134,7 +4086,7 @@ export default function TalentDashboard() {
                 <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
               </div>
 
-              {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+              {/* Wallet → Payout Settings (bank accounts; identity verification happens only when withdrawing) */}
               <Link to="/creator/payout-settings"
                 className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
                 style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -4149,63 +4101,6 @@ export default function TalentDashboard() {
 
               <SecurityCard />
 
-
-              {/* ── IdentifyOrg Verified Creator Badge ───────────────────── */}
-              {kycLoaded && identifyorgVerified !== null && (
-                <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <p className="font-bold text-brand-dark">Verified Creator Badge</p>
-                      <p className="text-xs text-brand-dark/40 mt-0.5">A second trust layer that unlocks higher brand visibility</p>
-                    </div>
-                    {identifyorgVerified && (
-                      <span className="flex items-center gap-1 text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200">
-                        <ShieldCheck className="w-3.5 h-3.5" /> Verified
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Already verified */}
-                  {identifyorgVerified && (
-                    <div className="flex items-center gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
-                      <ShieldCheck className="w-8 h-8 text-indigo-500 flex-shrink-0" />
-                      <div>
-                        <p className="font-semibold text-indigo-800">You're a Verified Creator</p>
-                        <p className="text-xs text-indigo-600 mt-0.5">Your Verified Creator badge is live on your profile.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Rubies KYC not yet complete — blocked */}
-                  {!identifyorgVerified && !identityVerified && (
-                    <div className="flex items-start gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
-                      <ShieldCheck className="w-5 h-5 text-violet-400 flex-shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-semibold text-violet-800">Complete Identity Verification first</p>
-                        <p className="text-xs text-violet-600 mt-1">Complete identity verification in Payout Settings to unlock the Verified Creator badge.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Rubies KYC done — ready to start IdentifyOrg */}
-                  {!identifyorgVerified && identityVerified && (
-                    <div className="space-y-4">
-                      <div className="flex items-start gap-2 p-3 rounded-xl text-sm" style={{ backgroundColor: '#eef2ff', color: '#4f46e5' }}>
-                        <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                        <span>A quick selfie + document check. Takes about 2 minutes in a secure hosted flow.</span>
-                      </div>
-                      <button onClick={startIdentifyOrgVerification} disabled={identifyOrgLoading}
-                        className="flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50"
-                        style={{ backgroundColor: '#4f46e5' }}>
-                        {identifyOrgLoading
-                          ? <><Loader2 className="w-4 h-4 animate-spin" /> Starting…</>
-                          : <><ShieldCheck className="w-4 h-4" /> Become a Verified Creator</>}
-                      </button>
-                      <p className="text-xs text-brand-dark/30 text-center">Opens a secure identity check in a new tab. Come back once complete.</p>
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center justify-between mb-4">
@@ -4546,7 +4441,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   async function loadData(uid) {
     const [collabsRes, payoutsRes] = await Promise.all([
       supabase.from('collabs')
-        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(company_name, full_name)')
+        .select('id, creator_payout, status, payment_status, content_type, created_at, brand:profiles!brand_id(id, full_name)')
         .eq('creator_id', uid)
         .neq('payment_status', 'unpaid')
         .order('created_at', { ascending: false }),
@@ -4556,6 +4451,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
         .eq('type', 'payout')
         .order('created_at', { ascending: false }),
     ])
+    await attachBrandCompanyNames((collabsRes.data || []).map(c => c.brand))
     const collabTxs = (collabsRes.data || []).map(mapCollabToTx)
     const payoutTxs = (payoutsRes.data || []).map(p => ({
       id: 'payout-' + p.id,
@@ -4578,10 +4474,12 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
       setTxUser(user)
       // Public fields from the table; payout accounts (owner-only) via get_my_private_profile()
       const [{ data: pub }, { data: priv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, role, identity_verified, identifyorg_verified').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
         getMyPrivateProfile(),
       ])
-      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null } : null
+      // KYC status is owner-only too: from get_my_private_profile()
+      const prof = pub ? { ...pub, payout_accounts: priv?.payout_accounts ?? null,
+        identity_verified: priv?.identity_verified ?? false, identifyorg_verified: priv?.identifyorg_verified ?? false } : null
       setTxProfile(prof)
       setIdentityVerified(prof?.identity_verified ?? false)
       setIdentifyorgVerifiedTx(prof?.identifyorg_verified ?? false)
@@ -4667,57 +4565,9 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
 
   const filtered = filter === 'all' ? transactions : transactions.filter(t => t.status === filter)
   const hasReleasedEarning = transactions.some(t => t.status === 'available')
-  const showKycPrompt = hasReleasedEarning && identityVerified === false
-  const showIdentifyorgPrompt = hasReleasedEarning && identityVerified === true && identifyorgVerifiedTx === false
 
   return (
     <div className="space-y-5">
-
-      {/* First-earnings KYC prompt */}
-      {showKycPrompt && (
-        <div className="rounded-2xl p-5 flex items-start gap-4"
-          style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#fef3c7' }}>
-            <ShieldCheck className="w-5 h-5" style={{ color: '#d97706' }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw your earnings</p>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#b45309' }}>
-              You have earnings ready. Identity verification is required before you can withdraw — it's a one-time security check that takes under two minutes.
-            </p>
-            <Link
-              to="/creator/payout-settings"
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-              style={{ backgroundColor: '#d97706' }}>
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Complete Verification
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* First-earnings IdentifyOrg prompt */}
-      {showIdentifyorgPrompt && (
-        <div className="rounded-2xl p-5 flex items-start gap-4"
-          style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#e0e7ff' }}>
-            <ShieldCheck className="w-5 h-5" style={{ color: '#4f46e5' }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold" style={{ color: '#312e81' }}>Unlock your Verified Creator badge</p>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: '#4338ca' }}>
-              Congratulations on your first earning! As an extra trust layer for brands, we invite you to complete a quick identity check — a selfie and document scan that takes about 2 minutes. This is separate from your existing verification and is entirely optional.
-            </p>
-            <button
-              onClick={startIdentifyOrgVerification}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-full text-white"
-              style={{ backgroundColor: '#4f46e5' }}>
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Get Verified Creator Badge
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Wallet Balance */}
       <div className="rounded-2xl p-5 text-white" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)' }}>
@@ -4731,10 +4581,8 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             ) : (
               <div>
                 <p className="text-3xl font-black">₦0</p>
-                <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.6)' }}>Complete KYC to unlock withdrawals</p>
               </div>
             )}
-            <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Available to withdraw · Funds arrive when your collab is completed</p>
           </div>
           <Wallet className="w-8 h-8 opacity-30" />
         </div>
@@ -4853,18 +4701,6 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             <ArrowUpRight className="w-4 h-4" /> Withdraw
           </button>
         </div>
-        {!rubiesLoading && availableTotal >= 5000 && (!identityVerified || rubiesBalance === null) && (
-          <div className="mt-3 flex items-start gap-3 p-4 rounded-2xl"
-            style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
-            <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: '#d97706' }} />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold" style={{ color: '#92400e' }}>Verify your identity to withdraw</p>
-              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: '#b45309' }}>
-                To withdraw your earnings, you'll need to verify your identity with your BVN or NIN and set up your payout account.
-              </p>
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap gap-2 mt-4">
           {['Bank Transfer', 'All Major Nigerian Banks'].map(m => (
             <span key={m} className="flex items-center gap-1.5 text-[11px] font-medium px-3 py-1 rounded-full"
@@ -5642,6 +5478,10 @@ function RateCardTab() {
     if (durations.some(d => !(d.price > 0))) { setSaveError('Set a price for every video length.'); return }
     if (types.some(t => t.id === 'influencer' && t.enabled) && platforms.some(p => p.enabled && !(p.fee > 0))) {
       setSaveError('Set a posting fee for every platform you have ticked.'); return
+    }
+    // Influencer posts: brands need to know the audience size, so every ticked platform needs a follower count.
+    if (types.some(t => t.id === 'influencer' && t.enabled) && platforms.some(p => p.enabled && !(p.followers > 0))) {
+      setSaveError('Add your follower count for every platform you have ticked.'); return
     }
     setSaveError('')
     setSaving(true)

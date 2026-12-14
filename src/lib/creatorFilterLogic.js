@@ -24,13 +24,31 @@ const CITY_TO_STATE = {
   'Onitsha': 'Anambra', 'Akure': 'Ondo', 'Osogbo': 'Osun', 'Minna': 'Niger', 'Abakaliki': 'Ebonyi',
 }
 
-// "Lagos, Nigeria", "Lagos ", "lagos" → "Lagos"; "FCT Abuja, Nigeria" → "Abuja"; "Port Harcourt" → "Rivers";
-// ", Nigeria" / "" → null
+// Saved location formats: "City, State, Nigeria" (with a city), "State, Nigeria" (no city), and older
+// free-typed values ("Lagos ", "Port Harcourt", "Enugu, Nigeria.", ", Nigeria").
+// Splits into its parts, tidying stray spaces/full stops and dropping a trailing country.
+export function parseLocation(location) {
+  const parts = String(location ?? '').split(',').map(s => s.replace(/\s+/g, ' ').trim().replace(/\.+$/, '')).filter(Boolean)
+  let country = null
+  if (parts.length && /^nigeria$/i.test(parts[parts.length - 1])) country = parts.pop()
+  if (parts.length >= 2) return { city: parts[0], state: parts[parts.length - 1], country }
+  return { city: null, state: parts[0] || null, country }
+}
+
+// The state used by the Find Creators location filter.
+// "Lekki, Lagos, Nigeria" → "Lagos"; "Lagos, Nigeria", "Lagos ", "lagos" → "Lagos";
+// "FCT Abuja, Nigeria" → "Abuja"; "Port Harcourt" (a city typed as the state) → "Rivers"; ", Nigeria" / "" → null
 export function locationState(location) {
-  const first = String(location ?? '').split(',')[0].replace(/\s+/g, ' ').trim().replace(/^FCT\s+/i, '')
-  if (!first) return null
-  const name = first.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')
+  const raw = (parseLocation(location).state || '').replace(/^FCT\s+/i, '')
+  if (!raw) return null
+  const name = raw.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')
   return CITY_TO_STATE[name] || name
+}
+
+// What brands see: "Lekki, Lagos" with a city, "Lagos" without one (country left off — Nigeria only).
+export function displayLocation(location) {
+  const { city, state } = parseLocation(location)
+  return [city, state].filter(Boolean).join(', ')
 }
 
 // Distinct values with how many creators have each, most common first.

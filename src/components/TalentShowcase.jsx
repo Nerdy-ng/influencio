@@ -36,7 +36,7 @@ function initialsOf(name) {
 async function loadFeaturedCreators() {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, handle, location, niches, identity_verified, total_followers, avg_engagement, featured_video, portfolio_hidden')
+    .select('id, full_name, handle, location, niches, verified_tick, total_followers, avg_engagement, featured_video, portfolio_hidden')
     .eq('has_creator_access', true)
     .not('featured_video', 'is', null)
     .order('updated_at', { ascending: false })
@@ -56,7 +56,7 @@ async function loadFeaturedCreators() {
         location: p.location || '',
         followers: formatCount(p.total_followers),
         engagement,
-        verified: !!p.identity_verified,
+        verified: !!p.verified_tick,
         initials: initialsOf(p.full_name),
         accent: ACCENTS[i % ACCENTS.length],
         videoId,
@@ -175,7 +175,7 @@ function TalentCard({ c, onPlay }) {
           <p className="text-white font-bold text-sm truncate">{c.name}</p>
           {c.verified && <BadgeCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: c.accent }} />}
         </div>
-        <p className="text-white/40 text-xs mb-2 truncate">{[c.handle, c.location].filter(Boolean).join(' · ')}</p>
+        <p className="text-white/40 text-xs mb-2 truncate">{c.location}</p>
         <span
           className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-3"
           style={{ color: c.accent, backgroundColor: `${c.accent}18`, border: `1px solid ${c.accent}33` }}

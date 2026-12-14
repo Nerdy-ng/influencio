@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { getCreatorTier } from '../lib/creatorTiers'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { logout } from '../lib/logout'
@@ -21,13 +22,23 @@ import { useFeatureEnabled } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
-import { saveProfile, getMyFullProfile, getMyPrivateProfile } from '../lib/profile'
+import { saveProfile, getMyFullProfile, getMyPrivateProfile, updateOwnProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
 import { BrandFindCreatorsContent } from './BrandFindCreatorsPage'
 import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
+import { useBrandFeeQuote, useBrandFeeRate, allInPrice, SERVICE_FEE_LABEL } from '../lib/fees'
+
+// "From ₦…" on creator cards: the creator's lowest price plus this brand's service fee (all-in), so the first
+// price a brand sees is what it pays. Falls back to the creator's price until the brand's rate is known.
+function AllInFrom({ amount, className, style }) {
+  const rate = useBrandFeeRate()
+  const n = Number(amount) || 0
+  return <span className={className} style={style} title={rate ? 'Includes service fee' : undefined}>From ₦{allInPrice(n, rate).toLocaleString('en')}</span>
+}
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -130,16 +141,25 @@ function StatusBadge({ status }) {
 function PaymentModal({ order, onClose, onSuccess }) {
   const [step, setStep] = useState('confirm') // confirm → processing → success
   const [payError, setPayError] = useState('')
+  // The collab's price + service fee (Brandior fee), quoted by the server; collab-pay charges exactly this and refuses otherwise.
+  const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
 
   const handlePay = async () => {
+    if (!quote) return
     setPayError('')
     setStep('processing')
     const { data, error } = await supabase.functions.invoke('collab-pay', {
-      body: { collab_id: order._id },
+      body: { collab_id: order._id, total_amount: quote.total },
     })
     if (error || !data?.ok) {
+      let body = data
+      try { if (!body?.error) body = await error?.context?.json?.() } catch { /* no body */ }
       setStep('confirm')
-      setPayError(data?.error || 'Payment failed. Please check your wallet balance and try again.')
+      setPayError(body?.error === 'price_mismatch'
+        ? `The amount has changed to ${formatNGN(body.expected)}. Please review and pay again.`
+        : body?.error === 'Insufficient wallet balance'
+          ? `Your wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
+          : (body?.error || 'Payment failed. Please check your wallet balance and try again.'))
       return
     }
     setStep('success')
@@ -167,10 +187,20 @@ function PaymentModal({ order, onClose, onSuccess }) {
                 <span style={{ color: 'rgba(15,0,32,0.4)' }}>Talent</span>
                 <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>{order.talent?.name}</span>
               </div>
+              <div className="flex justify-between text-sm mb-2">
+                <span style={{ color: 'rgba(15,0,32,0.4)' }}>Creator's price</span>
+                <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.total)}</span>
+              </div>
+              {quote && (
+                <div className="flex justify-between text-sm mb-2">
+                  <span style={{ color: 'rgba(15,0,32,0.4)' }}>{SERVICE_FEE_LABEL} ({quote.rateLabel})</span>
+                  <span className="font-medium" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
+                </div>
+              )}
               <div className="h-px my-2" style={{ backgroundColor: '#e9d5ff' }} />
               <div className="flex justify-between">
                 <span className="font-bold" style={{ color: '#0F0020' }}>Total</span>
-                <span className="text-xl font-extrabold" style={{ color: pink }}>{formatNGN(order.total)}</span>
+                <span className="text-xl font-extrabold" style={{ color: pink }}>{quote ? formatNGN(quote.total) : '…'}</span>
               </div>
             </div>
             <div className="flex items-start gap-3 bg-green-50 border border-green-200 rounded-2xl p-4 mb-6">
@@ -178,14 +208,16 @@ function PaymentModal({ order, onClose, onSuccess }) {
               <p className="text-sm text-green-700">Your payment will be held securely until you approve the delivered content.</p>
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
+            {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the service fee. Please close and try again.</p>}
             <button
               onClick={handlePay}
-              className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+              disabled={!quote}
+              className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
               style={{ backgroundColor: darkPurple }}
               onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3b0764'}
               onMouseLeave={e => e.currentTarget.style.backgroundColor = darkPurple}
             >
-              Pay {formatNGN(order.total)} from Wallet
+              Pay {quote ? formatNGN(quote.total) : '…'} from Wallet
             </button>
           </>
         )}
@@ -381,7 +413,6 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
             </div>
             <div className="min-w-0">
               <p className="font-black text-sm leading-snug" style={{ color: '#0F0020' }}>{order.talent?.name || 'Creator'}</p>
-              {order.talent?.handle && <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{order.talent.handle}</p>}
             </div>
           </div>
           <StatusBadge status={order.status} />
@@ -464,7 +495,7 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
                   <span className="font-semibold">Package:</span> {formatNGN(order.packagePrice)}
                 </p>
                 <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.6)' }}>
-                  <span className="font-semibold">Platform fee:</span> {formatNGN(order.platformFee)}
+                  <span className="font-semibold">Service fee:</span> {formatNGN(order.serviceFee)}
                 </p>
                 <p className="text-sm font-black" style={{ color: '#0F0020' }}>
                   Total: {formatNGN(order.total)}
@@ -790,9 +821,10 @@ export default function BrandDashboard() {
     // Check server-authoritative capability — not user_metadata
     const { data: profile } = await supabase
       .from('profiles')
-      .select('has_creator_access, full_name, company_name')
+      .select('has_creator_access, full_name')
       .eq('id', user.id)
       .single()
+    const { data: priv } = await getMyPrivateProfile()   // company_name is owner-only
     if (profile?.has_creator_access) {
       // Already has creator capability — just switch workspace via EF
       const { error } = await supabase.functions.invoke('sync-workspace', { body: { workspace: 'creator' } })
@@ -804,7 +836,7 @@ export default function BrandDashboard() {
       return
     }
     setCsProfileId(user.id)
-    const suggested = (profile?.full_name || profile?.company_name || '')
+    const suggested = (profile?.full_name || priv?.company_name || '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, '').trim().replace(/\s+/g, '_').slice(0, 24)
     setCsUsername(suggested)
     setCsUsernameStatus('idle')
@@ -875,7 +907,7 @@ export default function BrandDashboard() {
           status: c.status,
           createdAt: c.created_at,
           packagePrice: c.production_cost,
-          platformFee: c.platform_fee,
+          serviceFee: Number(c.brand_fee) || 0,   // what the brand paid on top (0 for collabs before the service fee)
           total: c.total_amount,
           creatorId: c.creator_id,
           talent: {
@@ -1350,7 +1382,6 @@ function TalentMiniCard({ talent }) {
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{talent.name}</p>
-          <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>{talent.handle}</p>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <button
@@ -1383,7 +1414,7 @@ function TalentMiniCard({ talent }) {
           ))}
           <span className="ml-1 text-xs font-semibold" style={{ color: 'rgba(15,0,32,0.5)' }}>{talent.rating}</span>
         </div>
-        <span className="text-xs font-bold" style={{ color: '#7c3aed' }}>From ₦{talent.from.toLocaleString('en')}</span>
+        <AllInFrom amount={talent.from} className="text-xs font-bold" style={{ color: '#7c3aed' }} />
       </div>
       <Link to={creatorPath(talent)}
         className="w-full text-center text-xs font-semibold py-2 rounded-xl text-white transition-opacity hover:opacity-90"
@@ -1756,7 +1787,6 @@ function MyCampaignsTab() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm" style={{ color: '#0e0020' }}>{c.full_name || 'Creator'}</span>
-                        {c.handle && <span className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</span>}
                         {tierInfo && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: tierInfo.color + '1a', color: tierInfo.color }}>
                             {tierInfo.label}
@@ -1766,7 +1796,7 @@ function MyCampaignsTab() {
                       <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
                         {c.niches?.length > 0 && <span>{c.niches[0]}</span>}
                         {c.avg_rating > 0 && <span>★ {c.avg_rating}</span>}
-                        {c.min_price > 0 && <span style={{ color: '#7c3aed' }}>From ₦{Number(c.min_price).toLocaleString()}</span>}
+                        {c.min_price > 0 && <AllInFrom amount={c.min_price} style={{ color: '#7c3aed' }} />}
                       </div>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 mt-0.5"
@@ -2288,7 +2318,7 @@ function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, o
 
 function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
   const paidOrders = orders.filter(o => o.status !== 'pending' && o.status !== 'cancelled')
-  const totalFees = paidOrders.reduce((sum, o) => sum + (o.platformFee || 0), 0)
+  const totalFees = paidOrders.reduce((sum, o) => sum + (o.serviceFee || 0), 0)
   const recentOrders = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5)
 
   return (
@@ -2302,7 +2332,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
           <p className="text-2xl font-extrabold" style={{ color: '#7c3aed' }}>{formatNGN(totalSpent)}</p>
         </div>
         <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
-          <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.5)' }}>Platform Fees Paid</p>
+          <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.5)' }}>Service Fees Paid</p>
           <p className="text-2xl font-extrabold" style={{ color: '#0F0020' }}>{formatNGN(totalFees)}</p>
         </div>
         <div className="bg-white rounded-2xl border border-brand-lav shadow-sm p-5">
@@ -2374,7 +2404,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
                   <th className="text-left text-xs font-semibold px-5 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Talent</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Package</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Amount</th>
-                  <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Platform Fee</th>
+                  <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Service Fee</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Payment Status</th>
                   <th className="text-left text-xs font-semibold px-3 py-3" style={{ color: 'rgba(15,0,32,0.5)' }}>Date</th>
                 </tr>
@@ -2385,7 +2415,7 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
                     <td className="px-5 py-3 text-sm font-medium whitespace-nowrap" style={{ color: '#0F0020' }}>{order.talent?.name}</td>
                     <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{order.package?.name}</td>
                     <td className="px-3 py-3 text-sm font-semibold whitespace-nowrap" style={{ color: '#0F0020' }}>{formatNGN(order.total)}</td>
-                    <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.platformFee)}</td>
+                    <td className="px-3 py-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.6)' }}>{formatNGN(order.serviceFee)}</td>
                     <td className="px-3 py-3">
                       <span className={`text-xs font-medium px-2 py-1 rounded-full ${order.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                         {order.status === 'completed' ? 'Released' : 'Active'}
@@ -2410,17 +2440,6 @@ const FUND_METHODS = [
   { id: 'bank',  label: 'Bank Transfer',        icon: Building2,   desc: 'Transfer to virtual account' },
 ]
 
-function loadInterswitchScript(cb, onErr) {
-  if (window.PaymentEngine) { cb(); return }
-  const existing = document.getElementById('interswitch-js')
-  if (existing) { existing.addEventListener('load', cb); return }
-  const s = document.createElement('script')
-  s.id  = 'interswitch-js'
-  s.src = 'https://newwebpay.interswitchng.com/collections/javascript/plugin.js'
-  s.onload  = cb
-  s.onerror = () => onErr?.('Could not load payment SDK. Please try again.')
-  document.head.appendChild(s)
-}
 
 const QUICK_AMOUNTS = [5000, 20000, 50000, 100000]
 
@@ -2446,7 +2465,7 @@ function WalletTab() {
         .order('created_at', { ascending: false })
         .limit(20),
       supabase.from('wallet_topups')
-        .select('id, amount, status, created_at')
+        .select('id, amount, status, created_at, purpose')
         .eq('user_id', uid)   // wallet_topups is keyed by user_id (there is no profile_id column)
         .order('created_at', { ascending: false })
         .limit(20)
@@ -2461,7 +2480,7 @@ function WalletTab() {
     const collabTxns = collabRows.map(t => ({ ...t, creator: nameById[t.creator_id] || null, _type: 'collab' }))
     const topupTxns = (topupsRes.data || []).map(t => ({
       id: t.id, _type: 'topup', total_amount: t.amount,
-      payment_status: t.status, content_type: 'Wallet Top-up', creator: null, created_at: t.created_at,
+      payment_status: t.status, content_type: t.purpose === 'hire_payment' ? 'Collab payment (card)' : 'Wallet Top-up', creator: null, created_at: t.created_at,
     }))
     const merged = [...collabTxns, ...topupTxns]
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
@@ -2475,8 +2494,11 @@ function WalletTab() {
       if (!user) { setLoading(false); return }
       setUserId(user.id)
       await reload(user.id)
-      const { data: prof } = await supabase.from('profiles').select('full_name, company_name, role').eq('id', user.id).maybeSingle()
-      setUserProfile(prof)
+      const [{ data: prof }, { data: priv }] = await Promise.all([
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
+        getMyPrivateProfile(),   // company_name is owner-only
+      ])
+      setUserProfile(prof ? { ...prof, company_name: priv?.company_name ?? null } : prof)
       setLoading(false)
     })()
   }, [])
@@ -2494,29 +2516,27 @@ function WalletTab() {
         alert(data?.error || 'Failed to initiate payment. Please try again.')
         setFunding(false); return
       }
-      loadInterswitchScript(() => {
-        if (!window.PaymentEngine) {
-          alert('Payment widget failed to load. Please refresh and try again.')
-          setFunding(false); return
-        }
-        window.PaymentEngine.init({
-          ...data.inline,
-          onSuccess: async () => {
-            setAmount('')
-            setSuccess(true)
-            setTimeout(() => setSuccess(false), 5000)
-            setFunding(false)
-            // Webhook credits the wallet; poll DB for updated balance
-            await new Promise(r => setTimeout(r, 3000))
+      // Rubies checkout (inline-checkout.js / webpayCheckout). onComplete fires when it closes; the wallet is
+      // credited only when Rubies confirms the payment (webhook), so refresh the balance a few times.
+      try {
+        await openRubiesCheckout(data.inline, async (response) => {
+          setFunding(false)
+          if (checkoutOutcome(response) === 'not_completed') {
+            setFundError("The payment wasn't completed, so you haven't been charged.")
+            return
+          }
+          setAmount('')
+          setSuccess(true)
+          setTimeout(() => setSuccess(false), 5000)
+          for (const wait of [3000, 7000, 15000]) {
+            await new Promise(r => setTimeout(r, wait))
             if (userId) await reload(userId)
-          },
-          onError: () => {
-            alert('Payment failed. No charge was made.')
-            setFunding(false)
-          },
-          onClose: () => setFunding(false),
+          }
         })
-      }, (msg) => { alert(msg); setFunding(false) })
+      } catch (e) {
+        setFundError(e?.message || 'Could not open the payment window. Please try again.')
+        setFunding(false)
+      }
     } else {
       setFunding(false)
       setFundError('Bank transfer coming soon. Use card for now.')
@@ -2544,7 +2564,7 @@ function WalletTab() {
         {success && (
           <div className="mt-3 flex items-center gap-2 bg-white/20 rounded-xl px-3 py-2 w-fit">
             <CheckCircle className="w-4 h-4 text-green-300" />
-            <span className="text-sm font-semibold text-green-200">Wallet funded successfully!</span>
+            <span className="text-sm font-semibold text-green-200">Payment received — your wallet updates as soon as Rubies confirms it.</span>
           </div>
         )}
       </div>
@@ -2682,7 +2702,7 @@ function WalletTab() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate" style={{ color: '#0F0020' }}>
-                      {t._type === 'topup' ? 'Wallet Top-up' : `${t.content_type || 'Collab'} · ${t.creator?.full_name || 'Creator'}`}
+                      {t._type === 'topup' ? t.content_type : `${t.content_type || 'Collab'} · ${t.creator?.full_name || 'Creator'}`}
                     </p>
                     <p className="text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>{new Date(t.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                   </div>
@@ -2791,7 +2811,6 @@ function FavoritesTab() {
                   />
                   <div className="min-w-0">
                     <p className="font-bold text-sm truncate" style={{ color: '#0F0020' }}>{talent.name}</p>
-                    {talent.handle && <p className="text-xs truncate" style={{ color: 'rgba(15,0,32,0.4)' }}>@{talent.handle}</p>}
                   </div>
                 </div>
                 <button
@@ -2825,16 +2844,16 @@ function FavoritesTab() {
                   <Star className="w-3 h-3" style={{ color: '#D4AF37' }} fill="#D4AF37" />
                   {(talent.avgRating || talent.rating || 0).toFixed(1)}
                 </span>
-                {talent.location && (
+                {displayLocation(talent.location) && (
                   <span className="flex items-center gap-1 truncate">
                     <MapPin className="w-3 h-3 flex-shrink-0" />
-                    {talent.location}
+                    {displayLocation(talent.location)}
                   </span>
                 )}
               </div>
               {/* Price */}
               <p className="text-sm font-bold" style={{ color: pink }}>
-                From ₦{(talent.minPrice || talent.from || 0).toLocaleString('en')}
+                <AllInFrom amount={talent.minPrice || talent.from || 0} />
               </p>
               {/* Actions */}
               <div className="flex gap-2 mt-auto">
@@ -2912,12 +2931,13 @@ function SettingsTab() {
             creators: new Set(data.map(c => c.creator_id)).size,
           })
         })
-      // Public fields from the table; own website (owner-only) via get_my_private_profile()
+      // Public fields from the table; owner-only ones (website, company / owner name) via get_my_private_profile()
       const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
-        supabase.from('profiles').select('company_name, owner_name, industry, full_name').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('industry, full_name').eq('id', user.id).maybeSingle(),
         getMyPrivateProfile(),
       ])
-      const profile = profilePub ? { ...profilePub, website: profilePriv?.website ?? null } : null
+      const profile = profilePub ? { ...profilePub, website: profilePriv?.website ?? null,
+        company_name: profilePriv?.company_name ?? null, owner_name: profilePriv?.owner_name ?? null } : null
       const meta = user.user_metadata || {}
       setForm({
         companyName: profile?.company_name || meta.brand_name || meta.full_name || '',
@@ -2935,13 +2955,15 @@ function SettingsTab() {
     setSaving(true)
     const { data: { user } } = await supabase.auth.getUser()
     if (user) {
-      await supabase.from('profiles').upsert({
-        id:           user.id,
+      // update (not upsert): website is owner-only, and an upsert needs SELECT on every column it writes
+      await updateOwnProfile(user.id, {
+        // public name of a brand = the owner's name; company / owner name themselves are private
+        ...(form.ownerName.trim() ? { full_name: form.ownerName.trim() } : {}),
         company_name: form.companyName.trim(),
         owner_name:   form.ownerName.trim(),
         industry:     form.industry,
         website:      form.website.trim(),
-      }, { onConflict: 'id' })
+      })
     }
     setSaving(false)
     setSaved(true)
@@ -3416,6 +3438,8 @@ function BrandNotificationsTab() {
 // ── Brand's rate-card hire requests (hire-pay) ───────────────────────────────
 // Payment is already in escrow; the collab appears below once the creator accepts. Decline or
 // expiry refunds the wallet server-side. Read-only here — RLS limits rows to this brand.
+// A booking paid before its brief ("awaiting_brief") links to /collab/brief?hire=<id>, where the brand
+// sends the brief (the creator is notified then) or cancels for a full wallet refund.
 function BrandHireRequestsPanel() {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
@@ -3438,6 +3462,8 @@ function BrandHireRequestsPanel() {
   if (loading || requests.length === 0) return null
 
   const label = (r) => {
+    if (r.status === 'awaiting_brief') return { text: 'Brief needed', bg: '#ffedd5', color: '#c2410c' }
+    if (r.status === 'cancelled') return { text: 'Cancelled · refunded', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
     if (r.status === 'accepted') return { text: 'Accepted · in progress', bg: '#dcfce7', color: '#15803d' }
     if (r.status === 'declined') return { text: 'Declined · refunded', bg: '#fef2f2', color: '#991b1b' }
     if (r.status === 'expired')  return { text: 'Expired · refunded', bg: 'rgba(15,0,32,0.05)', color: 'rgba(15,0,32,0.5)' }
@@ -3465,6 +3491,11 @@ function BrandHireRequestsPanel() {
                   {r.status === 'pending' && new Date(r.expires_at) > new Date() &&
                     ` · respond by ${new Date(r.expires_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
                 </p>
+                {r.status === 'awaiting_brief' && (
+                  <Link to={`/collab/brief?hire=${r.id}`} className="inline-block mt-2 text-xs font-bold underline" style={{ color: purple }}>
+                    Complete brief →
+                  </Link>
+                )}
               </div>
               <div className="text-right flex-shrink-0">
                 <p className="font-black text-sm" style={{ color: '#0F0020' }}>{formatNGN(r.total_amount)}</p>

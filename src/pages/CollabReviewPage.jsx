@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock } from 'lucide-react'
+import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Clock, CreditCard, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { getMyPrivateProfile } from '../lib/profile'
+import { useBrandFeeQuote, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE } from '../lib/fees'
+import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
 
@@ -32,7 +35,6 @@ async function readFunctionError(error, data) {
 
 function hireErrorMessage(body) {
   const code = body?.error || ''
-  if (code === 'kyc_required') return { kind: 'kyc', text: 'Verify your identity before booking a creator. It only takes a minute.' }
   if (code === 'Insufficient wallet balance') {
     return { kind: 'funds', text: `Your wallet balance is ${fmt(body.available)}. Add at least ${fmt(body.shortfall)} to book this package (${fmt(body.required)}).` }
   }
@@ -59,6 +61,15 @@ export default function CollabReviewPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)       // { kind?, text }
   const [hired, setHired] = useState(null)       // hire-pay success payload
+  const [walletBalance, setWalletBalance] = useState(null)
+  const [confirming, setConfirming] = useState(false)   // card paid; waiting for Rubies' confirmation
+  // What the brand pays: the creator's price (collab.total) + Brandior fee, quoted by the server.
+  const { quote, loading: quoting, error: quoteError } = useBrandFeeQuote(Number(location.state?.total) || 0)
+  const busyRef = useRef(false)
+
+  useEffect(() => {
+    getMyPrivateProfile().then(({ data }) => setWalletBalance(Number(data?.wallet_balance ?? 0))).catch(() => setWalletBalance(0))
+  }, [])
 
   if (!collab || !collab.creatorId || !collab.contentType || !collab.durationLabel || !(Number(collab.total) > 0)) {
     return (
@@ -79,17 +90,13 @@ export default function CollabReviewPage() {
   // against the creator's stored rate card, derives the price, debits the brand's wallet into
   // escrow and creates a hire request the creator must accept. The collab itself is created
   // server-side only when the creator accepts; decline or expiry refunds the wallet.
+  // Collab → payment → brief: the request is created "awaiting_brief" and the brand completes the
+  // brief next (/collab/brief?hire=<id>); the creator is notified only once the brief is sent.
   const deliverables = [
     `${typeLabel || contentType} · ${durationLabel}`,
     ...platforms.map(p => `${p} posting`),
     ...addons.map(a => a.label),
   ]
-  const briefText = [
-    brief?.productName && `Product: ${brief.productName}`,
-    brief?.goal && `Goal: ${brief.goal}`,
-    brief?.instructions && `Instructions: ${brief.instructions}`,
-    brief?.deadline && `Deadline: ${brief.deadline}`,
-  ].filter(Boolean).join('\n')
   const payload = {
     creator_id:   creatorId,
     content_type: contentType,
@@ -97,12 +104,69 @@ export default function CollabReviewPage() {
     platform:     platforms.length ? platforms.join(', ') : null,
     addons:       addons.map(a => ({ id: a.id, label: a.label })),
     deliverables,
-    brief:        briefText || null,
-    total_amount: total,   // echoed only — hire-pay rejects it unless it equals the server-derived price
+    brief_after_payment: true,
+    total_amount: quote?.total,   // price + Brandior fee; hire-pay rejects it unless it equals its own quote
   }
 
+  // Card payment confirmed by Rubies → the server books the hire (awaiting_brief). Wait for it, then brief.
+  async function waitForBooking(key, storageKey) {
+    setConfirming(true)
+    for (let i = 0; i < 40; i++) {
+      const { data } = await supabase.from('hire_requests').select('id').eq('idempotency_key', key).maybeSingle()
+      if (data?.id) {
+        try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.id)}`, { replace: true })
+        return
+      }
+      await new Promise(r => setTimeout(r, 3000))
+    }
+    setConfirming(false)
+    setError({ kind: 'confirming', text: "We're confirming your payment with Rubies. If you completed it, your booking will appear on your dashboard as \"Brief needed\" within a few minutes and we'll remind you to send the brief. If you closed the window without paying, nothing was charged." })
+  }
+
+  // Primary: pay by card / transfer / other methods in the Rubies checkout.
+  async function payByCard() {
+    if (!agreed || busyRef.current) return
+    busyRef.current = true
+    let opened = false   // the checkout widget owns the busy flag once it is open
+    setSubmitting(true)
+    setError(null)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) { setError({ text: 'Please sign in to book this creator.' }); return }
+      const { key, storageKey } = idempotencyKeyFor(JSON.stringify(payload))
+      const { data, error: fnError } = await supabase.functions.invoke('hire-pay', {
+        body: { ...payload, payment_method: 'card', idempotency_key: key },
+      })
+      if (fnError || !data?.ok) { setError(hireErrorMessage(await readFunctionError(fnError, data))); return }
+      if (data.hire_request_id) {   // already booked with this checkout
+        try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.hire_request_id)}`, { replace: true })
+        return
+      }
+      // Rubies checkout (inline-checkout.js / webpayCheckout). onComplete fires when it closes — paid, declined
+      // or cancelled; the booking is made only when Rubies confirms the payment to the server.
+      await openRubiesCheckout(data.inline, (response) => {
+        busyRef.current = false
+        if (checkoutOutcome(response) === 'not_completed') {
+          setError({ text: "The payment wasn't completed, so you haven't been charged. You can try again." })
+          return
+        }
+        waitForBooking(key, storageKey)
+      })
+      opened = true
+      return
+    } catch (e) {
+      setError({ text: e?.message?.includes('payment SDK') ? e.message : hireErrorMessage({}).text })
+    } finally {
+      setSubmitting(false)
+      if (!opened) busyRef.current = false
+    }
+  }
+
+  // Secondary: pay from the Brandior wallet.
   async function submit() {
-    if (!agreed || submitting) return
+    if (!agreed || submitting || busyRef.current) return
     setSubmitting(true)
     setError(null)
     try {
@@ -118,6 +182,10 @@ export default function CollabReviewPage() {
         return
       }
       try { sessionStorage.removeItem(storageKey) } catch { /* ignore */ }
+      if (data.status === 'awaiting_brief') {
+        navigate(`/collab/brief?hire=${encodeURIComponent(data.hire_request_id)}`, { replace: true })
+        return
+      }
       setHired(data)
     } catch {
       setError(hireErrorMessage({}))
@@ -137,7 +205,7 @@ export default function CollabReviewPage() {
             <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
             <h1 className="text-xl font-black mb-2" style={{ color: '#0F0020' }}>Hire request sent</h1>
             <p className="text-sm leading-relaxed mb-4" style={{ color: 'rgba(15,0,32,0.6)' }}>
-              {fmt(total)} is held securely in escrow. {creator?.name || 'The creator'} has been notified and can accept or decline.
+              {fmt(quote?.total ?? total)} is held securely in escrow. {creator?.name || 'The creator'} has been notified and can accept or decline.
             </p>
             {expires && (
               <p className="flex items-center justify-center gap-1.5 text-sm font-semibold mb-4" style={{ color: darkPurple }}>
@@ -220,10 +288,18 @@ export default function CollabReviewPage() {
           ) : (
             <Row label={typeLabel || 'Collab'} value={fmt(total)} last />
           )}
+          {quote && (
+            <Row label={`${SERVICE_FEE_LABEL} (${quote.rateLabel})`} value={`+${fmt(quote.brandFee)}`} last />
+          )}
           <div className="flex justify-between items-center pt-3 mt-2" style={{ borderTop: '2px solid #e9d5ff' }}>
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
-            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{fmt(total)}</span>
+            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{quote ? fmt(quote.total) : quoting ? '…' : fmt(total)}</span>
           </div>
+          {quote && (
+            <p className="text-[11px] leading-snug mt-2" style={{ color: 'rgba(15,0,32,0.45)' }}>
+              Includes {fmt(quote.brandFee)} service fee. {SERVICE_FEE_NOTE}
+            </p>
+          )}
         </div>
 
         {/* Payment protection notice */}
@@ -231,7 +307,7 @@ export default function CollabReviewPage() {
           <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-green-800">Payment Protected</p>
-            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely — released only when you approve the content</p>
+            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely — released only when you approve the content. Next, you'll send the creator your brief; they see the request only after that, and you can cancel for a full wallet refund until then.</p>
           </div>
         </div>
 
@@ -253,30 +329,62 @@ export default function CollabReviewPage() {
         </label>
 
         {error && (
-          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={error.kind === 'confirming'
+            ? { backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }
+            : { backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
             <p>{error.text}</p>
             {error.kind === 'funds' && (
               <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Fund your wallet →</Link>
             )}
-            {error.kind === 'kyc' && (
-              <Link to="/brand-dashboard?tab=wallet" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Verify your identity →</Link>
+            {error.kind === 'confirming' && (
+              <Link to="/brand-dashboard?tab=collabs" className="inline-block mt-2 font-bold underline" style={{ color: darkPurple }}>Go to your dashboard →</Link>
             )}
             {error.kind === 'price' && (
-              <button onClick={() => navigate(-2)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
+              <button onClick={() => navigate(-1)} className="inline-block mt-2 font-bold underline" style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>Back to the rate card →</button>
             )}
           </div>
         )}
 
+        {quoteError && (
+          <div className="rounded-2xl p-4 mb-4 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+            We couldn't calculate the service fee right now. Please refresh the page to try again.
+          </div>
+        )}
+
+        {/* Primary: card, bank transfer and the other methods in the Rubies checkout */}
         <button
-          onClick={submit}
-          disabled={!agreed || submitting}
+          onClick={payByCard}
+          disabled={!agreed || submitting || confirming || !quote}
           className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl text-white text-sm font-bold transition-opacity disabled:opacity-40"
           style={{ backgroundColor: darkPurple, boxShadow: agreed ? '0 4px 20px rgba(76,29,149,0.3)' : 'none' }}
         >
           {!agreed && <Lock className="w-4 h-4 opacity-60" />}
-          {submitting ? 'Securing payment…' : agreed ? `Pay & Send Hire Request · ${fmt(total)}` : 'Agree to terms to continue'}
-          {agreed && !submitting && <ArrowRight className="w-4 h-4" />}
+          {confirming ? 'Confirming your payment…'
+            : submitting ? 'Opening secure payment…'
+            : agreed ? <><CreditCard className="w-4 h-4" /> {`Pay ${fmt(quote?.total ?? total)}`}</>
+            : 'Agree to terms to continue'}
+          {agreed && !submitting && !confirming && <ArrowRight className="w-4 h-4" />}
         </button>
+
+        {/* Secondary: Brandior wallet */}
+        {agreed && walletBalance !== null && (
+          walletBalance >= Number(quote?.total ?? Infinity) ? (
+            <button
+              onClick={submit}
+              disabled={submitting || confirming || !quote}
+              className="w-full mt-3 flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-bold transition-opacity disabled:opacity-40"
+              style={{ border: `1.5px solid ${darkPurple}`, color: darkPurple, background: '#fff' }}
+            >
+              <Wallet className="w-4 h-4" /> Pay from wallet · {fmt(walletBalance)} balance
+            </button>
+          ) : (
+            <p className="text-center text-xs mt-3" style={{ color: 'rgba(76,29,149,0.6)' }}>
+              Wallet balance {fmt(walletBalance)} ·{' '}
+              <Link to="/brand-dashboard?tab=wallet" className="font-semibold underline" style={{ color: darkPurple }}>Fund your wallet</Link>
+              {' '}to pay from it instead
+            </p>
+          )
+        )}
       </div>
     </div>
   )

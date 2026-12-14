@@ -5,6 +5,19 @@ import { supabase } from './supabase'
  * Use this everywhere instead of supabase.from('profiles').update().
  * (Signed-in user's OWN row only. Admin panels must use adminUpdateProfile in lib/adminDb.)
  */
+/**
+ * Save the signed-in user's OWN row with UPDATE (insert only if no row exists yet). Use this whenever the fields
+ * include owner-only columns (website, pricing, first/last name, …): an upsert needs SELECT on every column it
+ * writes, and owner-only columns aren't selectable by clients.
+ */
+export async function updateOwnProfile(userId, fields) {
+  const upd = await supabase.from('profiles').update(fields).eq('id', userId).select('id')
+  if (upd.error) return { error: upd.error }
+  if ((upd.data ?? []).length > 0) return { error: null }
+  const ins = await supabase.from('profiles').insert({ ...fields, id: userId })
+  return { error: ins.error ?? null }
+}
+
 export async function saveProfile(userId, fields) {
   return supabase.from('profiles').upsert({ id: userId, ...fields }, { onConflict: 'id' })
 }
@@ -18,18 +31,18 @@ export const PUBLIC_PROFILE_COLUMNS = [
   'id', 'handle', 'full_name', 'bio', 'location', 'avatar_url', 'creator_avatar_url',
   'professional_title', 'featured_video', 'portfolio', 'portfolio_hidden', 'bio_hidden', 'skills',
   'niches', 'platforms', 'content_types', 'content_styles', 'talent_types', 'hashtags', 'languages',
-  'available_for_hire', 'min_price', 'gender', 'age',
+  'available_for_hire', 'min_price', 'gender',
   'tier', 'avg_rating', 'review_count', 'completed_campaigns', 'total_followers', 'avg_engagement',
-  'identity_verified', 'identifyorg_verified', 'spark_earned', 'verified',
+  'verified_tick', 'spark_earned', 'verified',
   'has_creator_access', 'has_brand_access', 'role',
-  'company_name', 'owner_name', 'industry', 'created_at', 'updated_at',
+  'industry', 'created_at', 'updated_at',
 ].join(', ')
 
 // Owner-only fields returned by get_my_private_profile() (M1). Listed here only for the
 // deploy-order fallback below — keep in sync with the database function.
 const PRIVATE_PROFILE_FIELDS = [
   'id', 'payout_accounts', 'wallet_balance', 'rubies_account_number', 'kyc_verified', 'phone',
-  'phone_verified_at', 'first_name', 'last_name', 'socials', 'website', 'referral_code',
+  'phone_verified_at', 'first_name', 'middle_name', 'last_name', 'socials', 'website', 'referral_code',
   'extra_pitches', 'handle_changed_at', 'wallet_kyc_attempted_at', 'active_workspace', 'pricing',
   'profile_complete', 'phyllo_user_id',
 ].join(', ')

@@ -23,7 +23,6 @@ const PREVIEW_CREATORS = [
 const SIGNAL_META = [
   { key:'rating',   label:'Avg Rating',       desc:'Trigger-maintained from collab completions',   min:0, max:60 },
   { key:'tier',     label:'Tier Level',        desc:'Earned via collab milestones (3/7/15)',         min:0, max:50 },
-  { key:'verified', label:'Identity Verified', desc:'KYC completion (server-controlled)',            min:5, max:30 },
   { key:'spark',    label:'Profile Complete',  desc:'5-step completion check (spark_earned)',        min:0, max:20 },
   { key:'activity', label:'Recent Activity',   desc:'Days since last profile update (decay)',        min:0, max:20 },
 ]
@@ -55,7 +54,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
     ;(async () => {
       try {
         const { data: rows } = await supabase.from('profiles')
-          .select('id, full_name, handle, bio, location, avatar_url, creator_avatar_url, niches, content_types, platforms, portfolio, featured_video, tier, avg_rating, identity_verified, spark_earned, updated_at, created_at')
+          .select('id, full_name, handle, bio, location, avatar_url, creator_avatar_url, niches, content_types, platforms, portfolio, featured_video, tier, avg_rating, spark_earned, updated_at, created_at')
           .eq('has_creator_access', true)
         const ids = (rows || []).map(r => r.id)
         const priced = new Set()
@@ -67,7 +66,7 @@ export default function AlgorithmControlPanel({ showToast, auditLog }) {
         setLiveCreators((rows || []).map(r => ({
           ...rankingFieldsFromProfile(r, priced.has(r.id)),
           id: r.id, tier: r.tier || null, avgRating: r.avg_rating || 0,
-          identityVerified: !!r.identity_verified, sparkEarned: !!r.spark_earned,
+          sparkEarned: !!r.spark_earned,
           updatedAt: r.updated_at || null, createdAt: r.created_at || null,
         })))
       } catch { if (!cancelled) setLiveCreators([]) }

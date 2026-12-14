@@ -6,8 +6,10 @@ import { SkeletonCard, SortDropdown, StarRating, FilterSidebar } from './Marketp
 import { useNavigate } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
 import { formatNGN, formatFollowers, NICHES } from '../lib/creatorFilters'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { supabase } from '../lib/supabase'
 import { creatorPath } from '../utils/creatorPath'
+import VerificationTick from '../components/VerificationTick'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 
@@ -18,15 +20,8 @@ function formatDisplayName(fullName) {
   return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
 }
 
-// Display-only tidy of free-text fields (stored values are untouched).
-// ", Nigeria" → "Nigeria", "Enugu, Nigeria." → "Enugu, Nigeria", "Uyo,Nigeria" → "Uyo, Nigeria"
-function formatLocation(loc) {
-  return String(loc ?? '')
-    .split(',')
-    .map(s => s.trim().replace(/\.+$/, ''))
-    .filter(Boolean)
-    .join(', ')
-}
+// Display-only (stored values are untouched): "Lekki, Lagos, Nigeria" → "Lekki, Lagos", "Lagos, Nigeria" → "Lagos".
+const formatLocation = displayLocation
 const formatBio = (bio) => String(bio ?? '').replace(/\s+/g, ' ').trim()
 
 // Card preview: at most 80 characters, cut at the last whole word, then "…".
@@ -114,6 +109,7 @@ function BrandCreatorCard({ talent, from = '/brand/find-creators' }) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1">
               <p className="font-black text-base truncate leading-snug" style={{ color: '#0F0020' }}>{formatDisplayName(talent.name)}</p>
+              <VerificationTick verified={talent.identifyorgVerified} size={14} />
               {talent.completedCampaigns >= 10 && (
                 <span className="w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: purple }}>
                   <BadgeCheck className="w-2.5 h-2.5 text-white" strokeWidth={3} />

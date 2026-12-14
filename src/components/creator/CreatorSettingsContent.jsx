@@ -1,9 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
 import AvailabilityToggle from './AvailabilityToggle'
+import MultiSelectDropdown from './MultiSelectDropdown'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { getMyFullProfile } from '../../lib/profile'
+import { getMyFullProfile, getMyPrivateProfile } from '../../lib/profile'
 import { GENDERS, LANGUAGES } from '../../lib/creatorFilters'
+import { parseLocation, displayLocation } from '../../lib/creatorFilterLogic'
+import { NIGERIA_CITIES } from '../../lib/nigeriaCities'
+import { cleanName, displayNameError, officialNameError, middleNameError, linkFromName, linkError, bareHandle } from '../../lib/creatorNames'
 import {
   Save, X, Edit3, Camera, Eye, EyeOff, Hash, Plus, CheckCircle, Shield,
   ShieldCheck, Loader2, AlertTriangle, Award, Lock, KeyRound, Download,
@@ -17,6 +21,17 @@ const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
 const pink = '#F72585'
+
+// Creator naming rules (display name, profile link, private official name) live in lib/creatorNames.
+// Save the signed-in user's OWN row with UPDATE (not upsert): an upsert needs SELECT on every column it
+// writes, and first_name / last_name are owner-only (not selectable). Insert only if no row exists yet.
+async function updateOwnProfile(userId, fields) {
+  const upd = await supabase.from('profiles').update(fields).eq('id', userId).select('id')
+  if (upd.error) return { error: upd.error }
+  if ((upd.data ?? []).length > 0) return { error: null }
+  const ins = await supabase.from('profiles').insert({ ...fields, id: userId })
+  return { error: ins.error ?? null }
+}
 
 const NICHES = [
   'Beauty & Skincare', 'Fashion & Style', 'Food & Cooking', 'Tech & Gadgets',
@@ -70,7 +85,7 @@ const STATES = {
 }
 
 const emptyProfile = {
-  name: '', nickname: '', email: '', handle: '', location: '',
+  name: '', nickname: '', firstName: '', middleName: '', lastName: '', privateLoaded: false, email: '', handle: '', location: '',
   niches: [], website: '', talentTypes: [], bio: '', initials: '?', avatar: '',
   gender: '', languages: [],
   hashtags: [], contentStyles: [], availableForHire: true, tier: null, rating: 4.2,
@@ -354,7 +369,21 @@ export default function CreatorSettingsContent() {
   const [profile, setProfile] = useState(emptyProfile)
   const [settingsEditMode, setSettingsEditMode] = useState(false)
   const [focusField, setFocusField] = useState(null) // field focused by tap-to-edit
+  const [nameMsg, setNameMsg] = useState('')         // first/last name validation message
+  const [displayMsg, setDisplayMsg] = useState('')   // display name validation message
+  const [linkMsg, setLinkMsg] = useState('')         // profile link validation / save message
+  const [saveError, setSaveError] = useState('')     // any other save failure
+  const [linkDraft, setLinkDraft] = useState(null)   // null = not changing the link; string = new link being typed
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [cityOther, setCityOther] = useState(false)   // "Other" chosen in the City picker (typing a city)
+  const [cityMsg, setCityMsg] = useState('')          // typed city validation message
+  // Display name and profile link are set ONCE, then locked — changes go through support (brand consistency).
+  // First-time setup happens only in the "Confirm your details" popup (CreatorDetailsGate → the
+  // confirm_my_creator_names() database function), so this page shows them read-only and never writes them.
+  const [nameLocked, setNameLocked] = useState(true)
+  const [linkLocked, setLinkLocked] = useState(true)
   const [profileSnapshot, setProfileSnapshot] = useState(null)
+  const nameIsLocked = nameLocked
   const [hashInput, setHashInput] = useState('')
   const [saved, setSaved] = useState(false)
   const [achievementStats, setAchievementStats] = useState({ completions: 0, brands: 0 })
@@ -401,19 +430,26 @@ export default function CreatorSettingsContent() {
         pricing:          m.pricing ? { ...m.pricing, rates: (m.pricing.rates || []).map(r => ({ ...r, group: r.group || 'Platform' })) } : p.pricing,
         socials:          m.socials || p.socials,
       }))
-      const { data: profileRow } = await supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, identity_verified, available_for_hire, gender, languages').eq('id', user.id).single()
+      const { data: profileRow } = await supabase.from('profiles').select('full_name, handle, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire, gender, languages').eq('id', user.id).single()
       // Name: profiles.full_name is canonical. Auth metadata (which Google sign-in rewrites)
       // is only a fallback when the profile name is empty — so saving settings never copies
       // the Google name over the creator's chosen name.
       const canonicalName = profileRow?.full_name?.trim() || m.full_name || m.name || m.nickname
       setProfile(p => ({ ...p, nickname: canonicalName || p.nickname, name: canonicalName || p.name }))
+      // Real first/last name: owner-only, read through get_my_private_profile() (caller's own row only).
+      const { data: priv, error: privErr } = await getMyPrivateProfile()
+      if (!privErr) {
+        setProfile(p => ({ ...p, firstName: priv?.first_name || '', middleName: priv?.middle_name || '', lastName: priv?.last_name || '', privateLoaded: true }))
+      }
       if (profileRow) {
         setProfile(p => ({
           ...p,
           portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
           avatar:    profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier:      profileRow.tier || null,
-          walletReady: !!profileRow.identity_verified,
+          walletReady: !!priv?.identity_verified,   // KYC status is owner-only (get_my_private_profile)
+          // the live profile link (profiles.handle) wins over the copy in account metadata, which can be stale
+          handle:    profileRow.handle ?? '',
           // the profile's live value wins over the copy in account metadata (which can be stale)
           availableForHire: typeof profileRow.available_for_hire === 'boolean' ? profileRow.available_for_hire : p.availableForHire,
           gender:    profileRow.gender || '',
@@ -520,42 +556,95 @@ export default function CreatorSettingsContent() {
 
   function cancelEditSettings() {
     setProfile(profileSnapshot)
+    setLinkDraft(null); setNameMsg(''); setDisplayMsg(''); setLinkMsg(''); setSaveError(''); setCityOther(false); setCityMsg('')
     setProfileSnapshot(null)
     setSettingsEditMode(false)
     setFocusField(null)
   }
 
   async function saveSettings() {
-    setProfileSnapshot(null)
-    setSettingsEditMode(false)
-    setFocusField(null)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+    // ── Validate before anything is written ──────────────────────────────────────────────
+    // Display name is checked when it was edited (existing names are left alone until the creator edits them).
+    const snap = profileSnapshot || profile
+    const displayChanged = cleanName(profile.nickname) !== cleanName(snap.nickname)
+    const displayErr = displayChanged ? displayNameError(profile.nickname) : ''
+    const officialErr = officialNameError(profile.firstName, profile.lastName) || middleNameError(profile.middleName)
+    const currentLink = bareHandle(snap.handle)
+    const newLink = linkDraft === null ? currentLink : linkDraft
+    const linkChanged = linkDraft !== null && linkDraft !== currentLink
+    const linkErr = linkChanged ? linkError(linkDraft) : ''
+    setNameMsg(officialErr); setDisplayMsg(displayErr); setLinkMsg(linkErr); setSaveError('')
+    if (displayErr) { setFocusField('Display name'); return }
+    if (linkErr)    { setFocusField('Your profile link'); return }
+    if (officialErr){ setFocusField('First name'); return }
+    // Typed city ("Other"): checked only when the location was edited. Letters, spaces and hyphens, 2–40.
+    if (String(profile.location || '') !== String(snap.location || '')) {
+      const city = cleanName(parseLocation(profile.location).city)
+      if (cityOther && !city) { setCityMsg('Type your city, or choose one from the list.'); setFocusField('location'); return }
+      if (city && (!/^\p{L}[\p{L}\p{M} -]*$/u.test(city) || Array.from(city).length < 2)) {
+        setCityMsg('City can only contain letters, spaces and hyphens.'); setFocusField('location'); return
+      }
+    }
+    setCityMsg('')
+    // Edited locations are saved tidy: "City, State, Nigeria" / "State, Nigeria". Unedited ones stay exactly as stored.
+    const locationOut = String(profile.location || '') === String(snap.location || '')
+      ? profile.location
+      : (() => { const p = parseLocation(profile.location); return p.state ? [cleanName(p.city), p.state, 'Nigeria'].filter(Boolean).join(', ') : '' })()
+
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    await supabase.auth.updateUser({
-      data: {
-        full_name: profile.nickname, nickname: profile.nickname, handle: profile.handle,
-        bio: profile.bio, location: profile.location, niches: profile.niches,
-        website: profile.website, hashtags: profile.hashtags, contentStyles: profile.contentStyles,
-        availableForHire: profile.availableForHire, talentTypes: profile.talentTypes,
-        pricing: profile.pricing,
-      }
-    })
+    const displayName = cleanName(profile.nickname)
+    const first = cleanName(profile.firstName), middle = cleanName(profile.middleName), last = cleanName(profile.lastName)
     const rates = profile.pricing?.rates || []
     const minPrice = rates.map(r => Number(r.amount)).filter(n => n > 0).reduce((min, n) => n < min ? n : min, Infinity)
+
     // socials / platforms are NOT written here — they're edited manually on the
     // Profile page (and in the mobile app). Writing this page's stale copy would wipe them.
-    await supabase.from('profiles').upsert({
-      id: user.id, handle: profile.handle, full_name: profile.nickname, bio: profile.bio,
-      location: profile.location, niches: profile.niches || [],
+    const fields = {
+      bio: profile.bio,
+      location: locationOut, niches: profile.niches || [],
       gender: profile.gender || null, languages: profile.languages || [],
       content_types: profile.contentStyles || [], talent_types: profile.talentTypes || [],
       hashtags: profile.hashtags || [], website: profile.website,
       available_for_hire: profile.availableForHire, pricing: profile.pricing || {},
       min_price: isFinite(minPrice) ? minPrice : 0,
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' })
+      // Public display name: only written when edited — identity-verified names are locked by the database.
+      ...(displayChanged && !nameIsLocked ? { full_name: displayName } : {}),
+      // Profile link: only written when changed (the database enforces uniqueness + one change per 60 days).
+      ...(linkChanged && !linkLocked ? { handle: newLink } : {}),
+      // Private official name: owner-only columns. Only written when they were loaded, so a failed read never blanks them.
+      ...(profile.privateLoaded ? { first_name: first || null, middle_name: middle || null, last_name: last || null } : {}),
+    }
+    const { error } = await updateOwnProfile(user.id, fields)
+    if (error) {
+      const msg = String(error.message || '')
+      if (msg.includes('handle_cooldown'))             setLinkMsg('You can only change your link once every 60 days.')
+      else if (error.code === '23505')                 setLinkMsg('That link is already taken. Try another.')
+      else if (msg.includes('verified_name_locked'))   setDisplayMsg('Your name is locked after identity verification.')
+      else                                             setSaveError('Could not save your changes. Please try again.')
+      return   // stay in edit mode so nothing typed is lost
+    }
+
+    await supabase.auth.updateUser({
+      data: {
+        full_name: displayChanged ? displayName : profile.nickname, nickname: displayChanged ? displayName : profile.nickname,
+        handle: newLink, bio: profile.bio, location: locationOut, niches: profile.niches,
+        website: profile.website, hashtags: profile.hashtags, contentStyles: profile.contentStyles,
+        availableForHire: profile.availableForHire, talentTypes: profile.talentTypes,
+        pricing: profile.pricing,
+      }
+    })
+    setProfile(p => ({ ...p, nickname: displayChanged ? displayName : p.nickname, handle: newLink, firstName: first, middleName: middle, lastName: last, location: locationOut }))
+    setLinkDraft(null); setCityOther(false)
+    // Set once: lock what is now valid and saved (further changes go through support).
+    if (displayChanged && !displayNameError(displayName)) setNameLocked(true)
+    if (linkChanged || bareHandle(newLink)) setLinkLocked(!!bareHandle(newLink))
+    setProfileSnapshot(null)
+    setSettingsEditMode(false)
+    setFocusField(null)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
   }
 
   function updateField(field, value) {
@@ -602,8 +691,8 @@ export default function CreatorSettingsContent() {
     <div className="space-y-5">
       {/* Edit / Save bar */}
       <div className="flex items-center justify-between">
-        <p className="text-xs text-brand-dark/40">
-          {settingsEditMode ? 'Editing profile — changes are live' : 'Tap any field to edit'}
+        <p className="text-xs" style={{ color: saveError ? '#dc2626' : 'rgba(15,0,32,0.4)' }}>
+          {saveError || (settingsEditMode ? 'Editing profile — changes are live' : 'Tap any field to edit')}
         </p>
         {settingsEditMode ? (
           <div className="flex items-center gap-2">
@@ -665,41 +754,146 @@ export default function CreatorSettingsContent() {
             </div>
 
             <div className="grid sm:grid-cols-2 gap-5 mb-5">
-              <EditableField label="Nickname / Talent Name" value={profile.nickname} onChange={v => updateField('nickname', v)} placeholder="e.g. BeautyByAmaka" isEditing={settingsEditMode} onActivate={() => editAt('Nickname / Talent Name')} autoFocus={focusField === 'Nickname / Talent Name'} />
-              <EditableField label="Brandior Username" value={profile.handle} onChange={v => updateField('handle', v)} placeholder="@yourhandle" isEditing={settingsEditMode} onActivate={() => editAt('Brandior Username')} autoFocus={focusField === 'Brandior Username'} />
-              {/* Location */}
-              <div>
+              {/* Display name — public, set once (letters and spaces only); later changes go through support */}
+              <div className="sm:col-span-2">
+                {nameIsLocked ? (
+                  <div>
+                    <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Display name</label>
+                    <p className="text-sm font-medium text-brand-dark py-1">{profile.nickname || '—'}</p>
+                  </div>
+                ) : (
+                  <>
+                    <EditableField label="Display name" value={profile.nickname} onChange={v => { updateField('nickname', v); setDisplayMsg('') }}
+                      placeholder="Display name" isEditing={settingsEditMode} onActivate={() => editAt('Display name')} autoFocus={focusField === 'Display name'} />
+                    <p className="text-[11px] mt-1 leading-snug" style={{ color: displayMsg ? '#dc2626' : 'rgba(15,0,32,0.45)', fontWeight: displayMsg ? 600 : 400 }}>
+                      {displayMsg || 'Letters and spaces only. You can’t change this later.'}
+                    </p>
+                  </>
+                )}
+              </div>
+              {/* Profile link — /creators/<handle>; set once, then changes go through support */}
+              <div className="sm:col-span-2">
+                {(bareHandle(profile.handle) || (settingsEditMode && !linkLocked)) && (<>
+                <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Your profile link</label>
+                {(() => {
+                  const current = bareHandle(profile.handle)
+                  const url = current ? `${window.location.origin}/creators/${current}` : ''
+                  if (!linkLocked && settingsEditMode && linkDraft !== null) {
+                    return (
+                      <div className="flex items-center rounded-xl overflow-hidden" style={{ border: `1.5px solid ${linkMsg ? '#fca5a5' : '#e9d5ff'}`, backgroundColor: '#fff' }}>
+                        <span className="pl-3 text-sm whitespace-nowrap" style={{ color: 'rgba(15,0,32,0.4)' }}>/creators/</span>
+                        <input type="text" value={linkDraft} autoFocus
+                          onChange={e => { setLinkDraft(e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 30)); setLinkMsg('') }}
+                          className="flex-1 min-w-0 px-1 py-2.5 text-base md:text-sm text-brand-dark outline-none bg-transparent" placeholder={linkFromName(profile.nickname) || 'yourname'} />
+                        <button type="button" onClick={() => { setLinkDraft(null); setLinkMsg('') }}
+                          className="text-[11px] font-semibold px-3" style={{ color: 'rgba(15,0,32,0.45)' }}>Cancel</button>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 py-1">
+                      {current && (
+                        <p className="text-sm min-w-0 truncate" style={{ color: '#0F0020' }}>/creators/{current}</p>
+                      )}
+                      {current && (
+                        <button type="button" onClick={() => { try { navigator.clipboard.writeText(url); setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1500) } catch { /* clipboard blocked */ } }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(124,58,237,0.08)', color: purple }}>
+                          {linkCopied ? 'Copied' : 'Copy'}
+                        </button>
+                      )}
+                      {!linkLocked && (
+                        <button type="button" onClick={() => { if (!settingsEditMode) startEditSettings(); setLinkDraft(linkFromName(profile.nickname).slice(0, 30)); setFocusField('Your profile link') }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-full" style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.55)' }}>
+                          Set link
+                        </button>
+                      )}
+                    </div>
+                  )
+                })()}
+                </>)}
+                {(linkMsg || (!linkLocked && settingsEditMode)) && (
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: linkMsg ? '#dc2626' : 'rgba(15,0,32,0.45)', fontWeight: linkMsg ? 600 : 400 }}>
+                    {linkMsg || 'You can’t change this later.'}
+                  </p>
+                )}
+                {(nameIsLocked || (linkLocked && !!bareHandle(profile.handle))) && (
+                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'rgba(15,0,32,0.45)' }}>
+                    To change your name or link, <Link to="/creator/support" className="underline" style={{ color: purple }}>contact support</Link>.
+                  </p>
+                )}
+              </div>
+              {/* Location — Nigeria → State → City (optional). Saved as "City, State, Nigeria" or "State, Nigeria". */}
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5">Location</label>
                 {settingsEditMode ? (() => {
-                  const parts = profile.location?.split(', ') || []
-                  const selectedCountry = parts.length >= 2 ? parts.slice(1).join(', ') : ''
-                  const selectedState = parts[0] || ''
+                  const country = 'Nigeria'
+                  const nigeriaStates = STATES[country] || []
+                  const parsed = parseLocation(profile.location)
+                  const selectedState = nigeriaStates.find(s => s.toLowerCase() === String(parsed.state || '').toLowerCase()) || ''
+                  const cities = NIGERIA_CITIES[selectedState] || []
+                  const savedCity = parsed.city || ''
+                  const listedCity = cities.find(c => c.toLowerCase() === savedCity.toLowerCase()) || ''
+                  const showOther = cityOther || (!!savedCity && !listedCity)
+                  const setLoc = (state, city) => updateField('location', state ? (city ? `${city}, ${state}, ${country}` : `${state}, ${country}`) : '')
+                  const selectStyle = { borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }
                   return (
-                    <div className="flex gap-2">
-                      <select autoFocus={focusField === 'location'} value={selectedCountry}
-                        onChange={e => updateField('location', e.target.value ? `, ${e.target.value}` : '')}
-                        className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
-                        style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }}>
-                        <option value="">Country</option>
-                        {Object.keys(STATES).map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                      <select value={selectedState}
-                        onChange={e => updateField('location', e.target.value ? `${e.target.value}, ${selectedCountry}` : (selectedCountry ? `, ${selectedCountry}` : ''))}
-                        disabled={!selectedCountry}
-                        className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none disabled:opacity-40"
-                        style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }}>
-                        <option value="">State / Region</option>
-                        {(STATES[selectedCountry] || []).map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <select value={country} disabled aria-label="Country"
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none"
+                          style={{ ...selectStyle, backgroundColor: '#faf7ff' }}>
+                          <option value={country}>{country}</option>
+                        </select>
+                        <select autoFocus={focusField === 'location'} value={selectedState} aria-label="State"
+                          onChange={e => { setCityOther(false); setCityMsg(''); setLoc(e.target.value, '') }}
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none" style={selectStyle}>
+                          <option value="">State</option>
+                          {nigeriaStates.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </div>
+                      <div className="flex gap-2">
+                        <select value={showOther ? '__other' : listedCity} disabled={!selectedState} aria-label="City"
+                          onChange={e => {
+                            setCityMsg('')
+                            if (e.target.value === '__other') { setCityOther(true); setLoc(selectedState, '') }
+                            else { setCityOther(false); setLoc(selectedState, e.target.value) }
+                          }}
+                          className="flex-1 rounded-xl px-3 py-2 text-sm border focus:outline-none disabled:opacity-40" style={selectStyle}>
+                          <option value="">City (optional)</option>
+                          {cities.map(c => <option key={c} value={c}>{c}</option>)}
+                          <option value="__other">Other</option>
+                        </select>
+                        {showOther && (
+                          <input type="text" value={savedCity} placeholder="Type your city" aria-label="City name"
+                            onChange={e => { setCityMsg(''); setLoc(selectedState, e.target.value.replace(/,/g, '').replace(/\s+/g, ' ').replace(/^\s/, '').slice(0, 40)) }}
+                            className="flex-1 min-w-0 rounded-xl px-3 py-2 text-sm border focus:outline-none" style={{ ...selectStyle, borderColor: cityMsg ? '#fca5a5' : '#e9d5ff' }} />
+                        )}
+                      </div>
+                      {cityMsg && <p className="text-[11px] font-medium" style={{ color: '#dc2626' }}>{cityMsg}</p>}
                     </div>
                   )
                 })() : (
-                  <TapToEdit label="Location" onActivate={() => editAt('location')}><p className="text-sm font-medium text-brand-dark py-2">{profile.location || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
+                  <TapToEdit label="Location" onActivate={() => editAt('location')}><p className="text-sm font-medium text-brand-dark py-2">{displayLocation(profile.location) || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
+                )}
+              </div>
+              {/* Gender — optional; "Prefer not to say" is saved as empty. Sits beside Niche. */}
+              <div>
+                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5">Gender</label>
+                {settingsEditMode ? (
+                  <select autoFocus={focusField === 'gender'} value={profile.gender || ''}
+                    onChange={e => updateField('gender', e.target.value)}
+                    className="w-full rounded-xl px-3 py-2 text-sm border focus:outline-none"
+                    style={{ borderColor: '#e9d5ff', color: '#0F0020', backgroundColor: '#fff' }}>
+                    {GENDERS.map(g => <option key={g} value={g}>{g}</option>)}
+                    <option value="">Prefer not to say</option>
+                  </select>
+                ) : (
+                  <TapToEdit label="Gender" onActivate={() => editAt('gender')}><p className="text-sm font-medium text-brand-dark py-2">{profile.gender || <span className="text-brand-dark/30 italic">Not set</span>}</p></TapToEdit>
                 )}
               </div>
               {/* Niche */}
-              <div className="sm:col-span-2">
-                <div className="flex items-center justify-between mb-2">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest">Niche / Category</label>
                   {settingsEditMode && (
                     <span className="text-[10px]" style={{ color: profile.niches.length >= 3 ? pink : 'rgba(15,0,32,0.4)' }}>
@@ -707,63 +901,34 @@ export default function CreatorSettingsContent() {
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('niches')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
-                  {settingsEditMode ? NICHES.map(n => {
-                    const selected = profile.niches.includes(n)
-                    const maxed = profile.niches.length >= 3 && !selected
-                    return (
-                      <button key={n} type="button" disabled={maxed}
-                        onClick={() => setProfile(p => ({ ...p, niches: p.niches.includes(n) ? p.niches.filter(x => x !== n) : [...p.niches, n] }))}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium transition-all disabled:opacity-30"
-                        style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', color: selected ? 'white' : 'rgba(15,0,32,0.4)', border: selected ? `1px solid ${purple}` : '1px solid #e9d5ff' }}>
-                        {n}
-                      </button>
-                    )
-                  }) : (
-                    profile.niches.length > 0
+                {settingsEditMode ? (
+                  <MultiSelectDropdown options={NICHES} value={profile.niches} max={3}
+                    onChange={niches => setProfile(p => ({ ...p, niches }))}
+                    placeholder="Up to 3 niches" autoFocus={focusField === 'niches'} />
+                ) : (
+                <div className="flex flex-wrap gap-2" onClick={() => editAt('niches')} style={{ cursor: 'pointer' }} title="Tap to edit">
+                  {profile.niches.length > 0
                       ? profile.niches.map(n => <span key={n} className="px-3 py-1.5 rounded-full text-xs font-medium" style={{ backgroundColor: darkPurple, color: 'white', border: `1px solid ${purple}` }}>{n}</span>)
-                      : <p className="text-sm text-brand-dark/25 italic py-1">No niches selected</p>
-                  )}
+                      : <p className="text-sm text-brand-dark/25 italic py-1">No niches selected</p>}
                 </div>
-              </div>
-              {/* Gender — optional; "Prefer not to say" is saved as empty */}
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2">Gender</label>
-                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('gender')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
-                  {settingsEditMode ? [...GENDERS, ''].map(g => {
-                    const selected = (profile.gender || '') === g
-                    return (
-                      <button key={g || 'none'} type="button" onClick={() => updateField('gender', g)}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
-                        style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', color: selected ? 'white' : 'rgba(15,0,32,0.4)', border: selected ? `1px solid ${purple}` : '1px solid #e9d5ff' }}>
-                        {g || 'Prefer not to say'}
-                      </button>
-                    )
-                  }) : (
-                    <p className="text-sm font-medium text-brand-dark py-1">{profile.gender || <span className="text-brand-dark/30 italic">Not set</span>}</p>
-                  )}
-                </div>
+                )}
               </div>
               {/* Languages — the languages the creator makes content in */}
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2">Languages you create content in</label>
-                <div className="flex flex-wrap gap-2" onClick={settingsEditMode ? undefined : () => editAt('languages')} style={{ cursor: settingsEditMode ? undefined : 'pointer' }} title={settingsEditMode ? undefined : 'Tap to edit'}>
-                  {settingsEditMode ? LANGUAGES.map(l => {
-                    const selected = profile.languages.includes(l)
-                    return (
-                      <button key={l} type="button"
-                        onClick={() => setProfile(p => ({ ...p, languages: p.languages.includes(l) ? p.languages.filter(x => x !== l) : [...p.languages, l] }))}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
-                        style={{ backgroundColor: selected ? darkPurple : 'rgba(124,58,237,0.04)', color: selected ? 'white' : 'rgba(15,0,32,0.4)', border: selected ? `1px solid ${purple}` : '1px solid #e9d5ff' }}>
-                        {l}
-                      </button>
-                    )
-                  }) : (
+                <label className="block text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5">Languages you create content in</label>
+                {settingsEditMode ? (
+                  <MultiSelectDropdown options={LANGUAGES} value={profile.languages} searchable
+                    onChange={languages => setProfile(p => ({ ...p, languages }))}
+                    placeholder="Choose languages" autoFocus={focusField === 'languages'} />
+                ) : (
+                <div className="flex flex-wrap gap-2" onClick={() => editAt('languages')} style={{ cursor: 'pointer' }} title="Tap to edit">
+                  {(
                     profile.languages.length > 0
                       ? profile.languages.map(l => <span key={l} className="px-3 py-1.5 rounded-full text-xs font-medium" style={{ backgroundColor: darkPurple, color: 'white', border: `1px solid ${purple}` }}>{l}</span>)
                       : <p className="text-sm text-brand-dark/25 italic py-1">No languages selected</p>
                   )}
                 </div>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <EditableField label="Website / Portfolio URL" value={profile.website} onChange={v => updateField('website', v)} placeholder="https://yourportfolio.com" isEditing={settingsEditMode} onActivate={() => editAt('Website / Portfolio URL')} autoFocus={focusField === 'Website / Portfolio URL'} />
@@ -915,17 +1080,25 @@ export default function CreatorSettingsContent() {
                 <EyeOff className="w-3 h-3" /> Not shown to brands
               </span>
             </div>
-            <EditableField label="Official / Legal Name" value={profile.name} onChange={v => updateField('name', v)} placeholder="Your full legal name" isEditing={settingsEditMode} onActivate={() => editAt('Official / Legal Name')} autoFocus={focusField === 'Official / Legal Name'} />
+            {/* Official first / middle / last name — owner-only columns, never shown to brands */}
+            <div className="grid grid-cols-2 gap-3">
+              <EditableField label="First name" value={profile.firstName} onChange={v => { updateField('firstName', v); setNameMsg('') }} placeholder="e.g. Chidinma" isEditing={settingsEditMode} onActivate={() => editAt('First name')} autoFocus={focusField === 'First name'} />
+              <EditableField label="Last name" value={profile.lastName} onChange={v => { updateField('lastName', v); setNameMsg('') }} placeholder="e.g. Okafor" isEditing={settingsEditMode} onActivate={() => editAt('Last name')} autoFocus={focusField === 'Last name'} />
+            </div>
+            <div className="mt-3">
+              <EditableField label="Middle name (optional)" value={profile.middleName} onChange={v => { updateField('middleName', v); setNameMsg('') }} placeholder="" isEditing={settingsEditMode} onActivate={() => editAt('Middle name')} autoFocus={focusField === 'Middle name'} />
+            </div>
+            {nameMsg && <p className="text-[11px] mt-2 font-medium" style={{ color: '#dc2626' }}>{nameMsg}</p>}
           </div>
 
-          {/* Wallet → Payout Settings (identity verification + bank account live there) */}
+          {/* Wallet → Payout Settings (bank accounts; identity verification happens only when withdrawing) */}
           <Link to="/creator/payout-settings"
             className="flex items-center gap-3 rounded-2xl px-5 py-4 shadow-sm transition-colors hover:bg-[rgba(124,58,237,0.03)]"
             style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
             <span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'rgba(124,58,237,0.08)' }}>
               <Wallet className="w-4 h-4" style={{ color: darkPurple }} />
             </span>
-            <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">{profile.walletReady ? 'Wallet & payouts' : 'Set up wallet'}</span>
+            <span className="flex-1 min-w-0 font-bold text-brand-dark text-sm">Wallet & payouts</span>
             <ChevronRight className="w-4 h-4 flex-shrink-0 text-brand-dark/30" />
           </Link>
 

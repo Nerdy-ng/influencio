@@ -8,6 +8,13 @@ const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }) : "—";
 const fmtDateTime = (d) => d ? new Date(d).toLocaleString("en", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 const fmtMoney = (n) => `₦${Number(n || 0).toLocaleString()}`;
+// " (₦x to wallet, ₦y owed to card)" for a settlement reply.
+const refundWhere = (d) => {
+  const parts = [];
+  if (Number(d?.to_wallet) > 0) parts.push(`${fmtMoney(d.to_wallet)} to wallet`);
+  if (Number(d?.to_card) > 0) parts.push(`${fmtMoney(d.to_card)} owed to card`);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+};
 
 const STATUS_COLOR = {
   open:       { bg: "#fee2e2", color: "#dc2626" },
@@ -41,6 +48,8 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
   const [resolution, setResolution] = useState({ type: "", note: "" });
   const [splitPct, setSplitPct]   = useState(50);
   const [messages, setMessages]   = useState([]);
+  const [refundLegs, setRefundLegs] = useState([]);
+  const [providerRef, setProviderRef] = useState("");
 
   async function load() {
     setLoading(true);
@@ -78,6 +87,17 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
 
   useEffect(() => { load(); }, []);
 
+  // The brand's refund by original source: BRD-DSP-B-<id> (Brandior wallet) and BRD-DSP-BC-<id> (owed back to the
+  // card / account used at the Rubies checkout until an admin records the refund).
+  useEffect(() => {
+    setRefundLegs([]); setProviderRef("");
+    if (!selected) return;
+    adminDb.from("rubies_transactions")
+      .select("reference, amount, status, destination, contract_reference, confirmed_by, confirmed_at")
+      .in("reference", [`BRD-DSP-B-${selected.id}`, `BRD-DSP-BC-${selected.id}`])
+      .then(({ data }) => setRefundLegs(data || []));
+  }, [selected?.id, selected?.status]);
+
   useEffect(() => {
     if (!selected || tab !== "messages") return;
     adminDb.from("messages").select("*").eq("collab_id", selected.collab_id || "").order("created_at").then(({ data }) => setMessages(data || []));
@@ -108,8 +128,9 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
       auditLog?.(`dispute_${action}`, "dispute", selected.id, `${selected.brandName} vs ${selected.creatorName}`, extra);
       const toasts = {
         release: `Released ${fmtMoney(data.payout)} to creator`,
-        refund:  `Refunded ${fmtMoney(data.refunded)} to brand`,
-        split:   `Split: ${fmtMoney(data.brand_share)} to brand, ${fmtMoney(data.creator_share)} to creator`,
+        refund:  `Refunded ${fmtMoney(data.refunded)} to brand${refundWhere(data)}`,
+        split:   `Split: ${fmtMoney(data.brand_share)} to brand${refundWhere(data)}, ${fmtMoney(data.creator_share)} to creator`,
+        card_refund_sent: data.already_recorded ? "Card refund was already recorded" : `Card refund of ${fmtMoney(data.amount)} recorded`,
         close:   "Dispute closed",
       };
       showToast(toasts[action] || `Dispute ${action}`);
@@ -125,6 +146,11 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
   const handleRelease = () => callResolve("release");
   const handleSplit   = () => callResolve("split", { split_pct: splitPct });
   const handleClose   = () => callResolve("close");
+  const handleCardRefundSent = () => {
+    const ref = providerRef.trim();
+    if (!ref) { showToast("Enter the refund reference from Rubies first"); return; }
+    callResolve("card_refund_sent", { provider_reference: ref });
+  };
 
   async function requestAiAnalysis() {
     if (!selected || aiLoading) return;
@@ -329,7 +355,7 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
                           className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 resize-none bg-white" />
                         <div className="flex gap-2 flex-wrap">
                           <button onClick={handleRefund} disabled={busy} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 disabled:opacity-50">
-                            <CheckCircle className="w-3 h-3 inline mr-1" />Refund Brand
+                            <CheckCircle className="w-3 h-3 inline mr-1" />Refund Brand (original payment)
                           </button>
                           <button onClick={handleRelease} disabled={busy} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-green-50 text-green-700 disabled:opacity-50">
                             <CheckCircle className="w-3 h-3 inline mr-1" />Release to Creator
@@ -461,6 +487,42 @@ export default function DisputeCenterPanel({ showToast, auditLog }) {
                       <p className="text-sm font-semibold text-gray-800">{v}</p>
                     </div>
                   ))}
+                  {refundLegs.length > 0 && (
+                    <div>
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2 mt-2">Brand refund (to original payment)</p>
+                      <div className="space-y-2">
+                        {refundLegs.map(l => {
+                          const toCard = String(l.destination || "").startsWith("card:");
+                          const owedToCard = toCard && l.status === "pending_manual";
+                          return (
+                            <div key={l.reference} className="bg-gray-50 rounded-xl p-3 space-y-1">
+                              <div className="flex items-center justify-between">
+                                <p className="text-sm text-gray-600">{toCard ? "Card / account used at checkout" : "Brandior wallet"}</p>
+                                <p className="text-sm font-semibold text-gray-800">{fmtMoney(l.amount)}</p>
+                              </div>
+                              <p className="text-xs text-gray-400">
+                                {toCard
+                                  ? (owedToCard ? "Owed — refund it through Rubies, then record it below." : l.status === "completed" ? `Refunded · ref ${l.contract_reference} · ${fmtDateTime(l.confirmed_at)}` : `Status: ${l.status}`)
+                                  : (l.status === "completed" ? `Credited · ${fmtDateTime(l.confirmed_at)}` : `Status: ${l.status}`)}
+                              </p>
+                              {toCard && <p className="text-xs text-gray-400 break-all">Checkout reference: {String(l.destination).slice(5) || "—"}</p>}
+                              {owedToCard && (
+                                <div className="flex gap-2 pt-1">
+                                  <input value={providerRef} onChange={e => setProviderRef(stripInjection(e.target.value))} maxLength={100}
+                                    placeholder="Rubies refund reference"
+                                    className="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 text-xs outline-none focus:border-indigo-400 bg-white" />
+                                  <button onClick={handleCardRefundSent} disabled={busy}
+                                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 disabled:opacity-50">
+                                    Mark refund sent
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

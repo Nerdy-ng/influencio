@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import "./adminMobile.css";
 import { validateAdminSession, clearAdminSession, callAdminFn, getAdminToken, registerAdminSession, logSecurityEvent } from "../../lib/adminAuth";
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 import {
@@ -21,6 +22,7 @@ import PushNotificationPanel from "../../components/admin/PushNotificationPanel"
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
 import UserActivityPanel, { activityMeta, timeAgo as activityTimeAgo } from "../../components/admin/UserActivityPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
+import { cleanName, displayNameError, officialNameError, middleNameError, linkError, bareHandle } from "../../lib/creatorNames";
 import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
 import CollaborationPanel     from "../../components/admin/CollaborationPanel";
@@ -372,7 +374,15 @@ export default function AdminPanel() {
   const [cmdQuery, setCmdQuery] = useState("");
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarPinned, setSidebarPinned]   = useState(() => localStorage.getItem('brandior_sidebar_pinned') === 'true');
-  const sidebarOpen = sidebarPinned || sidebarHovered;
+  // Phones: the sidebar becomes a scrolling tab row under the section bar (see adminMobile.css).
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const on = () => setIsMobile(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const sidebarOpen = isMobile || sidebarPinned || sidebarHovered;
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('admin_theme') === 'dark');
   const activeDomain = getDomainForTab(activeTab);
   const [toast, setToast] = useState(null);
@@ -806,6 +816,10 @@ export default function AdminPanel() {
           email: p.email || '',
           phone: p.phone || '',
           handle: p.handle || '',
+          // Private official name (owner-only columns; admins read them via admin-db / service role)
+          firstName: p.first_name || '',
+          middleName: p.middle_name || '',
+          lastName: p.last_name || '',
           role: p.role || 'Talent',
           tier: p.tier || null,
           location: p.location || '—',
@@ -992,9 +1006,6 @@ export default function AdminPanel() {
   const [finLoading, setFinLoading]         = useState(false)
   const [walletAdjust, setWalletAdjust]     = useState(null) // { profile, delta, reason }
   const [pitchAdjust,  setPitchAdjust]      = useState(null) // { profile, amount, reason }
-  const [payoutTarget, setPayoutTarget]     = useState(null) // creator profile
-  const [payoutAmount, setPayoutAmount]     = useState('')
-  const [payoutBusy, setPayoutBusy]         = useState(false)
 
   async function loadFinancials() {
     setFinLoading(true)
@@ -1132,56 +1143,10 @@ export default function AdminPanel() {
 
   function pName(p) { return p?.company_name || p?.full_name || p?.owner_name || 'Unknown' }
 
-  async function triggerPayout() {
-    if (!payoutTarget || !payoutAmount) return
-    setPayoutBusy(true)
-    try {
-      const amt = parseInt(payoutAmount.replace(/\D/g, ''), 10)
-      if (amt < 100) { showToast('Minimum payout is ₦100', 'error'); return }
-      const adminToken = getAdminToken()
-      if (!adminToken) { showToast('Session expired. Please log in again.', 'error'); return }
-
-      const isCreator = ['creator', 'talent'].includes((payoutTarget.role ?? '').toLowerCase())
-
-      if (isCreator) {
-        const account = payoutTarget.payout_accounts?.[0]
-        if (!account) {
-          showToast('No saved bank account for this creator. Use the Payout Approval Queue.', 'error')
-          return
-        }
-        const { data, error } = await supabase.functions.invoke('rubies-payout', {
-          body: {
-            target_user_id:    payoutTarget.id,
-            bankName:          account.bankName,
-            bankAccountNumber: account.accountNumber,
-            amount:            amt,
-          },
-          headers: { 'x-admin-token': adminToken },
-        })
-        if (error || !data?.ok) {
-          showToast(data?.error || error?.message || 'Transfer failed', 'error')
-          return
-        }
-      } else {
-        const { data, error } = await supabase.functions.invoke('payout-transfer', {
-          body: { amount: amt, target_profile_id: payoutTarget.id },
-          headers: { 'x-admin-token': adminToken },
-        })
-        if (error || !data?.ok) {
-          showToast(data?.error || error?.message || 'Transfer failed', 'error')
-          return
-        }
-      }
-
-      showToast(`Transferred ₦${amt.toLocaleString()} to ${pName(payoutTarget)}`)
-      setPayoutTarget(null); setPayoutAmount('')
-      loadFinancials()
-    } catch (e) {
-      showToast(e.message || 'Transfer failed', 'error')
-    } finally {
-      setPayoutBusy(false)
-    }
-  }
+  // The admin "direct payout" (triggerPayout) was removed on 2026-12-11. Its UI had been removed on 2026-08-22
+  // (fe3c08d) and nothing called it. Its non-creator branch called payout-transfer, which is retired (403/410); its
+  // creator branch paid an arbitrary amount through rubies-payout without a withdrawal request. Creator payouts are
+  // made only from an approved withdrawal request in the Payout Queue (PayoutApprovalPanel).
 
   // Persist users to localStorage whenever they change
   useEffect(() => { localStorage.setItem('brandior_admin_users', JSON.stringify(users)) }, [users])
@@ -1280,14 +1245,62 @@ export default function AdminPanel() {
     showToast("User verified successfully.");
   };
 
+  // Support edits a user's display name, profile link and private official name here (creators can only set
+  // these once themselves). Only fields that actually changed are written; the same rules as creator Settings apply.
+  const [editUserError, setEditUserError] = useState('');
   const handleSaveUser = async () => {
-    setUsers(prev => prev.map(u => u.id === editUser.id ? editUser : u));
-    await adminUpdateProfile(editUser.id, {
-      full_name: editUser.name,
-      location: editUser.location,
-      status: editUser.status,
-      verified: editUser.verified,
-    })
+    const raw = editUser._raw || {};
+    const isCreator = /talent|creator/i.test(String(raw.role || editUser.role || ''));
+    const fields = {};
+    const name = cleanName(editUser.name);
+    // The name box falls back to company name / handle / "Unnamed user" when full_name is empty —
+    // only treat it as a change when the admin actually edited what was shown.
+    const shownName = cleanName(raw.full_name || raw.company_name || raw.handle || 'Unnamed user');
+    if (name !== shownName && name !== cleanName(raw.full_name)) {
+      const err = isCreator ? displayNameError(name) : (name ? '' : 'Add a name.');
+      if (err) { setEditUserError(err); return; }
+      fields.full_name = name;
+    }
+    if (isCreator) {
+      const link = String(editUser.linkDraft ?? bareHandle(raw.handle)).trim();
+      if (link !== bareHandle(raw.handle)) {
+        const err = linkError(link);
+        if (err) { setEditUserError(err); return; }
+        fields.handle = link;
+      }
+    }
+    const first = cleanName(editUser.firstName), middle = cleanName(editUser.middleName), last = cleanName(editUser.lastName);
+    if (first !== cleanName(raw.first_name) || middle !== cleanName(raw.middle_name) || last !== cleanName(raw.last_name)) {
+      const err = officialNameError(first, last) || middleNameError(middle);
+      if (err) { setEditUserError(err.replaceAll('your ', '')); return; }
+      fields.first_name = first || null;
+      fields.middle_name = middle || null;
+      fields.last_name = last || null;
+    }
+    // Support set a valid display name for a creator → it counts as confirmed (locked; no "confirm" step for it).
+    if (isCreator && fields.full_name !== undefined && !displayNameError(fields.full_name) && !raw.names_confirmed_at) {
+      fields.names_confirmed_at = new Date().toISOString();
+    }
+    const location = editUser.location === '—' ? '' : String(editUser.location || '').trim();
+    if (location !== String(raw.location || '').trim()) fields.location = location;
+    if (editUser.status !== (raw.status || 'active')) fields.status = editUser.status;
+    if (!!editUser.verified !== !!raw.verified) fields.verified = editUser.verified;
+    if (Object.keys(fields).length === 0) { setEditUser(null); setEditUserError(''); return; }
+
+    const { error } = await adminUpdateProfile(editUser.id, fields);
+    if (error) {
+      setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
+        ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
+      return;
+    }
+    const newRaw = { ...raw, ...fields };
+    setUsers(prev => prev.map(u => u.id === editUser.id ? {
+      ...u, _raw: newRaw,
+      name: newRaw.full_name || u.name, handle: newRaw.handle || '',
+      firstName: newRaw.first_name || '', middleName: newRaw.middle_name || '', lastName: newRaw.last_name || '',
+      location: newRaw.location || '—', status: newRaw.status || 'active', verified: !!newRaw.verified,
+    } : u));
+    setEditUserError('');
     setEditUser(null);
     showToast("User profile updated successfully.");
   };
@@ -1411,7 +1424,7 @@ export default function AdminPanel() {
       if (searchField === 'referral_code') return (p.referral_code || '').toLowerCase().includes(term);
       if (searchField === 'handle')        return (p.handle        || '').toLowerCase().includes(term);
       if (u.id.toLowerCase().startsWith(term)) return true;
-      return [p.full_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
+      return [p.full_name, p.first_name, p.middle_name, p.last_name, u.email, p.email, u.phone, p.phone, p.company_name, p.handle, p.referral_code, p.owner_name]
         .some(f => (f || '').toLowerCase().includes(term));
     })();
     const matchRole = userFilter === "Suspended" || userFilter === "Banned"
@@ -1903,8 +1916,11 @@ export default function AdminPanel() {
                             {user.name}
                             {user.verified && <CheckCircle className="w-3.5 h-3.5 text-blue-500" />}
                           </p>
+                          {(user.firstName || user.lastName) && (
+                            <p className="text-xs text-gray-500">Official: {[user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ')}</p>
+                          )}
                           {user.email && <p className="text-xs text-gray-500">{user.email}</p>}
-                          <p className="text-xs text-gray-400">{[user.handle && `@${user.handle}`, user.phone].filter(Boolean).join(' · ')}</p>
+                          <p className="text-xs text-gray-400">{[user.handle && `@${bareHandle(user.handle)}`, user.phone].filter(Boolean).join(' · ')}</p>
                         </div>
                       </div>
                     </td>
@@ -2276,19 +2292,7 @@ export default function AdminPanel() {
               />
               <p className="text-xs text-gray-400 mt-1">Creators cannot set a rate card price below this amount. Default: ₦20,000.</p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Platform Commission (%)</label>
-              <input
-                type="number"
-                min="0"
-                max="50"
-                step="0.5"
-                value={appConfig.platform_commission_pct}
-                onChange={e => setAppConfig(prev => ({ ...prev, platform_commission_pct: parseFloat(stripInjection(e.target.value)) || 0 }))}
-                className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 font-mono"
-              />
-              <p className="text-xs text-gray-400 mt-1">Percentage the platform takes from each collab payment. Default: 10%.</p>
-            </div>
+            {/* Brandior fees (brand fee and creator commission) are set on Finance → Commission. */}
           </div>
         </div>
 
@@ -2835,6 +2839,7 @@ export default function AdminPanel() {
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },
+    { id: 'featureVerificationBadge', label: 'Show Verification Badge', desc: 'Show the green verified tick (IdentifyOrg + BVN/NIN). Display only — verification works the same either way.', category: 'Trust', color: '#16a34a' },
   ]
   const FEATURE_CATEGORIES = [...new Set(FEATURE_DEFS.map(f => f.category))]
 
@@ -3153,7 +3158,7 @@ export default function AdminPanel() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen" style={{ backgroundColor: T.bg }}>
+    <div className="adm-root flex flex-col min-h-screen" style={{ backgroundColor: T.bg }}>
 
       {/* ══ TOP DOMAIN BAR ══════════════════════════════════════════════════════ */}
       <div style={{
@@ -3168,7 +3173,7 @@ export default function AdminPanel() {
         {/* Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginRight: 8 }}>
           <img src="/brandior-mark.png" alt="Brandior" style={{ width: 24, height: 24, objectFit: "contain" }} />
-          <span style={{ fontSize: 14, fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>Brandior</span>
+          {!isMobile && <span style={{ fontSize: 14, fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>Brandior</span>}
         </div>
 
         {/* Divider */}
@@ -3224,13 +3229,17 @@ export default function AdminPanel() {
       </div>
 
       {/* ══ BODY (sidebar + main) ═══════════════════════════════════════════════ */}
-      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", flex: 1, minHeight: 0, overflow: "hidden" }}>
 
-        {/* ── Contextual Sidebar ── */}
+        {/* ── Contextual Sidebar (phones: a scrolling tab row) ── */}
         <aside
-          onMouseEnter={() => !sidebarPinned && setSidebarHovered(true)}
-          onMouseLeave={() => !sidebarPinned && setSidebarHovered(false)}
-          style={{
+          onMouseEnter={() => !isMobile && !sidebarPinned && setSidebarHovered(true)}
+          onMouseLeave={() => !isMobile && !sidebarPinned && setSidebarHovered(false)}
+          style={isMobile ? {
+            backgroundColor: "#0d1117",
+            borderBottom: "1px solid #161b22",
+            flexShrink: 0,
+          } : {
             width: sidebarOpen ? 168 : 48,
             backgroundColor: "#0d1117",
             borderRight: "1px solid #161b22",
@@ -3243,7 +3252,7 @@ export default function AdminPanel() {
           }}
         >
           {/* Domain heading + pin toggle */}
-          <div style={{
+          {!isMobile && <div style={{
             height: 36, flexShrink: 0,
             display: "flex", alignItems: "center",
             paddingLeft: 14, paddingRight: 6,
@@ -3279,10 +3288,12 @@ export default function AdminPanel() {
                 : <PanelLeftOpen  style={{ width: 14, height: 14 }} />
               }
             </button>
-          </div>
+          </div>}
 
           {/* Submenu items */}
-          <nav style={{ flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
+          <nav style={isMobile
+            ? { padding: "6px 8px", display: "flex", flexDirection: "row", gap: 4, overflowX: "auto", scrollbarWidth: "none" }
+            : { flex: 1, padding: "6px 6px", display: "flex", flexDirection: "column", gap: 2 }}>
             {(NAV_DOMAINS.find(d => d.id === activeDomain)?.items || []).map(id => {
               const item = navItemMap[id];
               if (!item) return null;
@@ -3301,7 +3312,7 @@ export default function AdminPanel() {
                   style={{
                     height: 36, borderRadius: 8, flexShrink: 0,
                     display: "flex", alignItems: "center",
-                    paddingLeft: 11, paddingRight: 6, gap: 9,
+                    paddingLeft: 11, paddingRight: isMobile ? (badge && badgeCount > 0 ? 32 : 12) : 6, gap: 9,
                     backgroundColor: active ? "#7c3aed" : "transparent",
                     color: active ? "#fff" : "#6e7681",
                     position: "relative",
@@ -3345,10 +3356,10 @@ export default function AdminPanel() {
       {/* ── Main Content ── */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="flex-shrink-0 flex items-center gap-4 px-6" style={{ backgroundColor: T.header, borderBottom: `1px solid ${T.headerBd}`, height: 64 }}>
+        <header className={`flex-shrink-0 flex items-center ${isMobile ? "flex-wrap gap-x-3 gap-y-2 px-3 py-2.5" : "gap-4 px-6"}`} style={{ backgroundColor: T.header, borderBottom: `1px solid ${T.headerBd}`, height: isMobile ? "auto" : 64 }}>
           {/* Title */}
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-black" style={{ fontSize: 17, color: T.text }}>
                   {activeTab === "overview" ? "Command Center" : NAV_ITEMS.find(n => n.id === activeTab)?.label}
@@ -3360,13 +3371,13 @@ export default function AdminPanel() {
                   </span>
                 )}
               </div>
-              <p className="text-xs font-medium" style={{ color: T.textMuted }}>Real-time overview of the Brandior ecosystem</p>
+              {!isMobile && <p className="text-xs font-medium" style={{ color: T.textMuted }}>Real-time overview of the Brandior ecosystem</p>}
             </div>
           </div>
 
           {/* Filter tabs — overview only */}
           {activeTab === "overview" && (
-            <div className="flex items-center gap-1 rounded-xl p-1" style={{ backgroundColor: T.tabBg }}>
+            <div className={`flex items-center gap-1 rounded-xl p-1 ${isMobile ? "order-last w-full overflow-x-auto" : ""}`} style={{ backgroundColor: T.tabBg }}>
               {[
                 { key: "all",      label: "ALL" },
                 { key: "creator",  label: "CREATOR" },
@@ -3385,8 +3396,14 @@ export default function AdminPanel() {
           )}
 
           {/* Right controls */}
-          <div className="flex items-center gap-3 flex-shrink-0">
-            {/* Search */}
+          <div className={`flex items-center flex-shrink-0 ${isMobile ? "gap-2" : "gap-3"}`}>
+            {/* Search (phones: icon only) */}
+            {isMobile && (
+              <button onClick={() => { setCmdOpen(true); setCmdQuery(""); }} aria-label="Search panels"
+                style={{ width: 36, height: 36, borderRadius: 10, border: `1px solid ${T.headerBd}`, backgroundColor: T.hover, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: T.textSub }}>
+                <Search style={{ width: 15, height: 15 }} />
+              </button>
+            )}
             <button onClick={() => { setCmdOpen(true); setCmdQuery(""); }}
               className="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl transition-all"
               style={{ backgroundColor: "#f3f4f6", border: "1px solid #e5e7eb", cursor: "pointer" }}
@@ -3431,13 +3448,13 @@ export default function AdminPanel() {
                 <p className="text-sm font-semibold leading-none" style={{ color: T.text }}>{adminUser.name}</p>
                 <p className="text-xs" style={{ color: T.textMuted }}>Super Admin</p>
               </div>
-              <ChevronDown style={{ width: 14, height: 14, color: T.textMuted }} />
+              {!isMobile && <ChevronDown style={{ width: 14, height: 14, color: T.textMuted }} />}
             </div>
           </div>
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-auto" style={{ padding: "24px 28px" }}>
+        <div className="flex-1 overflow-auto" style={{ padding: isMobile ? "14px 12px 32px" : "24px 28px" }}>
           {TAB_CONTENT[activeTab]?.()}
         </div>
       </main>
@@ -3456,11 +3473,11 @@ export default function AdminPanel() {
       {/* ── Command Palette ── */}
       {cmdOpen && (
         <div
-          style={{ position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: 120 }}
+          style={{ position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: isMobile ? 56 : 120 }}
           onClick={() => setCmdOpen(false)}
         >
           <div
-            style={{ width: 560, backgroundColor: "#fff", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.25)", overflow: "hidden" }}
+            style={{ width: "min(560px, calc(100vw - 24px))", backgroundColor: "#fff", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.25)", overflow: "hidden" }}
             onClick={e => e.stopPropagation()}
           >
             {/* Input */}
@@ -3581,8 +3598,37 @@ export default function AdminPanel() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Full Name</label>
-                <input value={editUser.name} onChange={e => setEditUser(u => ({ ...u, name: stripInjection(e.target.value) }))}
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                  {/talent|creator/i.test(String(editUser._raw?.role || editUser.role || '')) ? 'Display Name (public)' : 'Full Name'}
+                </label>
+                <input value={editUser.name} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, name: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              {/talent|creator/i.test(String(editUser._raw?.role || editUser.role || '')) && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Profile Link</label>
+                  <div className="flex items-center rounded-lg border border-gray-200 focus-within:border-indigo-400">
+                    <span className="pl-3 text-sm text-gray-400 whitespace-nowrap">/creators/</span>
+                    <input value={editUser.linkDraft ?? bareHandle(editUser._raw?.handle)}
+                      onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, linkDraft: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30) })) }}
+                      className="flex-1 min-w-0 px-1 py-2.5 text-sm outline-none bg-transparent" />
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">Lowercase letters and numbers. The old link stops working.</p>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official First Name (private)</label>
+                <input value={editUser.firstName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, firstName: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official Middle Name (optional)</label>
+                <input value={editUser.middleName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, middleName: stripInjection(e.target.value) })) }}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Official Last Name (private)</label>
+                <input value={editUser.lastName || ''} onChange={e => { setEditUserError(''); setEditUser(u => ({ ...u, lastName: stripInjection(e.target.value) })) }}
                   className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400" />
               </div>
               <div>
@@ -3618,8 +3664,9 @@ export default function AdminPanel() {
               <textarea rows={2} placeholder="Optional note visible only to admin team…"
                 className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 resize-none" />
             </div>
+            {editUserError && <p className="text-xs font-semibold text-red-600">{editUserError}</p>}
             <div className="flex gap-3 pt-2">
-              <button onClick={() => setEditUser(null)} className="flex-1 py-2.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+              <button onClick={() => { setEditUser(null); setEditUserError('') }} className="flex-1 py-2.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
               <button onClick={handleSaveUser}
                 className="flex-1 py-2.5 rounded-lg text-sm font-bold text-white flex items-center justify-center gap-2"
                 style={{ backgroundColor: "#4f46e5" }}>

@@ -1,0 +1,44 @@
+/* Admin / Manager / Staff panels on phones (< 768px).
+   The panels are laid out with inline styles built for a desktop screen; these rules, scoped to .adm-root,
+   reflow them on narrow screens without changing the desktop layout. */
+@media (max-width: 767px) {
+  /* Multi-column grids: stat tiles (repeat(N, …)) become 2 columns, panel layouts become 1 column. */
+  .adm-root [style*="grid-template-columns: repeat("] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .adm-root [style*="grid-template-columns"]:not([style*="grid-template-columns: repeat("]) { grid-template-columns: minmax(0, 1fr) !important; }
+  .adm-root .grid-cols-3, .adm-root .grid-cols-4, .adm-root .grid-cols-5, .adm-root .md\:grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .adm-root .grid-cols-12 { grid-template-columns: minmax(0, 1fr) !important; }
+  .adm-root .grid-cols-12 > * { grid-column: auto !important; }
+  .adm-root [style*="grid-column: span"] { grid-column: auto !important; }
+
+  /* Wide tables scroll sideways inside their card instead of squashing or widening the page. */
+  .adm-root div:has(> table) { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+  .adm-root table { min-width: 640px; }
+
+  /* Title rows (title on the left, buttons on the right) wrap instead of overflowing. */
+  .adm-root .flex.items-center.justify-between,
+  .adm-root .flex.items-start.justify-between { flex-wrap: wrap; row-gap: 8px; }
+
+  /* Pop-ups fit the screen and scroll. */
+  .adm-root .fixed.inset-0 > div { max-height: calc(100dvh - 24px); overflow-y: auto; }
+
+  /* 16px text in fields stops iPhones zooming in when a field is tapped. */
+  .adm-root input:not([type="checkbox"]):not([type="radio"]), .adm-root select, .adm-root textarea { font-size: 16px !important; }
+
+  /* Manager / Staff portals: the sidebar becomes a scrolling tab row above the page. */
+  .adm-shell { flex-direction: column; }
+  .adm-side { width: 100% !important; min-height: 0 !important; }
+  .adm-side-head, .adm-side-foot { display: none !important; }
+  .adm-nav { display: flex; gap: 4px; overflow-x: auto; padding: 8px !important; scrollbar-width: none; }
+  .adm-nav > * + * { margin-top: 0 !important; }
+  .adm-nav > button { width: auto !important; flex-shrink: 0; white-space: nowrap; }
+  .adm-nav > button > span.flex-1 { flex: none; }
+  .adm-header { padding: 12px !important; }
+  .adm-header h1 { font-size: 16px; }
+  .adm-pad { padding: 12px !important; }
+}
+
+/* Content editor (CmsEditor): page list, fields and preview stack vertically on phones. */
+@media (max-width: 767px) {
+  .adm-root .adm-cms-cols { flex-direction: column; overflow: visible !important; }
+  .adm-root .adm-cms-cols > aside, .adm-root .adm-cms-cols > main { width: 100% !important; overflow: visible !important; border-left: 0 !important; border-right: 0 !important; }
+}

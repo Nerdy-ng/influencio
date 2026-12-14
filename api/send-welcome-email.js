@@ -1,3 +1,4 @@
+import { getSupabaseUser, escapeHtml } from './_lib/emailGuards.js'
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const FROM = 'Brandior <support@brandior.africa>'
 
@@ -129,11 +130,17 @@ function brandWelcomeEmail(firstName) {
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  try {
-    const { email, name, role } = req.body
-    if (!email || !role) return res.status(400).json({ error: 'email and role required' })
+  // Signed-in user only, and only to their OWN email (2026-12-10): it used to send to any address with any name.
+  // Address, name and role come from the account, never from the request body.
+  const user = await getSupabaseUser(req.headers?.authorization)
+  if (!user) return res.status(401).json({ error: 'Unauthorized' })
 
-    const firstName = name?.split(' ')[0] || 'there'
+  try {
+    const meta = user.user_metadata || {}
+    const email = user.email
+    const role = String(meta.role || req.body?.role || '').toLowerCase()
+    const rawFirst = String(meta.full_name || meta.name || '').trim().split(/\s+/)[0] || ''
+    const firstName = escapeHtml(rawFirst.replace(/[^\p{L}\p{M}'-]/gu, '').slice(0, 40)) || 'there'
     const isTalent = role === 'talent'
 
     const html = isTalent ? talentWelcomeEmail(firstName) : brandWelcomeEmail(firstName)

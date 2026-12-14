@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ChevronLeft, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { attachBrandCompanyNames } from '../lib/brandNames'
 import Navbar from '../components/Navbar'
 
 const purple     = '#7c3aed'
@@ -80,9 +81,10 @@ export default function CampaignDetailPage() {
       if (job.brand_id) {
         const { data: brandProfile } = await supabase
           .from('profiles')
-          .select('company_name, full_name')
+          .select('id, full_name')
           .eq('id', job.brand_id)
           .maybeSingle()
+        if (brandProfile) await attachBrandCompanyNames([brandProfile])   // company name only once paid
         brandName = brandProfile?.company_name || brandProfile?.full_name || 'Brand'
       }
 

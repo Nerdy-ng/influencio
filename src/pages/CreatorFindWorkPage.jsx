@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X, Users, Calendar, CheckCircle, Heart, ChevronDown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { attachBrandCompanyNames } from '../lib/brandNames'
 import { useSavedJobs } from '../hooks/useSavedJobs'
 
 const purple     = '#7c3aed'
@@ -146,8 +147,9 @@ export default function CreatorFindWorkPage() {
         if (ids.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, company_name, full_name')
+            .select('id, full_name')
             .in('id', ids)
+          await attachBrandCompanyNames(brands || [])   // company name only once paid
           brandMap = Object.fromEntries(
             (brands || []).map(b => [b.id, b.company_name || b.full_name || 'Brand'])
           )

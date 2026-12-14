@@ -9,6 +9,7 @@ import { resolveWorkspaceDestination } from './lib/workspace'
 import AppFooter from './components/AppFooter'
 import CreatorBottomNav from './components/CreatorBottomNav'
 import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
+import CreatorDetailsGate from './components/creator/CreatorDetailsGate'
 import { getMyRoutingProfile } from './lib/profile'
 
 // Wraps React.lazy so that a stale-chunk 404 (after a Vercel redeploy) silently
@@ -408,7 +409,7 @@ export default function App() {
             : <CrossDomainRedirect to={`${APP_URL}/workspace-select`} />} />
         <Route path="/dashboard"
           element={IS_APP
-            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /><CreatorBottomNav /><SafetyTipNotifier /></AppShell></PrivateRoute>
+            ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator"><AppShell><TalentDashboard /><CreatorBottomNav /><SafetyTipNotifier /><CreatorDetailsGate /></AppShell></PrivateRoute>
             : <CrossDomainRedirect to={`${APP_URL}/dashboard`} />} />
         <Route path="/brand-dashboard"
           element={IS_APP
@@ -419,7 +420,7 @@ export default function App() {
           path="/creator"
           element={IS_APP
             ? <PrivateRoute isRecoverySession={isRecoverySession} requiredWorkspace="creator">
-                <><Navbar /><Outlet /><AppFooter /><CreatorBottomNav /><SafetyTipNotifier /></>
+                <><Navbar /><Outlet /><AppFooter /><CreatorBottomNav /><SafetyTipNotifier /><CreatorDetailsGate /></>
               </PrivateRoute>
             : <Outlet />}
         >

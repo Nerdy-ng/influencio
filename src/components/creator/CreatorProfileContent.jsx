@@ -8,6 +8,7 @@ import {
   Tag, MapPin, Globe, ExternalLink,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { displayLocation } from '../../lib/creatorFilterLogic'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const pink = '#F72585'
@@ -253,7 +254,6 @@ export default function CreatorProfileContent() {
           <div className="mb-4">
             <div className="flex items-center gap-2 flex-wrap mb-1">
               <h2 className="text-xl font-black text-brand-dark">{profile.nickname || <span className="text-brand-dark/25 font-normal italic text-base">No name set</span>}</h2>
-              {profile.handle && <span className="text-sm text-brand-dark/40">{profile.handle}</span>}
               <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1"
                 style={{
                   backgroundColor: profile.availableForHire ? '#22c55e18' : 'rgba(15,0,32,0.4)12',
@@ -275,7 +275,7 @@ export default function CreatorProfileContent() {
               {profile.niches.length > 0 && profile.niches.map(n => (
                 <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>
               ))}
-              {profile.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{profile.location}</span>}
+              {displayLocation(profile.location) && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{displayLocation(profile.location)}</span>}
               {safeUrl(profile.website) && (
                 <a href={safeUrl(profile.website)} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline" style={{ color: purple }}>
                   <Globe className="w-3 h-3" />{profile.website.replace(/^https?:\/\//, '')}

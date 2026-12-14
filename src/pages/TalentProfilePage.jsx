@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { getCreatorTier, tierAtLeast } from '../lib/creatorTiers'
+import { displayLocation } from '../lib/creatorFilterLogic'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { supabase } from '../lib/supabase'
+import { useBrandFeeQuote, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE } from '../lib/fees'
 import { normalizePortfolio } from '../lib/portfolioItem'
 import { cleanHandle } from '../utils/creatorPath'
 import { getYouTubeId, youTubeThumb } from '../utils/youtube'
@@ -14,6 +16,7 @@ import {
   BadgeCheck, ThumbsUp, MessageSquare, TrendingUp,
   Send, X, ChevronDown,
 } from 'lucide-react'
+import VerificationTick from '../components/VerificationTick'
 import { useFavorites } from '../hooks/useFavorites'
 import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
@@ -145,6 +148,19 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
   // Lets the profile header decide where "Collab" goes (rate card vs. custom offer).
   useEffect(() => { onStatus?.(status) }, [status, onStatus])
 
+  // Price and fee quote are computed BEFORE the early return below: a hook (useBrandFeeQuote) after a conditional
+  // return changes the hook count between the loading and ready renders (React error #310).
+  const isInfluencer = selectedType === 'influencer'
+  const durationItem = durationOptions.find(d => d.id === selectedDuration) || durationOptions[0]
+  const addonItems = addonOptions.filter(a => activeAddons.includes(a.id))
+  const prodCost = Number(durationItem?.price) || 0
+  const postingCost = isInfluencer
+    ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
+    : 0
+  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)   // the creator's price
+  // What this brand pays: price + service fee (Brandior fee), quoted by the server (admin-configured rate).
+  const { quote } = useBrandFeeQuote(status === 'ready' && !isPreview ? total : 0)
+
   if (status !== 'ready') {
     return (
       <div id="rate-card" className="bg-white rounded-2xl border border-brand-lav shadow-sm overflow-hidden">
@@ -164,14 +180,7 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
     )
   }
 
-  const isInfluencer = selectedType === 'influencer'
-  const durationItem = durationOptions.find(d => d.id === selectedDuration) || durationOptions[0]
-  const addonItems = addonOptions.filter(a => activeAddons.includes(a.id))
-  const prodCost = durationItem.price
-  const postingCost = isInfluencer
-    ? platformOptions.filter(p => selectedPlatforms.includes(p.id)).reduce((s, p) => s + p.fee, 0)
-    : 0
-  const total = prodCost + postingCost + addonItems.reduce((s, a) => s + a.price, 0)
+  const payTotal = quote?.total ?? total
 
   function togglePlatform(id) {
     setSelectedPlatforms(prev =>
@@ -195,7 +204,8 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
         : []),
       ...addonItems.map(a => ({ label: a.label, amount: a.price })),
     ]
-    navigate('/collab/brief', {
+    // Collab → payment → brief: pay first (Review & Pay), then complete the brief for the paid request.
+    navigate('/collab/review', {
       state: {
         creator: talent,
         creatorId,
@@ -339,10 +349,23 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
               <span className="font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(a.price)}</span>
             </div>
           ))}
+          {quote ? (
+            <div className="flex justify-between text-xs" style={{ color: 'rgba(15,0,32,0.4)' }}>
+              <span>{SERVICE_FEE_LABEL} ({quote.rateLabel})</span>
+              <span className="font-semibold" style={{ color: 'rgba(15,0,32,0.6)' }}>+{formatNGN(quote.brandFee)}</span>
+            </div>
+          ) : !isPreview && (
+            <p className="text-[11px]" style={{ color: 'rgba(15,0,32,0.4)' }}>Calculating service fee…</p>
+          )}
           <div className="border-t border-purple-100 pt-2 flex justify-between items-center">
             <span className="text-sm font-extrabold" style={{ color: '#0F0020' }}>Total</span>
-            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{formatNGN(total)}</span>
+            <span className="text-lg font-extrabold" style={{ color: darkPurple }}>{formatNGN(payTotal)}</span>
           </div>
+          {quote && (
+            <p className="text-[11px] leading-snug" style={{ color: 'rgba(15,0,32,0.45)' }}>
+              Includes {formatNGN(quote.brandFee)} service fee. {SERVICE_FEE_NOTE}
+            </p>
+          )}
         </div>
 
         {!isPreview && (
@@ -351,7 +374,7 @@ function RateCardOrder({ talent, isPreview, navigate, onStatus }) {
             className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm text-white transition-opacity hover:opacity-90"
             style={{ backgroundColor: darkPurple }}
           >
-            Book · {formatNGN(total)}
+            Collab · {formatNGN(payTotal)}
           </button>
         )}
       </div>
@@ -868,7 +891,7 @@ export default function TalentProfilePage() {
         // Public columns only (security Phase 1) — exactly what the page renders below.
         const query = supabase.from('profiles').select(
           'id, full_name, handle, location, bio, avatar_url, niches, tier, avg_rating, '
-          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio')
+          + 'total_followers, avg_engagement, completed_campaigns, available_for_hire, portfolio, verified_tick')
         // Stored handles aren't normalised (some have a leading "@" or a trailing space, which
         // browsers drop from links), so match the common variants of a handle link.
         const h = String(profileId).trim().replace(/^@/, '')
@@ -899,6 +922,8 @@ export default function TalentProfilePage() {
           totalFollowers: p.total_followers,
           avgEngagement: p.avg_engagement,
           completedCampaigns: p.completed_campaigns,
+          // Verification tick (separate from the badge): IdentifyOrg + BVN or NIN (public verified_tick).
+          identifyorgVerified: !!p.verified_tick,
           availableForHire: p.available_for_hire,
           // Social accounts (profiles.socials) are intentionally NOT shown here: brands must contact
           // creators through Brandior. Admins see them in the Admin Panel (UserDetailModal).
@@ -950,7 +975,7 @@ export default function TalentProfilePage() {
     <div className="min-h-screen bg-white">
       <Helmet>
         <title>{talent.name} — {creatorNiches} Creator | Brandior</title>
-        <meta name="description" content={`Hire ${talent.name}, a ${creatorNiches} creator on Brandior. Based in ${talent.location || 'Africa'}.`} />
+        <meta name="description" content={`Hire ${talent.name}, a ${creatorNiches} creator on Brandior. Based in ${displayLocation(talent.location) || 'Nigeria'}.`} />
         <meta property="og:title" content={`${talent.name} | Brandior Creator`} />
         <meta property="og:description" content={`Hire ${talent.name} for your next campaign. ${creatorNiches} creator on Brandior.`} />
         <meta property="og:url" content={`https://brandior.africa/creators/${creatorHandle}`} />
@@ -1051,6 +1076,7 @@ export default function TalentProfilePage() {
             {/* Name + badges */}
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h1 className="text-xl font-extrabold" style={{ color: '#0F0020' }}>{c.name}</h1>
+              <VerificationTick verified={c.identifyorgVerified} size={18} />
               <VerifiedBadge tier={c.tier} campaigns={c.completedCampaigns} />
               <TierBadge tier={c.tier} size="sm" />
               {c.availableForHire
@@ -1059,11 +1085,9 @@ export default function TalentProfilePage() {
               }
             </div>
 
-            <p className="text-sm mb-1" style={{ color: 'rgba(15,0,32,0.4)' }}>@{c.handle}</p>
-
             <div className="flex items-center gap-1 text-sm mb-3" style={{ color: 'rgba(15,0,32,0.4)' }}>
               <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>{c.location}</span>
+              <span>{displayLocation(c.location)}</span>
             </div>
 
             <LiveRating talentId={c._id || c.id} fallbackRating={c.avgRating} />

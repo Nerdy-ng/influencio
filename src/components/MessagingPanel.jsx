@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
+import { attachBrandCompanyNames } from '../lib/brandNames'
+import { useChatFileUrl } from '../lib/chatFiles'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -136,6 +138,8 @@ function ConvItem({ conv, active, userType, onClick, isFav, isHidden, onToggleFa
 // ── Message bubble ────────────────────────────────────────────────────────────
 function MessageBubble({ msg, isMine }) {
   const isFile  = msg.type === 'file'
+  // Chat attachments are private: show them through a short-lived signed link.
+  const fileHref = useChatFileUrl(isFile ? msg.fileUrl : null)
   const isImage = isFile && msg.fileUrl && /\.(jpg|jpeg|png|webp|gif)$/i.test(msg.fileName || '')
 
   return (
@@ -143,13 +147,13 @@ function MessageBubble({ msg, isMine }) {
       <div className="max-w-[72%]">
         {isFile ? (
           isImage ? (
-            <a href={msg.fileUrl} target="_blank" rel="noreferrer">
-              <img src={msg.fileUrl} alt={msg.fileName}
+            <a href={fileHref || undefined} target="_blank" rel="noreferrer">
+              <img src={fileHref || undefined} alt={msg.fileName}
                 className="rounded-2xl max-w-[240px] max-h-[240px] object-cover cursor-pointer"
                 style={{ borderBottomRightRadius: isMine ? 4 : 16, borderBottomLeftRadius: isMine ? 16 : 4 }} />
             </a>
           ) : (
-            <a href={msg.fileUrl} target="_blank" rel="noreferrer"
+            <a href={fileHref || undefined} target="_blank" rel="noreferrer"
               className="flex items-center gap-3 px-4 py-3 rounded-2xl no-underline"
               style={{
                 backgroundColor: isMine ? darkPurple : 'rgba(124,58,237,0.06)',
@@ -412,20 +416,21 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
       .not('last_message', 'is', null)
       .order('last_message_at', { ascending: false })
     if (!error && data) {
-      // For creator-side views: resolve brand owner name from profiles so creators
-      // see the brand owner's full_name rather than the denormalized company_name.
+      // For creator-side views: show the brand owner's name (profiles.full_name); the company name only once the
+      // brand has paid this creator (lib/brandNames). Never the denormalized conversations.brand_name.
       if (userType !== 'brand') {
         const brandIds = [...new Set(data.map(c => c.brand_id).filter(Boolean))]
         if (brandIds.length > 0) {
           const { data: brandProfiles } = await supabase
             .from('profiles')
-            .select('id, full_name, company_name')
+            .select('id, full_name')
             .in('id', brandIds)
           if (brandProfiles) {
+            await attachBrandCompanyNames(brandProfiles)
             const ownerNameMap = Object.fromEntries(
-              brandProfiles.map(p => [p.id, p.full_name || p.company_name || null])
+              brandProfiles.map(p => [p.id, p.company_name || p.full_name || null])
             )
-            setConversations(data.map(c => mapConv({ ...c, brand_name: ownerNameMap[c.brand_id] ?? c.brand_name })))
+            setConversations(data.map(c => mapConv({ ...c, brand_name: ownerNameMap[c.brand_id] ?? 'Brand' })))
             return
           }
         }
