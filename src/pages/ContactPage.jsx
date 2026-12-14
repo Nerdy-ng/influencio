@@ -79,8 +79,8 @@ export default function ContactPage() {
               <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: '#ede9fe' }}>
                 <MapPin className="w-5 h-5" style={{ color: '#7c3aed' }} />
               </div>
-              <h3 className="font-bold text-sm mb-1" style={{ color: '#0F0020' }}>Our office</h3>
-              <p className="text-gray-500 text-sm leading-relaxed">4, Bashorun Estate,<br />Kolapo Ishola GRA,<br />Ibadan.</p>
+              <h3 className="font-bold text-sm mb-1" style={{ color: '#0F0020' }}>Location</h3>
+              <p className="text-gray-500 text-sm leading-relaxed">Nigeria</p>
             </div>
 
             <div className="rounded-2xl p-6" style={{ background: '#f8f5ff', border: '1px solid #e9d5ff' }}>

@@ -78,8 +78,7 @@ export default function Footer() {
               support@brandior.africa
             </a>
             <p className="text-white/25 text-xs leading-relaxed mb-5">
-              4, Bashorun Estate, Kolapo Ishola GRA,<br />
-              Akobo, Ibadan, Nigeria
+              Nigeria
             </p>
             <div className="flex items-center gap-3">
               {socials.map(({ Icon, label }) => (
