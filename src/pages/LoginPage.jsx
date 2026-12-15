@@ -7,6 +7,7 @@ import { resolveWorkspaceDestination } from '../lib/workspace'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 import { getSetting } from '../lib/siteSettings'
 import { getMyRoutingProfile } from '../lib/profile'
+import { ACCOUNT_UNAVAILABLE_MESSAGE, isAccountBlockedError, takeAccountBlocked } from '../lib/accountStatus'
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || ''
 
@@ -356,7 +357,8 @@ export default function LoginPage() {
   const [showCodes, setShowCodes] = useState(false)
   const [form, setForm] = useState({ identifier: '', password: '' })
   const [errors, setErrors] = useState({})
-  const [authError, setAuthError] = useState('')
+  // A blocked account coming back from Google sign-in (flag set in App.jsx before the redirect to /login).
+  const [authError, setAuthError] = useState(() => (takeAccountBlocked() ? ACCOUNT_UNAVAILABLE_MESSAGE : ''))
   const [captchaToken, setCaptchaToken] = useState('')
   const turnstileRef = useRef(null)
   const turnstileWidgetId = useRef(null)
@@ -445,7 +447,10 @@ export default function LoginPage() {
     if (error) {
       setLoading(false)
       resetCaptcha()
-      if (error.message?.toLowerCase().includes('captcha')) {
+      if (isAccountBlockedError(error)) {
+        // Suspended, banned or deleted from the admin panel (admin-user-suspend blocks sign-in).
+        setAuthError(ACCOUNT_UNAVAILABLE_MESSAGE)
+      } else if (error.message?.toLowerCase().includes('captcha')) {
         setAuthError('Security check failed. Please try again.')
       } else if (error.message?.toLowerCase().includes('email not confirmed') || error.message?.toLowerCase().includes('not confirmed')) {
         setAuthError('__unconfirmed__')

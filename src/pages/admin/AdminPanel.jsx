@@ -69,6 +69,8 @@ import { getAllSettings, saveAllSettings, loadSettingsFromDB, getSetting, setSet
 import { THEME_VARS, loadThemeFromDB, saveThemeToDB, resetThemeToDB, getThemeDefaults } from "../../lib/themeSettings";
 import { supabase } from "../../lib/supabase";
 import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { useAdminWriteFailures } from "../../lib/useAdminWriteFailures";
+import { setAccountStatus as callSetAccountStatus, ACTION_FOR_STATUS } from "../../lib/accountStatus";
 
 // ─── HELPER COMPONENTS ────────────────────────────────────────────────────────
 
@@ -1150,7 +1152,9 @@ export default function AdminPanel() {
   // Persist users to localStorage whenever they change
   useEffect(() => { localStorage.setItem('brandior_admin_users', JSON.stringify(users)) }, [users])
 
+  const suppressSuccess = useAdminWriteFailures(setToast);
   const showToast = (message, type = "success") => {
+    if (suppressSuccess(type)) return; // a write just failed; don't cover its error with "success"
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
@@ -1182,8 +1186,7 @@ export default function AdminPanel() {
         await adminUpdateProfile(item.targetId, { verified: true })
         setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, verified: true } : u))
       } else if (item.type === 'Suspend User' && item.targetId) {
-        await adminUpdateProfile(item.targetId, { status: 'suspended' })
-        setUsers(prev => prev.map(u => u.id === item.targetId ? { ...u, status: 'suspended' } : u))
+        if (!(await setAccountStatus(item.targetId, 'suspend'))) return
       } else if (item.type === 'Process Refund') {
         showToast(`Refund initiated for ${item.target}.`, 'info')
       }
@@ -1201,22 +1204,31 @@ export default function AdminPanel() {
       title: "Ban User",
       message: "Are you sure you want to permanently ban this user? This action cannot be undone.",
       onConfirm: async () => {
-        setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "banned" } : u));
-        await adminUpdateProfile(userId, { status: 'banned' })
-        auditLog('ban_user', 'user', userId, target?.name);
+        const ok = await setAccountStatus(userId, 'ban');
         setConfirmModal(null);
-        showToast("User has been banned.");
+        if (!ok) return;
+        showToast(`${target?.name || "User"} has been banned and can no longer sign in.`);
       },
     });
   };
 
+  // Account status (suspend / unsuspend / ban / delete) changes only through admin-user-suspend, which also
+  // blocks or restores sign-in and writes the audit row. The list only changes once the server confirms.
+  const setAccountStatus = async (userId, action) => {
+    const res = await callSetAccountStatus(supabase, getAdminToken(), userId, action);
+    if (!res.ok) {
+      showToast(`Could not update account: ${res.message}`, "error");
+      return false;
+    }
+    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: res.status, _raw: u._raw ? { ...u._raw, status: res.status } : u._raw } : u));
+    return true;
+  };
+
   const handleSuspendUser = async (userId) => {
     const user = users.find(u => u.id === userId)
-    const newStatus = user?.status === "suspended" ? "active" : "suspended"
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: newStatus } : u));
-    await adminUpdateProfile(userId, { status: newStatus })
-    auditLog(newStatus === 'suspended' ? 'suspend_user' : 'unsuspend_user', 'user', userId, user?.name);
-    showToast("User status updated.");
+    const action = user?.status === "suspended" ? "unsuspend" : "suspend"
+    if (!(await setAccountStatus(userId, action))) return;
+    showToast(action === 'suspend' ? `${user?.name || "User"} suspended and can no longer sign in.` : `${user?.name || "User"} unsuspended.`);
   };
 
   const handleVerifyUser = async (userId) => {
@@ -1265,17 +1277,28 @@ export default function AdminPanel() {
     }
     const location = editUser.location === '—' ? '' : String(editUser.location || '').trim();
     if (location !== String(raw.location || '').trim()) fields.location = location;
-    if (editUser.status !== (raw.status || 'active')) fields.status = editUser.status;
+    // Account status is saved through admin-user-suspend (it also blocks or restores sign-in), never as a field.
+    const statusAction = editUser.status !== (raw.status || 'active') ? ACTION_FOR_STATUS[editUser.status] : null;
     if (!!editUser.verified !== !!raw.verified) fields.verified = editUser.verified;
-    if (Object.keys(fields).length === 0) { setEditUser(null); setEditUserError(''); return; }
+    if (Object.keys(fields).length === 0 && !statusAction) { setEditUser(null); setEditUserError(''); return; }
 
-    const { error } = await adminUpdateProfile(editUser.id, fields);
-    if (error) {
-      setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
-        ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
-      return;
+    if (Object.keys(fields).length > 0) {
+      const { error } = await adminUpdateProfile(editUser.id, fields);
+      if (error) {
+        setEditUserError(error.code === '23505' || /duplicate|unique/i.test(String(error.message || ''))
+          ? 'That profile link is already taken.' : 'Could not save: ' + (error.message || 'unknown error'));
+        return;
+      }
     }
-    const newRaw = { ...raw, ...fields };
+    let savedStatus = raw.status || 'active';
+    if (statusAction) {
+      const res = await callSetAccountStatus(supabase, getAdminToken(), editUser.id, statusAction);
+      if (!res.ok) {
+        setEditUserError((Object.keys(fields).length > 0 ? 'Profile saved, but the account status was not changed: ' : 'Could not change the account status: ') + res.message);
+        if (Object.keys(fields).length === 0) return;
+      } else savedStatus = res.status;
+    }
+    const newRaw = { ...raw, ...fields, status: savedStatus };
     setUsers(prev => prev.map(u => u.id === editUser.id ? {
       ...u, _raw: newRaw,
       name: newRaw.full_name || u.name, handle: newRaw.handle || '',
@@ -1291,12 +1314,12 @@ export default function AdminPanel() {
     const target = users.find(u => u.id === userId);
     setConfirmModal({
       title: "Delete Account",
-      message: `Permanently delete ${target?.name}'s account? This sets their profile to deleted and cannot be undone.`,
+      message: `Delete ${target?.name}'s account? They will no longer be able to sign in. Their records are kept.`,
       onConfirm: async () => {
-        await adminUpdateProfile(userId, { status: 'deleted' });
-        setUsers(prev => prev.filter(u => u.id !== userId));
-        auditLog('delete_user', 'user', userId, target?.name);
+        const ok = await setAccountStatus(userId, 'delete');
         setConfirmModal(null);
+        if (!ok) return;
+        setUsers(prev => prev.filter(u => u.id !== userId));
         setViewUser(null);
         showToast("Account deleted.");
       },

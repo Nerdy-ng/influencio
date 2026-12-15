@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { adminDb } from './adminDb'
 
 // CSS variable name → { db key, display label, default value, description }
 export const THEME_VARS = {
@@ -58,7 +59,8 @@ export async function saveThemeToDB(colors) {
     updated_at: new Date().toISOString(),
   }))
 
-  const { error } = await supabase.from('site_settings').upsert(rows)
+  // site_settings has no client write policy (dropped in 20261105200000); admin writes go through admin-db.
+  const { error } = await adminDb.from('site_settings').upsert(rows, { onConflict: 'key' })
   if (error) throw error
 
   applyTheme(colors)

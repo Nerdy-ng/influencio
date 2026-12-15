@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
-import { adminDb, adminUpdateProfile } from "../../lib/adminDb";
+import { adminDb } from "../../lib/adminDb";
+import { getAdminToken } from "../../lib/adminAuth";
+import { setAccountStatus } from "../../lib/accountStatus";
 import { Shield, RotateCcw, Search, AlertTriangle, Ban, Eye } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
@@ -99,9 +101,10 @@ export default function TrustSafetyPanel({ showToast, auditLog }) {
 
   async function banUser(userId, name) {
     setBusy(userId);
-    adminUpdateProfile(userId, { status: "banned" });
-    auditLog?.("ban_user", "profile", userId, name);
-    showToast(`${name} banned`);
+    // admin-user-suspend blocks sign-in and writes the audit row.
+    const res = await setAccountStatus(supabase, getAdminToken(), userId, "ban");
+    if (res.ok) showToast(`${name} banned and can no longer sign in`);
+    else showToast(`Could not ban ${name}: ${res.message}`, "error");
     load();
     setBusy(null);
   }
