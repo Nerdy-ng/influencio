@@ -29,7 +29,7 @@ import { getTalentAnalytics } from '../lib/analytics'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart as RechartsPieChart, Pie, Cell } from 'recharts'
 import OnboardingTour from '../components/OnboardingTour'
 import OnboardingChecklist from '../components/OnboardingChecklist'
-import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, PHYLLO_PLATFORMS } from '../lib/phyllo'
+import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, fetchPhylloAccountData, PHYLLO_PLATFORMS } from '../lib/phyllo'
 import { toSocialList, filledSocialCount } from '../lib/socials'
 import { creatorPath } from '../utils/creatorPath'
 import { safeUrl } from '../utils/sanitize'
@@ -2861,8 +2861,7 @@ export default function TalentDashboard() {
         platformId,
         onConnected: async ({ accountId }) => {
           // Fetch real data from Phyllo after connection
-          const res = await fetch(`/api/phyllo-account-data?user_id=${phylloUserId}&account_id=${accountId}`)
-          const data = await res.json()
+          const data = await fetchPhylloAccountData(phylloUserId, accountId)
           const followers = data.followers
             ? data.followers >= 1000000
               ? (data.followers / 1000000).toFixed(1) + 'M'

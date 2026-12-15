@@ -1,25 +1,26 @@
-const RESEND_API_KEY = process.env.RESEND_API_KEY
+import { findWaitlistRow, normalizeEmail, safeFirstName, escapeHtml, WELCOME_WINDOW_MS } from './_lib/waitlistGuards.js'
+
 const FROM = 'Brandior <support@brandior.africa>'
 const ADMIN_EMAIL = 'nerd.owl.integrated@gmail.com'
 const AUDIENCE_CREATORS = '44dedbc3-8ded-4ca8-a079-0e48b8e7566f'
 const AUDIENCE_BRANDS    = '933656fe-8f8c-47dc-97a9-7fd5e53a6f37'
 
-async function addToAudience(audienceId, email, firstName) {
-  await fetch(`https://api.resend.com/audiences/${audienceId}/contacts`, {
+async function addToAudience(ctx, audienceId, email, firstName) {
+  await ctx.fetchImpl(`https://api.resend.com/audiences/${audienceId}/contacts`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${RESEND_API_KEY}`,
+      'Authorization': `Bearer ${ctx.key}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ email, first_name: firstName, unsubscribed: false }),
   })
 }
 
-async function sendEmail(to, subject, html) {
-  const res = await fetch('https://api.resend.com/emails', {
+async function sendEmail(ctx, to, subject, html) {
+  const res = await ctx.fetchImpl('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${RESEND_API_KEY}`,
+      'Authorization': `Bearer ${ctx.key}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ from: FROM, to: [to], subject, html }),
@@ -273,36 +274,52 @@ function brandWaitlistEmail(firstName) {
   `)
 }
 
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Headers', 'content-type')
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-  if (req.method === 'OPTIONS') return res.status(200).end()
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+// Welcome email for a waitlist sign-up. It goes only to an address that joined the waitlist in the last
+// 15 minutes, and the name, role and industry come from the stored sign-up, not from the request.
+export function createHandler({ fetchImpl = fetch, env = process.env } = {}) {
+  return async function handler(req, res) {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Headers', 'content-type')
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+    if (req.method === 'OPTIONS') return res.status(200).end()
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  try {
-    const { email, name, role, industry } = req.body
-    const firstName = name?.split(' ')[0] || 'there'
-    const isCreator = role === 'creator'
+    const email = normalizeEmail(req.body?.email)
+    if (!email) return res.status(400).json({ error: 'Invalid request' })
+    if (!env.RESEND_API_KEY) return res.status(503).json({ error: 'Email unavailable' })
 
-    const subscriberHtml = isCreator
-      ? creatorWaitlistEmail(firstName)
-      : brandWaitlistEmail(firstName)
+    const found = await findWaitlistRow(email, { fetchImpl, env })
+    if (!found.ok) return res.status(503).json({ error: 'Email unavailable' })
+    const signedUp = Date.parse(found.row?.created_at ?? '')
+    if (!found.row || !(Date.now() - signedUp <= WELCOME_WINDOW_MS)) {
+      return res.status(404).json({ error: 'No recent sign-up for this address' })
+    }
 
-    const subject = `Welcome to Brandior, ${firstName}!`
+    try {
+      const ctx = { fetchImpl, key: env.RESEND_API_KEY }
+      const { name, role, industry } = found.row
+      const firstName = safeFirstName(name)
+      const isCreator = role === 'creator'
+      const displayName = escapeHtml(String(name ?? '').slice(0, 80))
 
-    const adminHtml = `
+      const subscriberHtml = isCreator
+        ? creatorWaitlistEmail(firstName)
+        : brandWaitlistEmail(firstName)
+
+      const subject = `Welcome to Brandior, ${firstName}!`
+
+      const adminHtml = `
 <div style="font-family:Arial,sans-serif;background:#0d0020;padding:32px;color:#fff;border-radius:12px;max-width:480px;">
   <p style="color:${isCreator ? '#FF6B9D' : '#c084fc'};font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 12px;">
     New ${isCreator ? 'Talent / Creator' : 'Brand'} on Waitlist
   </p>
-  <h2 style="margin:0 0 20px;font-size:22px;">${name}</h2>
+  <h2 style="margin:0 0 20px;font-size:22px;">${displayName}</h2>
   <table cellpadding="0" cellspacing="0">
-    <tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;width:90px;">Email</td><td style="color:#fff;font-size:13px;padding:4px 0;">${email}</td></tr>
+    <tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;width:90px;">Email</td><td style="color:#fff;font-size:13px;padding:4px 0;">${escapeHtml(email)}</td></tr>
     <tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;">Role</td>
       <td style="color:${isCreator ? '#FF6B9D' : '#c084fc'};font-size:13px;font-weight:700;padding:4px 0;">${isCreator ? 'Talent / Creator' : 'Brand / Business'}</td></tr>
-    ${industry ? `<tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;">Industry</td><td style="color:#fff;font-size:13px;padding:4px 0;">${industry}</td></tr>` : ''}
-    <tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;">Signed up</td><td style="color:#fff;font-size:13px;padding:4px 0;">${new Date().toUTCString()}</td></tr>
+    ${industry ? `<tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;">Industry</td><td style="color:#fff;font-size:13px;padding:4px 0;">${escapeHtml(String(industry).slice(0, 80))}</td></tr>` : ''}
+    <tr><td style="color:rgba(255,255,255,0.45);font-size:13px;padding:4px 0;">Signed up</td><td style="color:#fff;font-size:13px;padding:4px 0;">${new Date(signedUp).toUTCString()}</td></tr>
   </table>
   <div style="margin-top:24px;">
     <a href="https://supabase.com/dashboard/project/ruepnwhgehcwfeekkpjb/editor"
@@ -310,16 +327,19 @@ export default async function handler(req, res) {
   </div>
 </div>`
 
-    const audienceId = isCreator ? AUDIENCE_CREATORS : AUDIENCE_BRANDS
+      const audienceId = isCreator ? AUDIENCE_CREATORS : AUDIENCE_BRANDS
 
-    const [subscriberResult] = await Promise.all([
-      sendEmail(email, subject, subscriberHtml),
-      sendEmail(ADMIN_EMAIL, `🔔 New ${isCreator ? 'Talent' : 'Brand'} — ${name}`, adminHtml).catch(() => {}),
-      addToAudience(audienceId, email, firstName).catch(() => {}),
-    ])
+      const [subscriberResult] = await Promise.all([
+        sendEmail(ctx, email, subject, subscriberHtml),
+        sendEmail(ctx, ADMIN_EMAIL, `🔔 New ${isCreator ? 'Talent' : 'Brand'} — ${String(name ?? '').slice(0, 80)}`, adminHtml).catch(() => {}),
+        addToAudience(ctx, audienceId, email, firstName).catch(() => {}),
+      ])
 
-    return res.status(200).json(subscriberResult)
-  } catch (err) {
-    return res.status(500).json({ error: err.message })
+      return res.status(200).json({ ok: true, id: subscriberResult?.id ?? null })
+    } catch {
+      return res.status(500).json({ error: 'Email failed' })
+    }
   }
 }
+
+export default createHandler()

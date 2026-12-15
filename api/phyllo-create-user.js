@@ -1,43 +1,38 @@
-const PHYLLO_BASE_URL = 'https://api.staging.getphyllo.com'
+import { phylloFetch, phylloAuth, requestUser, FAIL_MESSAGES } from './_lib/phylloGuards.js'
 
-function basicAuth() {
-  const CLIENT_ID = process.env.PHYLLO_CLIENT_ID
-  const CLIENT_SECRET = process.env.PHYLLO_CLIENT_SECRET
-  return Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64')
-}
+// Creates (or finds) the Phyllo user for the signed-in Brandior user. The Phyllo external_id is always the
+// caller's own Brandior user id.
+export function createHandler({ fetchImpl = fetch, env = process.env } = {}) {
+  const deps = { fetchImpl, env }
+  return async function handler(req, res) {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+    const user = await requestUser(req, deps)
+    if (!user) return res.status(401).json({ error: FAIL_MESSAGES[401] })
+    if (!phylloAuth(env)) return res.status(503).json({ error: FAIL_MESSAGES[503] })
 
-  const { user_id, name } = req.body
-  if (!user_id) return res.status(400).json({ error: 'user_id is required' })
+    const body = req.body || {}
+    if (body.user_id !== undefined && body.user_id !== user.id) return res.status(403).json({ error: FAIL_MESSAGES[403] })
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 80) : 'Brandior User'
 
-  try {
-    const response = await fetch(`${PHYLLO_BASE_URL}/v1/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Basic ${basicAuth()}`,
-      },
-      body: JSON.stringify({ name: name || 'Brandior User', external_id: user_id }),
-    })
+    try {
+      const created = await phylloFetch('/v1/users', { ...deps, method: 'POST', body: { name, external_id: user.id } })
 
-    const data = await response.json()
+      // If a Phyllo user already exists for this Brandior user, return it instead
+      if (created.status !== 200 && created.status !== 201 && created.data?.error?.error_code === 'user_exists_with_external_id') {
+        const list = await phylloFetch(`/v1/users?external_id=${encodeURIComponent(user.id)}`, deps)
+        const existing = list.data?.data?.find((u) => u.external_id === user.id)
+        if (existing) return res.json({ phyllo_user_id: existing.id, external_id: existing.external_id })
+      }
 
-    // If user already exists with this external_id, fetch them instead
-    if (!response.ok && data?.error?.error_code === 'user_exists_with_external_id') {
-      const listRes = await fetch(`${PHYLLO_BASE_URL}/v1/users?external_id=${user_id}`, {
-        headers: { 'Authorization': `Basic ${basicAuth()}` }
-      })
-      const listData = await listRes.json()
-      const existing = listData.data?.[0]
-      if (existing) return res.json({ phyllo_user_id: existing.id, external_id: existing.external_id })
+      if (created.status !== 200 && created.status !== 201) {
+        return res.status(502).json({ error: 'Failed to create Phyllo user' })
+      }
+      res.json({ phyllo_user_id: created.data.id, external_id: created.data.external_id })
+    } catch {
+      res.status(500).json({ error: 'Failed to create Phyllo user' })
     }
-
-    if (!response.ok) return res.status(response.status).json({ error: data })
-
-    res.json({ phyllo_user_id: data.id, external_id: data.external_id })
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to create Phyllo user' })
   }
 }
+
+export default createHandler()
