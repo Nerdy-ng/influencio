@@ -41,6 +41,7 @@ import AnalyticsPanel         from "../../components/admin/AnalyticsPanel";
 import AIControlsPanel        from "../../components/admin/AIControlsPanel";
 import AlgorithmControlPanel   from "../../components/admin/AlgorithmControlPanel";
 import PaymentConfigPanel     from "../../components/admin/PaymentConfigPanel";
+import { keepStoredMinimums } from "../../lib/lockedMinimums";
 import PitchSettingsPanel     from "../../components/admin/PitchSettingsPanel";
 import RubiesPanel            from "../../components/admin/RubiesPanel";
 import CategoryManagementPanel from "../../components/admin/CategoryManagementPanel";
@@ -681,15 +682,22 @@ export default function AdminPanel() {
 
   async function saveAppConfig() {
     setAppConfigSaving(true)
+    // Minimum amounts are locked (owner decision 2026-12-14): carry the stored min_* keys over exactly as they are,
+    // never this form's copy, so this save cannot change a minimum.
+    const { data: stored } = await adminDb.from('site_settings').select('value').eq('key', 'app_config').maybeSingle()
+    let storedCfg = {}
+    try { storedCfg = stored?.value ? JSON.parse(stored.value) : {} } catch { storedCfg = {} }
+    const toSave = keepStoredMinimums(appConfig, storedCfg)
     const { error: invokeErr, data: invokeData } = await supabase.functions.invoke(
       'admin-site-settings-write',
       {
-        body:    { rows: [{ key: 'app_config', value: JSON.stringify(appConfig) }] },
+        body:    { rows: [{ key: 'app_config', value: JSON.stringify(toSave) }] },
         headers: { 'x-admin-token': getAdminToken() },
       },
     )
     setAppConfigSaving(false)
     if (invokeErr || !invokeData?.ok) {
+      showToast('Failed to save: ' + (invokeErr?.message || invokeData?.error || 'unknown error'), 'error')
       return
     }
     setAppConfigSaved(true)
@@ -2287,15 +2295,10 @@ export default function AdminPanel() {
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Minimum Creator Rate (₦)</label>
-              <input
-                type="number"
-                min="0"
-                step="1000"
-                value={appConfig.min_creator_rate}
-                onChange={e => setAppConfig(prev => ({ ...prev, min_creator_rate: parseInt(stripInjection(e.target.value)) || 0 }))}
-                className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-400 font-mono"
-              />
-              <p className="text-xs text-gray-400 mt-1">Creators cannot set a rate card price below this amount. Default: ₦20,000.</p>
+              <p className="w-full px-4 py-2.5 rounded-lg border border-gray-100 bg-gray-50 text-sm text-gray-700 font-mono" data-testid="min-creator-rate-locked">
+                ₦{Number(appConfig.min_creator_rate || 20000).toLocaleString('en-NG')}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Fixed for now. Changing minimum amounts will move to a new admin-only "Minimum amounts" screen.</p>
             </div>
             {/* Brandior fees (brand fee and creator commission) are set on Finance → Commission. */}
           </div>
