@@ -6,12 +6,13 @@ import { keepStoredMinimums } from "../../lib/lockedMinimums";
 import { usePlatformMinimums } from "../../lib/platformMinimums";
 import { CreditCard, Save, RotateCcw, Info, Globe, Lock } from "lucide-react";
 
-// Minimum amounts are not edited here: admins change them on Finance → Minimum Amounts (admin-platform-minimums).
-// This panel shows the amounts in force and never writes the app_config min_* keys (kept as stored on save).
+// Minimum amounts are not edited here: admins change the one setting (the minimum for a new collab) on
+// Finance → Minimum Amounts (admin-platform-minimums). This panel shows the amounts in force and never writes the
+// app_config min_* keys (kept as stored on save).
 const MINIMUM_ROWS = [
-  { kind: "booking",      label: "Minimum booking amount", note: "First booking of a collaboration" },
-  { kind: "creator_rate", label: "Minimum creator rate",   note: "Lowest price on a creator's rate card" },
-  { kind: "withdrawal",   label: "Minimum withdrawal",     note: "Lowest creator withdrawal (fixed for now)" },
+  { kind: "booking",      label: "Minimum for a new collab", note: "First or direct booking of a collaboration" },
+  { kind: "creator_rate", label: "Minimum creator rate",     note: "Lowest rate card price: always the same as the minimum for a new collab" },
+  { kind: "withdrawal",   label: "Minimum withdrawal",       note: "Lowest creator withdrawal (fixed)" },
 ];
 
 const DEFAULT_CONFIG = {
@@ -151,8 +152,8 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
           <div className="rounded-xl p-3 bg-amber-50 border border-amber-100 flex gap-2" data-testid="minimums-locked-note">
             <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-amber-800">
-              The amounts in force now. Admins change them on{" "}
-              <span className="font-semibold">Finance → Minimum Amounts</span>.
+              The amounts in force now. Admins change the minimum for a new collab on{" "}
+              <span className="font-semibold">Finance → Minimum Amounts</span>; the creator rate follows it.
             </p>
           </div>
 

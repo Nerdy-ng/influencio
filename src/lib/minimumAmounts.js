@@ -1,23 +1,16 @@
 // "Minimum amounts" admin screen: pure helpers (no React, no network) so they can be tested on their own.
-// Owner rule (2026-12-15): an admin can change the minimum booking and creator-rate amounts at any time, to any
-// amount, effective immediately. The only checks are a typo guard: whole naira of at least ₦1, and a change of more
-// than 10 times (up or down) must be typed a second time. The server (admin-platform-minimums →
-// admin_set_platform_minimum) applies the same checks again.
+// Owner rule (2026-12-16): ONE setting, the minimum for a new collab (a first or direct booking). An admin can change
+// it at any time, to any amount, effective immediately. The creator-rate minimum (the lowest price on a rate card) is
+// tied to it: always the same number. The withdrawal minimum is fixed. The only checks are a typo guard: whole naira
+// of at least ₦1, and a change of more than 10 times (up or down) must be typed a second time. The server
+// (admin-platform-minimums → admin_set_platform_minimum) applies the same checks again.
 
-export const EDITABLE_KINDS = ['booking', 'creator_rate'];
-export const ALL_KINDS = ['booking', 'creator_rate', 'withdrawal'];
-
-export const KIND_LABELS = {
-  booking:      'Minimum booking amount',
-  creator_rate: 'Minimum creator rate',
-  withdrawal:   'Minimum withdrawal',
-};
-
-export const KIND_NOTES = {
-  booking:      'Smallest first booking of a collaboration. Bookings already agreed keep the minimum they were made under.',
-  creator_rate: 'Lowest price a creator can put on their rate card.',
-  withdrawal:   'Fixed at ₦5,000 for now. It will become adjustable after the payout update.',
-};
+export const SETTING_LABEL = 'Minimum for a new collab';
+export const SETTING_NOTE =
+  'The smallest first or direct booking of a collaboration. Creators’ lowest rate card price follows the same amount. ' +
+  'Collabs already agreed keep the minimum they were made under.';
+export const WITHDRAWAL_LABEL = 'Minimum withdrawal';
+export const WITHDRAWAL_NOTE = 'Fixed at ₦5,000.';
 
 export const BIG_CHANGE_FACTOR = 10;
 
@@ -68,12 +61,11 @@ export function messageFor(reply) {
     case 'unauthorized':
     case 'session_expired':  return 'Your admin session has ended. Please sign in again.';
     case 'not_admin':
-    case 'forbidden':        return 'Only admins can change minimum amounts.';
+    case 'forbidden':        return 'Only admins can change the minimum for a new collab.';
     case 'invalid_amount':   return 'The minimum must be a whole naira amount of at least ₦1.';
     case 'confirm_required': return `That is more than ${BIG_CHANGE_FACTOR} times the current amount (${formatNaira(reply.current)} → ${formatNaira(reply.amount)}). Type the new amount a second time to confirm.`;
     case 'confirm_mismatch': return 'The two amounts don’t match. Type the new amount again exactly.';
     case 'unchanged':        return 'That is already the current amount. Nothing was changed.';
-    case 'invalid_kind':
     case 'unexpected_fields':
     case 'invalid_request':  return 'The request was not accepted. Refresh the page and try again.';
     default:                 return reply?.message || 'Something went wrong. Nothing was changed. Please try again.';
@@ -83,12 +75,16 @@ export function messageFor(reply) {
 // What pages show until the server answers, or if it can't be reached (the server enforces the real amounts).
 export const FALLBACK_MINIMUMS = { booking: 20000, creator_rate: 20000, withdrawal: 5000 };
 
-/** Turns public_platform_minimums rows into { booking, creator_rate, withdrawal }; anything missing or invalid keeps the fallback. */
+/**
+ * Turns public_platform_minimums rows into { booking, creator_rate, withdrawal }; anything missing or invalid keeps the
+ * fallback. The creator-rate minimum is tied to the collab minimum, so it always equals `booking` here.
+ */
 export function minimumsFromRows(rows) {
   const out = { ...FALLBACK_MINIMUMS };
   for (const r of Array.isArray(rows) ? rows : []) {
     const n = Number(r?.amount);
-    if (r && Object.prototype.hasOwnProperty.call(out, r.kind) && Number.isSafeInteger(n) && n >= 1) out[r.kind] = n;
+    if (r && (r.kind === 'booking' || r.kind === 'withdrawal') && Number.isSafeInteger(n) && n >= 1) out[r.kind] = n;
   }
+  out.creator_rate = out.booking;
   return out;
 }

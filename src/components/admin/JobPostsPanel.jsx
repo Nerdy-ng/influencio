@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Search, RotateCcw, Briefcase, Trash2, Lock, Unlock, Undo2, X, Users, Calendar, Plus, Pencil, BadgeCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { getAdminToken } from '../../lib/adminAuth'
-import { fetchPlatformMinimums, formatNaira } from '../../lib/platformMinimums'
 
 // Job posts (public_jobs) moderation. All reads/writes go through the
 // admin-job-moderate edge function — the admin panel has no Supabase session.
@@ -33,7 +32,7 @@ async function callFn(body) {
     body, headers: { 'x-admin-token': getAdminToken() },
   })
   if (error) {
-    // Non-2xx: surface the function's own message (e.g. "Budget must be at least ₦25,000.")
+    // Non-2xx: surface the function's own message (e.g. "Budget must be at least ₦20,000.")
     const detail = await error.context?.json?.().catch(() => null)
     throw new Error(detail?.error || error.message || 'Request failed')
   }
@@ -266,8 +265,7 @@ function JobPostEditor({ editor, onClose, onSaved }) {
     if (!f.campaign_name.trim()) { setErr('Campaign title is required.'); return }
     if (!f.niche) { setErr('Please choose a niche.'); return }
     if (!f.brief.trim()) { setErr('Brief is required.'); return }
-    const { booking: minimum } = await fetchPlatformMinimums()
-    if (!f.budget || Number(f.budget) < minimum) { setErr(`Budget must be at least ${formatNaira(minimum)}.`); return }
+    if (!f.budget || Number(f.budget) < 20000) { setErr('Budget must be at least ₦20,000.'); return }
     if (!f.timeline.trim()) { setErr('Timeline is required.'); return }
     setSaving(true)
     try {

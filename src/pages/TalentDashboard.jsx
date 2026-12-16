@@ -5447,7 +5447,7 @@ function RateCardTab() {
   const [saving,      setSaving]      = useState(false)
   const [saved,       setSaved]       = useState(false)
   const [loading,     setLoading]     = useState(true)
-  // The minimum creator rate in force now (admins set it on Finance → Minimum Amounts).
+  // The minimum creator rate in force now: the same as the minimum for a new collab (Finance → Minimum Amounts).
   const MIN_RATE = usePlatformMinimums().creator_rate
   const [showCustom,  setShowCustom]  = useState(false)
   const [customName,  setCustomName]  = useState('')

@@ -2300,7 +2300,7 @@ export default function AdminPanel() {
               <p className="w-full px-4 py-2.5 rounded-lg border border-gray-100 bg-gray-50 text-sm text-gray-700 font-mono" data-testid="min-creator-rate-locked">
                 ₦{Number(appConfig.min_creator_rate || 20000).toLocaleString('en-NG')}
               </p>
-              <p className="text-xs text-gray-400 mt-1">Admins change this on Finance → Minimum Amounts.</p>
+              <p className="text-xs text-gray-400 mt-1">Follows the minimum for a new collab, which admins change on Finance → Minimum Amounts.</p>
             </div>
             {/* Brandior fees (brand fee and creator commission) are set on Finance → Commission. */}
           </div>
