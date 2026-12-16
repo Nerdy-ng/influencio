@@ -31,6 +31,7 @@ import Navbar from '../components/Navbar'
 import { creatorPath } from '../utils/creatorPath'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 import { useBrandFeeQuote, useBrandFeeRate, allInPrice, SERVICE_FEE_LABEL } from '../lib/fees'
+import { usePlatformMinimums, fetchPlatformMinimums, formatNaira } from '../lib/platformMinimums'
 
 // "From ₦…" on creator cards: the creator's lowest price plus this brand's service fee (all-in), so the first
 // price a brand sees is what it pays. Falls back to the creator's price until the brand's rate is known.
@@ -1430,6 +1431,8 @@ const CAMPAIGN_NICHES = ['Fashion','Beauty','Tech','Food','Fitness','Lifestyle',
 const COLLAB_TYPES    = ['UGC', 'Instagram Reel', 'TikTok', 'YouTube', 'Twitter/X', 'Podcast', 'Blog', 'Other']
 
 function PostCampaignTab({ onCreated }) {
+  // The minimum booking amount in force now (admins set it on Finance → Minimum Amounts).
+  const minBudget = usePlatformMinimums().booking
   const [title,    setTitle]    = useState('')
   const [niche,    setNiche]    = useState('')
   const [type,     setType]     = useState('UGC')
@@ -1447,7 +1450,8 @@ function PostCampaignTab({ onCreated }) {
     if (!niche)          { setError('Please choose a niche.'); return }
     if (!brief.trim())   { setError('Brief is required.'); return }
     const budgetNum = Number(budget)
-    if (!budget || budgetNum < 20000) { setError('Budget must be at least ₦20,000.'); return }
+    const { booking: minimum } = await fetchPlatformMinimums()
+    if (!budget || budgetNum < minimum) { setError(`Budget must be at least ${formatNaira(minimum)}.`); return }
     if (!timeline.trim()) { setError('Timeline is required.'); return }
 
     setSaving(true)
@@ -1598,7 +1602,7 @@ function PostCampaignTab({ onCreated }) {
                   onFocus={focusOn} onBlur={focusOff}
                 />
               </div>
-              <p className="text-[11px] mt-1.5" style={{ color: 'rgba(15,0,32,0.35)' }}>Minimum ₦20,000</p>
+              <p className="text-[11px] mt-1.5" style={{ color: 'rgba(15,0,32,0.35)' }}>Minimum {formatNaira(minBudget)}</p>
             </div>
             <div>
               <label className="text-xs font-bold uppercase tracking-widest block mb-2" style={{ color: 'rgba(15,0,32,0.4)' }}>Deadline / timeline</label>

@@ -41,6 +41,7 @@ import AnalyticsPanel         from "../../components/admin/AnalyticsPanel";
 import AIControlsPanel        from "../../components/admin/AIControlsPanel";
 import AlgorithmControlPanel   from "../../components/admin/AlgorithmControlPanel";
 import PaymentConfigPanel     from "../../components/admin/PaymentConfigPanel";
+import MinimumAmountsPanel    from "../../components/admin/MinimumAmountsPanel";
 import { keepStoredMinimums } from "../../lib/lockedMinimums";
 import PitchSettingsPanel     from "../../components/admin/PitchSettingsPanel";
 import RubiesPanel            from "../../components/admin/RubiesPanel";
@@ -213,6 +214,7 @@ const NAV_ITEMS = [
   { id: "ai-controls",    label: "AI Controls",   Icon: Sparkles },
   { id: "discovery",      label: "Discovery",     Icon: SlidersHorizontal },
   { id: "pay-config",     label: "Pay Config",    Icon: CreditCard },
+  { id: "minimums",       label: "Minimum Amounts", Icon: SlidersHorizontal },
   { id: "pitch-settings", label: "Pitch Config",  Icon: Send },
   { id: "rubies",         label: "Rubies",        Icon: Wallet },
   { id: "categories",     label: "Categories",    Icon: Tag },
@@ -248,7 +250,7 @@ const NAV_ITEMS = [
 const NAV_GROUPS = [
   { title: "Dashboard", items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { title: "Community", items: ["users", "rankings", "jobs", "job-posts", "pitches", "messaging"] },
-  { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "pitch-settings", "payments", "refunds", "commission"] },
+  { title: "Finance",   items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "rubies", "pay-config", "minimums", "pitch-settings", "payments", "refunds", "commission"] },
   { title: "Trust",     items: ["disputes2", "reviews", "ai-police", "trust-safety", "kyc", "fraud", "marketplace", "referrals2"] },
   { title: "Platform",  items: ["announcements", "promo-codes", "notifications2", "cms2", "push", "ai-controls", "discovery", "categories", "support2", "rate-cards", "email-log", "email-notifs"] },
   { title: "Admin",     items: ["team", "approvals", "content", "features", "legal", "app-config", "system", "analytics2", "audit", "security", "roles", "settings", "ops-docs"] },
@@ -260,7 +262,7 @@ const NAV_DOMAINS = [
   { id: "overview",     label: "Overview",        items: ["overview", "activity", "analytics", "funnel", "earnings", "sla", "exports", "health"] },
   { id: "users",        label: "Users",           items: ["users", "kyc", "referrals2"] },
   { id: "collabs",      label: "Collabs",         items: ["job-posts", "jobs", "pitches", "messaging", "disputes2"] },
-  { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "payments"] },
+  { id: "finance",      label: "Finance",         items: ["wallets", "withdrawals", "payout-approvals", "escrow", "financials2", "commission", "rubies", "refunds", "pay-config", "minimums", "payments"] },
   { id: "marketplace",  label: "Marketplace",     items: ["marketplace", "rate-cards", "categories", "algo-control", "reviews"] },
   { id: "comms",        label: "Comms",           items: ["announcements", "promo-codes", "notifications2", "push", "email-notifs", "email-log"] },
   { id: "support",      label: "Support",         items: ["support2"] },
@@ -2298,7 +2300,7 @@ export default function AdminPanel() {
               <p className="w-full px-4 py-2.5 rounded-lg border border-gray-100 bg-gray-50 text-sm text-gray-700 font-mono" data-testid="min-creator-rate-locked">
                 ₦{Number(appConfig.min_creator_rate || 20000).toLocaleString('en-NG')}
               </p>
-              <p className="text-xs text-gray-400 mt-1">Fixed for now. Changing minimum amounts will move to a new admin-only "Minimum amounts" screen.</p>
+              <p className="text-xs text-gray-400 mt-1">Admins change this on Finance → Minimum Amounts.</p>
             </div>
             {/* Brandior fees (brand fee and creator commission) are set on Finance → Commission. */}
           </div>
@@ -3111,6 +3113,7 @@ export default function AdminPanel() {
     "ai-controls":    () => <AIControlsPanel showToast={showToast} auditLog={auditLog} />,
     "algo-control":   () => <AlgorithmControlPanel showToast={showToast} auditLog={auditLog} />,
     "pay-config":     () => <PaymentConfigPanel showToast={showToast} auditLog={auditLog} />,
+    "minimums":       () => <MinimumAmountsPanel showToast={showToast} />,
     "pitch-settings": () => <PitchSettingsPanel showToast={showToast} auditLog={auditLog} />,
     rubies:           () => <RubiesPanel showToast={showToast} auditLog={auditLog} />,
     categories:       () => <CategoryManagementPanel showToast={showToast} auditLog={auditLog} />,

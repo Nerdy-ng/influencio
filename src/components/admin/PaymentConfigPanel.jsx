@@ -3,15 +3,15 @@ import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
 import { keepStoredMinimums } from "../../lib/lockedMinimums";
+import { usePlatformMinimums } from "../../lib/platformMinimums";
 import { CreditCard, Save, RotateCcw, Info, Globe, Lock } from "lucide-react";
 
-// Minimum amounts are LOCKED here (owner decision 2026-12-14). The boxes used to write app_config.min_*, which the
-// server never read: it enforces the amounts below, fixed in code. They will be changed on the admin-only
-// "Minimum amounts" screen once the server reads them. This panel no longer writes the min_* keys (kept as stored).
-export const FIXED_MINIMUMS = [
-  { label: "Minimum booking (collab) amount", amount: 20000, note: "First booking of a collaboration" },
-  { label: "Minimum creator rate",            amount: 20000, note: "Lowest price on a creator's rate card" },
-  { label: "Minimum withdrawal",              amount: 5000,  note: "Lowest creator withdrawal" },
+// Minimum amounts are not edited here: admins change them on Finance → Minimum Amounts (admin-platform-minimums).
+// This panel shows the amounts in force and never writes the app_config min_* keys (kept as stored on save).
+const MINIMUM_ROWS = [
+  { kind: "booking",      label: "Minimum booking amount", note: "First booking of a collaboration" },
+  { kind: "creator_rate", label: "Minimum creator rate",   note: "Lowest price on a creator's rate card" },
+  { kind: "withdrawal",   label: "Minimum withdrawal",     note: "Lowest creator withdrawal (fixed for now)" },
 ];
 
 const DEFAULT_CONFIG = {
@@ -41,6 +41,7 @@ function Toggle({ checked, onChange }) {
 }
 
 export default function PaymentConfigPanel({ showToast, auditLog }) {
+  const minimums = usePlatformMinimums();
   const [config, setConfig]   = useState({ ...DEFAULT_CONFIG });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving]   = useState(false);
@@ -150,18 +151,18 @@ export default function PaymentConfigPanel({ showToast, auditLog }) {
           <div className="rounded-xl p-3 bg-amber-50 border border-amber-100 flex gap-2" data-testid="minimums-locked-note">
             <Lock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-amber-800">
-              Fixed for now. These are the amounts the system actually uses. Changing them will move to a new
-              admin-only <span className="font-semibold">Minimum amounts</span> screen.
+              The amounts in force now. Admins change them on{" "}
+              <span className="font-semibold">Finance → Minimum Amounts</span>.
             </p>
           </div>
 
-          {FIXED_MINIMUMS.map(f => (
-            <div key={f.label} className="flex items-baseline justify-between gap-3">
+          {MINIMUM_ROWS.map(f => (
+            <div key={f.kind} className="flex items-baseline justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-gray-500">{f.label}</p>
                 <p className="text-[11px] text-gray-400">{f.note}</p>
               </div>
-              <p className="text-sm font-bold text-gray-800 font-mono">₦{f.amount.toLocaleString("en-NG")}</p>
+              <p className="text-sm font-bold text-gray-800 font-mono">₦{Number(minimums[f.kind]).toLocaleString("en-NG")}</p>
             </div>
           ))}
         </div>

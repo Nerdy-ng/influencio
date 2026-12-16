@@ -12,7 +12,7 @@ const brandSteps = [
 ]
 
 const creatorSteps = [
-  { icon: User,       color: '#F72585', n: '01', title: 'Build your rate card',    desc: 'Set your prices per content type, duration, and platform. You\'re in control — the minimum is ₦20,000 and you set everything above that.' },
+  { icon: User,       color: '#F72585', n: '01', title: 'Build your rate card',    desc: 'Set your prices per content type, duration, and platform. You\'re in control: you set every price, at or above the platform minimum shown on your rate card.' },
   { icon: Briefcase,  color: '#7c3aed', n: '02', title: 'Get discovered',          desc: 'Brands search by niche, platform, and budget. When you\'re a fit, they send you a brief. You review it, accept or decline — no pressure.' },
   { icon: ShieldCheck, color: '#FA8112', n: '03', title: 'Deliver your work',      desc: 'Create the content, upload your deliverables, and submit. Payment is already secured — it\'s waiting for your approval, not a brand\'s promise.' },
   { icon: Star,       color: '#22c55e', n: '04', title: 'Get paid and grow',       desc: 'Once the brand approves, payment is released to your wallet instantly. Build your rating, grow your portfolio, unlock higher-value collabs.' },
