@@ -2440,12 +2440,15 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
 // ── Brand Wallet Tab ─────────────────────────────────────────────────────────
 
 const FUND_METHODS = [
-  { id: 'card',  label: 'Debit / Credit Card', icon: CreditCard,  desc: 'Instant via Interswitch' },
+  { id: 'card',  label: 'Debit / Credit Card', icon: CreditCard,  desc: 'Instant, secure card payment' },
   { id: 'bank',  label: 'Bank Transfer',        icon: Building2,   desc: 'Transfer to virtual account' },
 ]
 
 
 const QUICK_AMOUNTS = [5000, 20000, 50000, 100000]
+// Smallest wallet top-up: ₦1,000 in whole naira, the same floor the server (rubies-fund-wallet) enforces.
+const MIN_TOPUP = 1000
+const validTopUp = (value) => { const n = Number(value); return Number.isInteger(n) && n >= MIN_TOPUP }
 
 function WalletTab() {
   const [balance,      setBalance]      = useState(0)
@@ -2509,7 +2512,7 @@ function WalletTab() {
 
   async function handleFund() {
     const amt = Number(amount)
-    if (!amt || amt < 5000) return
+    if (!validTopUp(amt)) return
     setFunding(true)
 
     if (method === 'card') {
@@ -2517,7 +2520,10 @@ function WalletTab() {
         body: { amount: amt, wantsLink: false },
       })
       if (error || !data?.ok) {
-        alert(data?.error || 'Failed to initiate payment. Please try again.')
+        // An error status carries the server's message (minimum amount, hourly attempt limit) on error.context.
+        let message = data?.error
+        if (!message && error?.context?.json) { try { message = (await error.context.json())?.error } catch { /* not JSON */ } }
+        setFundError(message || 'Failed to initiate payment. Please try again.')
         setFunding(false); return
       }
       // Rubies checkout (inline-checkout.js / webpayCheckout). onComplete fires when it closes; the wallet is
@@ -2620,6 +2626,8 @@ function WalletTab() {
             <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>₦</span>
             <input
               type="number"
+              min={MIN_TOPUP}
+              step="1"
               placeholder="0"
               value={amount}
               onChange={e => setAmount(e.target.value)}
@@ -2667,7 +2675,7 @@ function WalletTab() {
         )}
         <button
           onClick={() => { setFundError(''); handleFund() }}
-          disabled={!amount || Number(amount) < 5000 || funding}
+          disabled={!validTopUp(amount) || funding}
           className="w-full py-3 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-opacity disabled:opacity-40"
           style={{ backgroundColor: purple }}
         >
@@ -2676,7 +2684,7 @@ function WalletTab() {
         </button>
 
         <p className="text-xs text-center" style={{ color: 'rgba(15,0,32,0.4)' }}>
-          Minimum ₦5,000 · Card payments processed via Interswitch · Wallet credited after confirmation
+          Minimum ₦1,000 · Secure card payment · Wallet credited after confirmation
         </p>
       </div>
 
