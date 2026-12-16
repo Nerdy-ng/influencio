@@ -5,7 +5,7 @@ import Navbar from '../components/Navbar'
 const DEFAULT_CONTENT = {
   terms: `## TERMS AND CONDITIONS OF USE
 
-These Terms and Conditions of Use ("Agreement") govern your access to and use of the Brandior platform. By completing registration and clicking "I Agree" or "Create Account", you acknowledge that you have read, understood, and agree to be bound by this Agreement. Your acceptance is recorded electronically with a timestamp and version identifier in Brandior's systems. In addition, by accessing or using any part of the Platform at any time — including browsing the website, downloading the mobile application, logging in, creating a Collab, sending a message, or making any payment — you confirm your continuing acceptance of this Agreement in its current published form. If you do not agree to this Agreement, you must not access or use the Platform in any capacity. Continued use of the Platform following any update to this Agreement constitutes acceptance of the updated terms. This Agreement was last revised in September 2026.
+These Terms and Conditions of Use ("Agreement") govern your access to and use of the Brandior platform. By completing registration and clicking "I Agree" or "Create Account", you acknowledge that you have read, understood, and agree to be bound by this Agreement. Your acceptance is recorded electronically with a timestamp and version identifier in Brandior's systems. In addition, by accessing or using any part of the Platform at any time — including browsing the website, downloading the mobile application, logging in, creating a Collab, sending a message, or making any payment — you confirm your continuing acceptance of this Agreement in its current published form. If you do not agree to this Agreement, you must not access or use the Platform in any capacity. Continued use of the Platform following any update to this Agreement constitutes acceptance of the updated terms. This Agreement was last revised in December 2026.
 
 ## 1. DEFINITIONS
 
@@ -51,7 +51,7 @@ The following defined terms apply throughout this Agreement. Defined terms may a
 
 6.2 Platform Fees are non-refundable once a Collab has commenced, except where a Dispute is resolved entirely in the Brand's favour and the escrow funds are returned in full to the Brand, in which case Brandior may, at its discretion, credit the Platform Fee to the Brand's account for use on a future Transaction.
 
-6.3 The minimum Transaction value on the Platform is ₦20,000. Brandior may revise this minimum by giving Users 30 days' notice by email.
+6.3 The minimum Transaction value on the Platform is the amount shown on the Platform at the time of booking. Brandior may change this minimum at any time, and the current minimum is always shown on the Platform before payment. A change applies only to bookings made after it takes effect; a booking already agreed keeps the minimum that applied when it was made.
 
 6.4 All amounts on the Platform are denominated in Nigerian Naira (₦). Brandior does not support foreign currency transactions except as may be expressly introduced by future Platform updates with appropriate notice.
 
@@ -438,7 +438,7 @@ export default function LegalPage() {
 
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-brand-lav">
           <h1 className="text-3xl font-black mb-1" style={{ color: '#1e0040' }}>{config.title}</h1>
-          <p className="text-xs mb-6" style={{ color: '#9ca3af' }}>Last revised: September 2026 · Brandior is operated by THE OWL COMPANY, Nigeria</p>
+          <p className="text-xs mb-6" style={{ color: '#9ca3af' }}>Last revised: December 2026 · Brandior is operated by THE OWL COMPANY, Nigeria</p>
           <div className="mt-6">
             {content ? renderContent(content) : (
               <p className="text-sm text-gray-400 italic">This document has not been published yet.</p>
