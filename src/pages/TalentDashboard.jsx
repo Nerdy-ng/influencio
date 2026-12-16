@@ -33,6 +33,7 @@ import { getOrCreatePhylloUser, getPhylloSDKToken, openPhylloConnect, fetchPhyll
 import { toSocialList, filledSocialCount } from '../lib/socials'
 import { creatorPath } from '../utils/creatorPath'
 import { safeUrl } from '../utils/sanitize'
+import { usePlatformMinimums } from '../lib/platformMinimums'
 
 // 2FA (TOTP) UI is hidden: TOTP MFA isn't enabled in the Supabase project yet. Flip to true once it is.
 const SHOW_TWO_FACTOR = false
@@ -5434,7 +5435,6 @@ const INIT_PLATFORMS = [
   { id: 'facebook',  label: 'Facebook',  color: '#1877F2', reach: 'Feed, Reels, Stories',  enabled: false, fee: 0, followers: 0 },
 ]
 const INIT_ADDONS = []
-const MIN_RATE = 20000
 const fmt = n => '₦' + Number(n || 0).toLocaleString()
 const parseNum = s => { const n = parseInt(String(s).replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n }
 
@@ -5447,6 +5447,8 @@ function RateCardTab() {
   const [saving,      setSaving]      = useState(false)
   const [saved,       setSaved]       = useState(false)
   const [loading,     setLoading]     = useState(true)
+  // The minimum creator rate in force now: the same as the minimum for a new collab (Finance → Minimum Amounts).
+  const MIN_RATE = usePlatformMinimums().creator_rate
   const [showCustom,  setShowCustom]  = useState(false)
   const [customName,  setCustomName]  = useState('')
   const [customPrice, setCustomPrice] = useState('')
@@ -5528,6 +5530,11 @@ function RateCardTab() {
         <p className="text-sm text-white/75 mt-1">+ platform posting fees on top</p>
         <p className="text-xs text-white/80 mt-2 font-medium">Platform min {fmt(MIN_RATE)} · {enabledPlatforms.length} posting platforms</p>
       </div>
+      {durations.some(d => d.price > 0 && d.price < MIN_RATE) && (
+        <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5" data-testid="below-minimum-rate">
+          Some of your prices are below the {fmt(MIN_RATE)} minimum creator rate. Please raise them to at least {fmt(MIN_RATE)}.
+        </p>
+      )}
 
       <div className="lg:grid lg:grid-cols-2 lg:gap-6 space-y-6 lg:space-y-0">
       <div className="space-y-6">
