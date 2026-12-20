@@ -2442,9 +2442,9 @@ const FUND_METHODS = [
 
 
 const QUICK_AMOUNTS = [5000, 20000, 50000, 100000]
-// Smallest wallet top-up: ₦1,000 in whole naira, the same floor the server (rubies-fund-wallet) enforces.
-const MIN_TOPUP = 1000
-const validTopUp = (value) => { const n = Number(value); return Number.isInteger(n) && n >= MIN_TOPUP }
+// Wallet top-up: any whole-naira amount above ₦0, the same rule the server (rubies-fund-wallet) enforces.
+const MIN_TOPUP = 1
+const validTopUp = (value) => { const n = Number(value); return Number.isSafeInteger(n) && n >= MIN_TOPUP }
 
 function WalletTab() {
   const [balance,      setBalance]      = useState(0)
@@ -2516,7 +2516,7 @@ function WalletTab() {
         body: { amount: amt, wantsLink: false },
       })
       if (error || !data?.ok) {
-        // An error status carries the server's message (minimum amount, hourly attempt limit) on error.context.
+        // An error status carries the server's message (invalid amount, hourly attempt limit) on error.context.
         let message = data?.error
         if (!message && error?.context?.json) { try { message = (await error.context.json())?.error } catch { /* not JSON */ } }
         setFundError(message || 'Failed to initiate payment. Please try again.')
@@ -2680,7 +2680,7 @@ function WalletTab() {
         </button>
 
         <p className="text-xs text-center" style={{ color: 'rgba(15,0,32,0.4)' }}>
-          Minimum ₦1,000 · Secure card payment · Wallet credited after confirmation
+          Any amount · Secure card payment · Wallet credited after confirmation
         </p>
       </div>
 
