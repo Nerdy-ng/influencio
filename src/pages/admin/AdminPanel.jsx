@@ -37,6 +37,7 @@ import MarketplaceModerationPanel from "../../components/admin/MarketplaceModera
 import ReferralManagementPanel from "../../components/admin/ReferralManagementPanel";
 import NotificationsPanel     from "../../components/admin/NotificationsPanel";
 import CMSPanel               from "../../components/admin/CMSPanel";
+import { cmsRowsToMarkdown }  from "../../lib/legalContent";
 import AnalyticsPanel         from "../../components/admin/AnalyticsPanel";
 import AIControlsPanel        from "../../components/admin/AIControlsPanel";
 import AlgorithmControlPanel   from "../../components/admin/AlgorithmControlPanel";
@@ -422,10 +423,23 @@ export default function AdminPanel() {
   const [activeLegalDoc, setActiveLegalDoc] = useState('terms')
 
   async function loadLegalDocs() {
+    // Terms: every active "terms" entry in Content → CMS, in order: exactly what the website and app show.
+    const { data: termsRows } = await adminDb
+      .from('cms_content')
+      .select('title, body')
+      .eq('type', 'terms')
+      .eq('active', true)
+      .order('sort_order', { ascending: true })
+    const termsText = cmsRowsToMarkdown(termsRows)
+    setLegalDocs(p => ({
+      ...p,
+      terms: termsText || 'There are no active Terms of Service entries in Content → CMS yet, so the website and the app each show their own built-in copy. Add the Terms there (one entry per section) to show the same text in both.',
+    }))
+
     const { data } = await adminDb
       .from('cms_content')
       .select('id, type, content')
-      .in('type', ['terms', 'privacy', 'cookies'])
+      .in('type', ['privacy', 'cookies'])
       .eq('active', true)
       .order('updated_at', { ascending: false })
     if (!data?.length) return

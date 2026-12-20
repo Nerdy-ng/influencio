@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Navbar from '../components/Navbar'
+import { supabase } from '../lib/supabase'
+import { CMS_LEGAL_TYPES, loadCmsLegal } from '../lib/legalContent'
 
 const DEFAULT_CONTENT = {
   terms: `## TERMS AND CONDITIONS OF USE
@@ -409,8 +412,22 @@ function renderContent(text) {
 export default function LegalPage() {
   const location = useLocation()
   const type = location.pathname.replace('/', '')
-  const config = DEFAULTS[type] || DEFAULTS.terms
-  const content = (typeof localStorage !== 'undefined' && localStorage.getItem(config.key)) || DEFAULT_CONTENT[type] || ''
+  const docType = DEFAULTS[type] ? type : 'terms'
+  const config = DEFAULTS[docType]
+  // Terms come from Admin → Content → CMS, the same entries the app shows. The built-in copy below is only a
+  // backup for when the CMS has no active entries or cannot be reached.
+  const fromCms = CMS_LEGAL_TYPES.includes(docType)
+  const [cms, setCms] = useState({ type: null, text: '' })
+  useEffect(() => {
+    if (!fromCms) return undefined
+    let cancelled = false
+    loadCmsLegal(supabase, docType).then(text => { if (!cancelled) setCms({ type: docType, text }) })
+    return () => { cancelled = true }
+  }, [docType, fromCms])
+  const cmsLoading = fromCms && cms.type !== docType
+  const content = fromCms
+    ? (cms.text || DEFAULT_CONTENT[docType] || '')
+    : ((typeof localStorage !== 'undefined' && localStorage.getItem(config.key)) || DEFAULT_CONTENT[docType] || '')
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#f9f5ff' }}>
@@ -428,7 +445,7 @@ export default function LegalPage() {
               key={key}
               to={val.path}
               className="px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-              style={type === key
+              style={docType === key
                 ? { backgroundColor: '#7c3aed', color: '#fff' }
                 : { backgroundColor: '#f3e8ff', color: '#7c3aed' }}>
               {val.title}
@@ -438,9 +455,13 @@ export default function LegalPage() {
 
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-brand-lav">
           <h1 className="text-3xl font-black mb-1" style={{ color: '#1e0040' }}>{config.title}</h1>
-          <p className="text-xs mb-6" style={{ color: '#9ca3af' }}>Last revised: December 2026 · Brandior is operated by THE OWL COMPANY, Nigeria</p>
+          <p className="text-xs mb-6" style={{ color: '#9ca3af' }}>
+            {fromCms && cms.text ? '' : 'Last revised: December 2026 · '}Brandior is operated by THE OWL COMPANY, Nigeria
+          </p>
           <div className="mt-6">
-            {content ? renderContent(content) : (
+            {cmsLoading ? (
+              <p className="text-sm text-gray-400">Loading…</p>
+            ) : content ? renderContent(content) : (
               <p className="text-sm text-gray-400 italic">This document has not been published yet.</p>
             )}
           </div>
