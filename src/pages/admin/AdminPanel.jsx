@@ -438,23 +438,7 @@ export default function AdminPanel() {
     setLegalDocIds(p => ({ ...p, ...ids }))
   }
 
-  async function saveLegalDocs() {
-    const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', cookies: 'Cookie Policy' }
-    const saves = Object.entries(legalDocs).map(async ([type, content]) => {
-      const id = legalDocIds[type]
-      if (id) {
-        return adminDb.from('cms_content').update({ content, updated_at: new Date().toISOString() }).eq('id', id)
-      }
-      const { data } = await adminDb.from('cms_content').insert({
-        type, title: TITLES[type], content, active: true,
-      }).select('id').single()
-      if (data?.id) setLegalDocIds(p => ({ ...p, [type]: data.id }))
-    })
-    const results = await Promise.all(saves)
-    const anyError = results.some(r => r?.error)
-    if (anyError) { showToast('Save failed — check console', 'error'); return }
-    showToast('Legal documents saved successfully.')
-  }
+  // Legal text is read-only here; edits are made in Content → CMS.
 
   const [settings, setSettings] = useState(() => {
     const saved = getAllSettings()
@@ -622,36 +606,7 @@ export default function AdminPanel() {
     }
   }
 
-  // Payment processor state
-  const [rubiesStatus, setRubiesStatus] = useState({ escrowAccount: '', revenueAccount: '', env: '' })
-  const [rubiesSaving, setRubiesSaving] = useState(false)
-  const [rubiesSaved, setRubiesSaved] = useState(false)
-
-  async function saveRubiesConfig() {
-    setRubiesSaving(true)
-    await adminDb.from('site_settings').upsert([
-      { key: 'rubies_escrow_account',  value: rubiesStatus.escrowAccount,  updated_at: new Date().toISOString() },
-      { key: 'rubies_revenue_account', value: rubiesStatus.revenueAccount, updated_at: new Date().toISOString() },
-      { key: 'rubies_env',             value: rubiesStatus.env,            updated_at: new Date().toISOString() },
-    ])
-    setRubiesSaving(false)
-    setRubiesSaved(true)
-    setTimeout(() => setRubiesSaved(false), 2000)
-  }
-
-  useEffect(() => {
-    Promise.all([
-      adminDb.from('site_settings').select('value').eq('key', 'rubies_escrow_account').single(),
-      adminDb.from('site_settings').select('value').eq('key', 'rubies_revenue_account').single(),
-      adminDb.from('site_settings').select('value').eq('key', 'rubies_env').single(),
-    ]).then(([e, r, env]) => {
-      setRubiesStatus({
-        escrowAccount:  e.data?.value  || '',
-        revenueAccount: r.data?.value  || '',
-        env:            env.data?.value || 'sandbox',
-      })
-    })
-  }, [])
+  // Payment accounts and live/test mode are configured on the server.
 
   // App Config state
   const DEFAULT_APP_CONFIG = {
@@ -1198,7 +1153,9 @@ export default function AdminPanel() {
       } else if (item.type === 'Suspend User' && item.targetId) {
         if (!(await setAccountStatus(item.targetId, 'suspend'))) return
       } else if (item.type === 'Process Refund') {
-        showToast(`Refund initiated for ${item.target}.`, 'info')
+        // Refunds are handled in Collabs → Disputes; there is no refund action on this screen.
+        showToast('Refunds are handled in Collabs → Disputes.', 'info')
+        return
       }
     }
     const adminUser = JSON.parse(localStorage.getItem('brandiór_admin_user') || '{}')
@@ -2196,9 +2153,13 @@ export default function AdminPanel() {
                 <p className="text-xs text-gray-400">Target: <span className="font-medium text-gray-600">{item.target}</span> · {item.timestamp}</p>
               </div>
               <div className="flex gap-2 flex-shrink-0">
-                <button onClick={() => handleApprovalAction(item.id, "approved")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-white" style={{ backgroundColor: "#16a34a" }}>
-                  <Check className="w-3 h-3" /> Approve
-                </button>
+                {item.type === "Process Refund" ? (
+                  <span className="px-3 py-1.5 text-xs text-gray-500">Refunds are handled in Collabs → Disputes</span>
+                ) : (
+                  <button onClick={() => handleApprovalAction(item.id, "approved")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-white" style={{ backgroundColor: "#16a34a" }}>
+                    <Check className="w-3 h-3" /> Approve
+                  </button>
+                )}
                 <button onClick={() => handleApprovalAction(item.id, "rejected")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-white" style={{ backgroundColor: "#dc2626" }}>
                   <X className="w-3 h-3" /> Reject
                 </button>
@@ -2819,21 +2780,15 @@ export default function AdminPanel() {
             <Eye className="w-3.5 h-3.5" /> View live page
           </a>
         </div>
-        <p className="text-xs text-gray-400">Edit the content below. Use blank lines to separate paragraphs. Start a line with ## for a heading.</p>
+        <p className="text-xs text-gray-500">Read-only. Legal documents are edited in Content → CMS.</p>
         <textarea
           value={legalDocs[activeLegalDoc]}
-          onChange={e => setLegalDocs(d => ({ ...d, [activeLegalDoc]: e.target.value }))}
+          readOnly
           rows={24}
-          className="w-full px-4 py-3 rounded-lg border border-gray-200 text-sm text-gray-700 outline-none focus:border-indigo-400 font-mono resize-y leading-relaxed"
-          placeholder="Enter document content..."
+          className="w-full px-4 py-3 rounded-lg border border-gray-200 bg-gray-50 text-sm text-gray-700 outline-none font-mono resize-y leading-relaxed"
         />
       </div>
 
-      <button onClick={saveLegalDocs}
-        className="w-full py-3 rounded-xl text-sm font-semibold text-white"
-        style={{ backgroundColor: '#4f46e5' }}>
-        Save Changes
-      </button>
     </div>
   )
 
@@ -2845,7 +2800,7 @@ export default function AdminPanel() {
     { id: 'featureBrandSignup',   label: 'Brand Signup',             desc: 'New brand accounts can be created',              category: 'Access',    color: '#ec4899' },
     { id: 'featureMessaging',     label: 'Messaging',                desc: 'In-app chat between brands and talents',         category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureProposals',     label: 'Campaign Proposals',       desc: 'Talents submit proposals to brand campaigns',    category: 'Engagement',color: '#0ea5e9' },
-    { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Deposits, withdrawals and transactions',         category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Payments and wallet top-up (withdrawals are not affected)', category: 'Finance',   color: '#16a34a' },
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },
@@ -3024,47 +2979,10 @@ export default function AdminPanel() {
         </div>
       </div>
 
-      {/* Operational account numbers (editable via site_settings) */}
-      <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-4">
-        <div>
-          <h3 className="font-bold text-gray-800 mb-0.5">Operational Accounts</h3>
-          <p className="text-xs text-gray-400">These numbers are used by Edge Functions at runtime. Changing them takes effect on the next EF deploy.</p>
-        </div>
-        <div className="flex items-center gap-3 p-3 rounded-lg" style={{ backgroundColor: '#f8fafc' }}>
-          <span className="text-sm font-medium text-gray-600">Environment:</span>
-          <div className="flex gap-1 p-0.5 rounded-lg bg-gray-200">
-            {['sandbox', 'production'].map(m => (
-              <button key={m} onClick={() => setRubiesStatus(s => ({ ...s, env: m }))}
-                className="px-4 py-1.5 rounded-md text-xs font-bold capitalize transition-all"
-                style={rubiesStatus.env === m
-                  ? { backgroundColor: m === 'production' ? '#16a34a' : '#4f46e5', color: '#fff' }
-                  : { color: '#64748b' }}>
-                {m === 'production' ? '🟢 Production' : '🔵 Sandbox'}
-              </button>
-            ))}
-          </div>
-          {rubiesStatus.env === 'production' && (
-            <span className="text-xs font-semibold text-red-500 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" /> Live money
-            </span>
-          )}
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-gray-500 mb-1.5 block">Escrow Account Number</label>
-          <input type="text" value={rubiesStatus.escrowAccount}
-            onChange={e => setRubiesStatus(s => ({ ...s, escrowAccount: stripInjection(e.target.value) }))}
-            placeholder="e.g. 1000001748"
-            className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-mono outline-none focus:border-indigo-400" />
-          <p className="text-xs text-gray-400 mt-1">Funds from brands are held here until a collaboration is completed or refunded.</p>
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-gray-500 mb-1.5 block">Revenue / Fee Account Number</label>
-          <input type="text" value={rubiesStatus.revenueAccount}
-            onChange={e => setRubiesStatus(s => ({ ...s, revenueAccount: stripInjection(e.target.value) }))}
-            placeholder="e.g. 1000001749 (leave blank to skip fee transfer)"
-            className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-mono outline-none focus:border-indigo-400" />
-          <p className="text-xs text-gray-400 mt-1">Platform commission is transferred here on escrow release. Leave blank to skip.</p>
-        </div>
+      {/* Payment accounts (read-only note) */}
+      <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+        <h3 className="font-bold text-gray-800 mb-0.5">Payment Accounts</h3>
+        <p className="text-sm text-gray-600">Payment accounts and the live/test mode are set on the server, not here.</p>
       </div>
 
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
@@ -3072,11 +2990,6 @@ export default function AdminPanel() {
         <p>Update those values in Supabase → Edge Functions → Secrets. They are not managed here.</p>
       </div>
 
-      <button onClick={saveRubiesConfig} disabled={rubiesSaving}
-        className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-60"
-        style={{ backgroundColor: rubiesSaved ? '#16a34a' : '#4f46e5' }}>
-        {rubiesSaved ? <><CheckCircle className="w-4 h-4" /> Saved!</> : rubiesSaving ? 'Saving…' : <><Save className="w-4 h-4" /> Save Account Numbers</>}
-      </button>
     </div>
   )
 

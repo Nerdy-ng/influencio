@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import TrustBar from '../components/TrustBar'
 import Footer from '../components/Footer'
+import { supabase } from '../lib/supabase'
+import { feeFaqAnswer } from '../lib/feeFormat'
+import { payoutFaqAnswer } from '../lib/creatorFaq'
 import {
   ArrowRight, Star, TrendingUp, DollarSign, Shield, BadgeCheck,
   Wallet, Users, BarChart2, Award, Gift, UserCircle, Search,
@@ -103,14 +106,38 @@ const STATS = [
 
 /* ── FAQ ── */
 const FAQS = [
-  { q: 'Is it free to join?',                   a: 'Yes — creating a profile is completely free. Brandior takes a 10% platform fee only when you complete a paid campaign.' },
-  { q: 'How do I get paid?',                     a: 'Payment is held securely when a brand places an order. Once you deliver and the brand approves, funds are released to your wallet within 24 hours.' },
+  { q: 'Is it free to join?',                   a: null }, // filled in from live service fees, see feeFaqAnswer()
+  { q: 'How do I get paid?',                     a: null }, // filled in from the live minimum withdrawal, see payoutFaqAnswer()
   { q: 'How do I move up tiers?',                a: 'Complete campaigns, maintain a high rating, and grow your followers. The platform automatically upgrades your tier when you hit the criteria.' },
   { q: 'What platforms are supported?',          a: 'Instagram, TikTok, YouTube, Twitter/X, Facebook, and Snapchat. You can connect all your accounts to your profile.' },
 ]
 
 function FAQ() {
   const [open, setOpen] = useState(null)
+  const [rates, setRates] = useState(null)
+  const [minimums, setMinimums] = useState(null)
+  useEffect(() => {
+    let active = true
+    supabase.rpc('public_commission_rates')
+      .then(({ data, error }) => {
+        if (!active || error) return
+        const row = Array.isArray(data) ? data[0] : data
+        if (row) setRates(row)
+      })
+      .catch(() => {})
+    supabase.rpc('public_platform_minimums')
+      .then(({ data, error }) => {
+        if (!active || error) return
+        if (Array.isArray(data)) setMinimums(data)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+  const LIVE_ANSWERS = {
+    'Is it free to join?': () => feeFaqAnswer(rates),
+    'How do I get paid?': () => payoutFaqAnswer(minimums),
+  }
+  const faqs = FAQS.map(f => (f.a === null ? { ...f, a: LIVE_ANSWERS[f.q]() } : f))
   return (
     <section className="py-20 px-6 bg-white">
       <div className="max-w-2xl mx-auto">
@@ -119,7 +146,7 @@ function FAQ() {
           <h2 className="text-3xl font-black text-brand-dark">Got Questions?</h2>
         </div>
         <div className="space-y-3">
-          {FAQS.map((f, i) => (
+          {faqs.map((f, i) => (
             <div key={i} className="rounded-2xl overflow-hidden border border-brand-dark/8">
               <button onClick={() => setOpen(open === i ? null : i)}
                 className="w-full flex items-center justify-between px-5 py-4 text-left"

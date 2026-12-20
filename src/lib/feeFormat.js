@@ -19,3 +19,22 @@ export function serviceFeeFor(subtotal, rate) {
   return Math.round((s * Math.round(v * 100)) / 10000)   // integer arithmetic: rates have at most 2 decimals
 }
 export const allInPrice = (subtotal, rate) => Number(subtotal || 0) + serviceFeeFor(subtotal, rate)
+
+// Creator FAQ answer about fees, from public_commission_rates() (one row: brand_type/brand_value/creator_type/creator_value).
+export const FEE_FAQ_FALLBACK = 'Yes, creating a profile is completely free. Brandior keeps a small service fee only when you complete a paid collab, and you see the exact amount before you accept.'
+
+function rateLabel(type, value) {
+  if (type !== 'percent' && type !== 'fixed') return ''
+  if (value === null || value === undefined || value === '') return ''
+  const v = Number(value)
+  if (!Number.isFinite(v) || v < 0) return ''
+  return formatFeeRate({ type, value: v })
+}
+
+export function feeFaqAnswer(row) {
+  if (!row) return FEE_FAQ_FALLBACK
+  const creator = rateLabel(row.creator_type, row.creator_value)
+  const brand = rateLabel(row.brand_type, row.brand_value)
+  if (!creator || !brand) return FEE_FAQ_FALLBACK
+  return `Yes, creating a profile is completely free. When you complete a paid collab, Brandior keeps ${creator} of your price as its service fee. Brands pay a separate ${brand} service fee on top, so it never comes out of your earnings.`
+}
