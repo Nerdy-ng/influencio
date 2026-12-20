@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Plus, X, Save, CheckCircle } from 'lucide-react'
+import { usePlatformMinimums } from '../../lib/platformMinimums'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
@@ -25,7 +26,6 @@ const INIT_PLATFORMS = [
   { id: 'facebook',  label: 'Facebook',  color: '#1877F2', reach: 'Feed, Reels, Stories',  enabled: false, fee: 0, followers: 0 },
 ]
 const INIT_ADDONS = []
-const MIN_RATE = 20000
 const fmt = n => '₦' + Number(n || 0).toLocaleString()
 const parseNum = s => { const n = parseInt(String(s).replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n }
 
@@ -48,6 +48,8 @@ export default function RateCardTab() {
   const [saving,      setSaving]      = useState(false)
   const [saved,       setSaved]       = useState(false)
   const [loading,     setLoading]     = useState(true)
+  // The minimum creator rate in force now: the same as the minimum for a new collab (Finance → Minimum Amounts).
+  const MIN_RATE = usePlatformMinimums().creator_rate
   const [showCustom,  setShowCustom]  = useState(false)
   const [customName,  setCustomName]  = useState('')
   const [customPrice, setCustomPrice] = useState('')
@@ -129,6 +131,11 @@ export default function RateCardTab() {
         <p className="text-sm text-white/75 mt-1">+ platform posting fees on top</p>
         <p className="text-xs text-white/80 mt-2 font-medium">Platform min {fmt(MIN_RATE)} · {enabledPlatforms.length} posting platforms</p>
       </div>
+      {durations.some(d => d.price > 0 && d.price < MIN_RATE) && (
+        <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5" data-testid="below-minimum-rate">
+          Some of your prices are below the {fmt(MIN_RATE)} minimum creator rate. Please raise them to at least {fmt(MIN_RATE)}.
+        </p>
+      )}
 
       <div className="lg:grid lg:grid-cols-2 lg:gap-6 space-y-6 lg:space-y-0">
       <div className="space-y-6">
