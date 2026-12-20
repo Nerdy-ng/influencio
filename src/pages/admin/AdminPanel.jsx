@@ -2800,7 +2800,7 @@ export default function AdminPanel() {
     { id: 'featureBrandSignup',   label: 'Brand Signup',             desc: 'New brand accounts can be created',              category: 'Access',    color: '#ec4899' },
     { id: 'featureMessaging',     label: 'Messaging',                desc: 'In-app chat between brands and talents',         category: 'Engagement',color: '#0ea5e9' },
     { id: 'featureProposals',     label: 'Campaign Proposals',       desc: 'Talents submit proposals to brand campaigns',    category: 'Engagement',color: '#0ea5e9' },
-    { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Deposits, withdrawals and transactions',         category: 'Finance',   color: '#16a34a' },
+    { id: 'featureWallet',        label: 'Wallet & Payments',        desc: 'Payments and wallet top-up (withdrawals are not affected)', category: 'Finance',   color: '#16a34a' },
     { id: 'featureReferrals',     label: 'Referral / Invite System', desc: 'Users invite others for rewards',                category: 'Growth',    color: '#f59e0b' },
     { id: 'featureReviews',       label: 'Reviews & Ratings',        desc: 'Brands rate and review talent work',             category: 'Trust',     color: '#f59e0b' },
     { id: 'featureAI',            label: 'AI Features',              desc: 'AI-powered matching and recommendations',        category: 'Core',      color: '#8b5cf6' },

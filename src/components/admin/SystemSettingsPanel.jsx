@@ -14,7 +14,7 @@ const BOOL_SETTINGS = [
   { key: "pitching_enabled",     label: "Pitching System",           desc: "Allow creators to submit pitches" },
   { key: "collabs_enabled",      label: "Collaboration System",      desc: "Allow new collaborations to be created" },
 ];
-// Withdrawals and wallet top-up switches live in System → Features → Wallet & Payments.
+// Payments and wallet top-up are paused in System → Features → Wallet & Payments. Withdrawals have no on/off switch yet.
 
 const TEXT_SETTINGS = [
   { key: "min_app_version_ios",     label: "Min iOS App Version",     placeholder: "1.0.0" },
@@ -147,7 +147,7 @@ export default function SystemSettingsPanel({ showToast, auditLog }) {
               </div>
             ))}
           </div>
-          <p className="text-xs text-gray-500 mt-3">Withdrawals and wallet top-up are switched on or off in System → Features → Wallet &amp; Payments.</p>
+          <p className="text-xs text-gray-500 mt-3">Payments and wallet top-up are paused in System → Features → Wallet &amp; Payments. Withdrawals have no on/off switch yet.</p>
         </div>
       )}
 

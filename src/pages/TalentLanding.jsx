@@ -5,6 +5,7 @@ import TrustBar from '../components/TrustBar'
 import Footer from '../components/Footer'
 import { supabase } from '../lib/supabase'
 import { feeFaqAnswer } from '../lib/feeFormat'
+import { payoutFaqAnswer } from '../lib/creatorFaq'
 import {
   ArrowRight, Star, TrendingUp, DollarSign, Shield, BadgeCheck,
   Wallet, Users, BarChart2, Award, Gift, UserCircle, Search,
@@ -106,7 +107,7 @@ const STATS = [
 /* ── FAQ ── */
 const FAQS = [
   { q: 'Is it free to join?',                   a: null }, // filled in from live service fees, see feeFaqAnswer()
-  { q: 'How do I get paid?',                     a: 'Payment is held securely when a brand places an order. Once you deliver and the brand approves, funds are released to your wallet within 24 hours.' },
+  { q: 'How do I get paid?',                     a: null }, // filled in from the live minimum withdrawal, see payoutFaqAnswer()
   { q: 'How do I move up tiers?',                a: 'Complete campaigns, maintain a high rating, and grow your followers. The platform automatically upgrades your tier when you hit the criteria.' },
   { q: 'What platforms are supported?',          a: 'Instagram, TikTok, YouTube, Twitter/X, Facebook, and Snapchat. You can connect all your accounts to your profile.' },
 ]
@@ -114,6 +115,7 @@ const FAQS = [
 function FAQ() {
   const [open, setOpen] = useState(null)
   const [rates, setRates] = useState(null)
+  const [minimums, setMinimums] = useState(null)
   useEffect(() => {
     let active = true
     supabase.rpc('public_commission_rates')
@@ -123,9 +125,19 @@ function FAQ() {
         if (row) setRates(row)
       })
       .catch(() => {})
+    supabase.rpc('public_platform_minimums')
+      .then(({ data, error }) => {
+        if (!active || error) return
+        if (Array.isArray(data)) setMinimums(data)
+      })
+      .catch(() => {})
     return () => { active = false }
   }, [])
-  const faqs = FAQS.map(f => (f.a === null ? { ...f, a: feeFaqAnswer(rates) } : f))
+  const LIVE_ANSWERS = {
+    'Is it free to join?': () => feeFaqAnswer(rates),
+    'How do I get paid?': () => payoutFaqAnswer(minimums),
+  }
+  const faqs = FAQS.map(f => (f.a === null ? { ...f, a: LIVE_ANSWERS[f.q]() } : f))
   return (
     <section className="py-20 px-6 bg-white">
       <div className="max-w-2xl mx-auto">
