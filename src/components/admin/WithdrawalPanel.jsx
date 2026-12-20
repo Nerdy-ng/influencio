@@ -1,8 +1,6 @@
 import { useState, useEffect } from "react";
-import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
-import { getAdminToken } from "../../lib/adminAuth";
-import { ArrowUpCircle, RotateCcw, Search, CheckCircle, XCircle, Clock, Info, AlertTriangle } from "lucide-react";
+import { ArrowUpCircle, RotateCcw, Search, CheckCircle, XCircle, Clock, Info } from "lucide-react";
 
 const fmtMoney = (n) => `₦${Number(n || 0).toLocaleString()}`;
 const fmtDate  = (d) => d ? new Date(d).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }) : "—";
@@ -21,16 +19,13 @@ const FILTERS = [
   { key: "failed",    label: "Failed" },
 ];
 
-export default function WithdrawalPanel({ showToast, auditLog }) {
+// View-only: payouts are handled in Finance → Payout Queue.
+export default function WithdrawalPanel() {
   const [payouts, setPayouts]         = useState([]);
   const [selected, setSelected]       = useState(null);
   const [filter, setFilter]           = useState("all");
   const [search, setSearch]           = useState("");
   const [loading, setLoading]         = useState(true);
-  const [busy, setBusy]               = useState(false);
-  const [actionModal, setActionModal] = useState(null); // "complete" | "fail"
-  const [refundWallet, setRefundWallet] = useState(true);
-  const [adminNote, setAdminNote]     = useState("");
 
   async function load() {
     setLoading(true);
@@ -62,42 +57,6 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
 
   useEffect(() => { load(); }, []);
 
-  async function handleMarkComplete() {
-    if (!selected) return;
-    setBusy(true);
-    const { error } = await adminDb.from("rubies_transactions")
-      .update({ status: "completed", note: adminNote || selected.note || "Marked completed by admin" })
-      .eq("id", selected.id);
-    if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }
-    auditLog?.("payout_mark_complete", "rubies_transaction", selected.id, selected.creatorName, { amount: selected.amount });
-    showToast(`Payout marked as completed for ${selected.creatorName}`);
-    setActionModal(null); setAdminNote("");
-    setSelected(prev => ({ ...prev, status: "completed" }));
-    await load(); setBusy(false);
-  }
-
-  async function handleMarkFailed() {
-    if (!selected) return;
-    setBusy(true);
-    const { error } = await adminDb.from("rubies_transactions")
-      .update({ status: "failed", note: adminNote || "Marked failed by admin" })
-      .eq("id", selected.id);
-    if (error) { showToast("Update failed: " + error.message, "error"); setBusy(false); return; }
-
-    if (refundWallet) {
-      await supabase.functions.invoke("admin-adjust-wallet", {
-        body: { action: "credit", user_id: selected.user_id, amount: Number(selected.amount), note: "Payout failed — funds returned by admin" },
-        headers: { "x-admin-token": getAdminToken() },
-      });
-    }
-
-    auditLog?.("payout_mark_failed", "rubies_transaction", selected.id, selected.creatorName, { amount: selected.amount, refunded: refundWallet });
-    showToast(`Payout marked as failed${refundWallet ? " · funds returned to wallet" : ""}`);
-    setActionModal(null); setAdminNote(""); setRefundWallet(true);
-    setSelected(prev => ({ ...prev, status: "failed" }));
-    await load(); setBusy(false);
-  }
-
   const filtered = payouts.filter(r => {
     const t = search.toLowerCase();
     const matchSearch = !t || r.creatorName.toLowerCase().includes(t) || (r.destination || "").toLowerCase().includes(t);
@@ -126,7 +85,7 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
       <div className="flex items-start gap-2 bg-indigo-50 border border-indigo-100 rounded-xl p-3">
         <Info className="w-4 h-4 text-indigo-500 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-indigo-700 leading-relaxed">
-          Payouts are creator-initiated and processed automatically via Rubies external transfer to their linked bank account. No manual approval needed. Failed payouts should be investigated in the Rubies BaaS dashboard.
+          This page is view-only. Payouts are handled in Finance → Payout Queue.
         </p>
       </div>
 
@@ -206,18 +165,6 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
                   })()}
                 </div>
               </div>
-              {selected.status === "pending" && (
-                <div className="flex gap-2">
-                  <button onClick={() => setActionModal("complete")}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-50 text-green-700 border border-green-200">
-                    <CheckCircle className="w-3 h-3" /> Mark Completed
-                  </button>
-                  <button onClick={() => { setRefundWallet(true); setActionModal("fail"); }}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">
-                    <XCircle className="w-3 h-3" /> Mark Failed
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -263,14 +210,14 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
               {selected.status === "failed" && (
                 <div className="rounded-xl p-4 border" style={{ backgroundColor: "#fff7ed", borderColor: "#fed7aa" }}>
                   <p className="text-xs font-bold text-orange-700 mb-1">Failed Payout</p>
-                  <p className="text-xs text-orange-600">Check the Rubies BaaS dashboard for the reference <strong>{selected.reference}</strong> to investigate. The creator's wallet balance was not debited if the transfer failed.</p>
+                  <p className="text-xs text-orange-600">Reference <strong>{selected.reference}</strong>. Follow up in Finance → Payout Queue.</p>
                 </div>
               )}
 
               {selected.status === "pending" && (
                 <div className="rounded-xl p-4 border" style={{ backgroundColor: "#fefce8", borderColor: "#fef08a" }}>
                   <p className="text-xs font-bold text-yellow-700 mb-1">Pending Confirmation</p>
-                  <p className="text-xs text-yellow-600">Rubies has accepted the transfer. Funds typically arrive within 1–3 business days. Status will update once confirmed.</p>
+                  <p className="text-xs text-yellow-600">Waiting for confirmation. Status updates once confirmed; follow up in Finance → Payout Queue.</p>
                 </div>
               )}
             </div>
@@ -285,66 +232,6 @@ export default function WithdrawalPanel({ showToast, auditLog }) {
         )}
       </div>
 
-      {/* Mark Completed modal */}
-      {actionModal === "complete" && selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              </div>
-              <h3 className="font-bold text-gray-900">Mark as Completed</h3>
-            </div>
-            <p className="text-sm text-gray-500 mb-4">
-              Confirm that {fmtMoney(selected.amount)} was successfully transferred to {selected.creatorName}. This updates the record only — no funds move.
-            </p>
-            <input value={adminNote} onChange={e => setAdminNote(stripInjection(e.target.value))}
-              placeholder="Admin note (optional)…"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 mb-4" />
-            <div className="flex gap-3">
-              <button onClick={() => { setActionModal(null); setAdminNote(""); }}
-                className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleMarkComplete} disabled={busy}
-                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-green-600 disabled:opacity-50">
-                {busy ? "Saving…" : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Mark Failed modal */}
-      {actionModal === "fail" && selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
-              </div>
-              <h3 className="font-bold text-gray-900">Mark as Failed</h3>
-            </div>
-            <p className="text-sm text-gray-500 mb-4">
-              Mark this {fmtMoney(selected.amount)} payout for {selected.creatorName} as failed.
-            </p>
-            <input value={adminNote} onChange={e => setAdminNote(stripInjection(e.target.value))}
-              placeholder="Reason for failure (optional)…"
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 mb-3" />
-            <label className="flex items-center gap-2 mb-4 cursor-pointer">
-              <input type="checkbox" checked={refundWallet} onChange={e => setRefundWallet(e.target.checked)}
-                className="w-4 h-4 accent-indigo-600" />
-              <span className="text-sm text-gray-700">Return {fmtMoney(selected.amount)} to creator's wallet</span>
-            </label>
-            <div className="flex gap-3">
-              <button onClick={() => { setActionModal(null); setAdminNote(""); setRefundWallet(true); }}
-                className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleMarkFailed} disabled={busy}
-                className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-600 disabled:opacity-50">
-                {busy ? "Saving…" : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,22 +1,10 @@
 import { useState, useEffect } from "react";
-import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
-import { getAdminToken } from "../../lib/adminAuth";
 import {
   RotateCcw, RefreshCw, Loader2, Search, ChevronDown, ChevronUp,
   Check, X, AlertTriangle, Clock, User, DollarSign, FileText,
   ArrowRight, CheckCircle, XCircle, Eye, UserCheck, Inbox,
 } from "lucide-react";
-
-const REASONS = [
-  "Duplicate charge",
-  "Service not delivered",
-  "Creator cancelled",
-  "Brand cancelled",
-  "Quality dispute",
-  "Unauthorized transaction",
-  "Other",
-];
 
 const STATUS_CONFIG = {
   pending:      { label: "Pending",      color: "#d97706", bg: "#fef3c7", Icon: Clock       },
@@ -31,34 +19,15 @@ const fmtDate = (d) => d
 
 const fmtNaira = (n) => `₦${Number(n || 0).toLocaleString()}`;
 
-export default function RefundWorkflowPanel({ showToast, auditLog }) {
+// View-only: refunds are handled in Collabs → Disputes.
+export default function RefundWorkflowPanel() {
   const [refunds, setRefunds]         = useState([]);
   const [loading, setLoading]         = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch]           = useState("");
   const [selected, setSelected]       = useState(null);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [resolveNote, setResolveNote] = useState("");
-  const [showCreate, setShowCreate]   = useState(false);
-  const [adminName, setAdminName]     = useState("Admin");
 
-  // Create form
-  const [form, setForm] = useState({
-    requester_name: "", requester_email: "", amount: "",
-    reason: REASONS[0], description: "", transaction_ref: "",
-  });
-  const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("brandiór_admin_token");
-      if (raw) {
-        const p = JSON.parse(atob(raw.split(".")[1] ?? "e30="));
-        setAdminName(p?.name || "Admin");
-      }
-    } catch {}
-    load();
-  }, []);
+  useEffect(() => { load(); }, []);
 
   async function load() {
     setLoading(true);
@@ -69,87 +38,6 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
       .limit(200);
     setRefunds(data || []);
     setLoading(false);
-  }
-
-  async function claimReview(r) {
-    const { error } = await adminDb.from("refund_requests").update({
-      status:      "under_review",
-      assigned_to: adminName,
-      claimed_at:  new Date().toISOString(),
-    }).eq("id", r.id);
-    if (error) { showToast?.("Failed to claim", "error"); return; }
-    auditLog?.("refund_claimed", { id: r.id, admin: adminName });
-    showToast?.("Refund claimed — now under review");
-    reload(r.id, { status: "under_review", assigned_to: adminName });
-    setSelected(s => s?.id === r.id ? { ...s, status: "under_review", assigned_to: adminName } : s);
-  }
-
-  async function resolve(r, approved) {
-    if (!resolveNote.trim() && !approved) {
-      showToast?.("Add a note explaining the rejection", "error");
-      return;
-    }
-    setActionLoading(true);
-
-    const patch = {
-      status:        approved ? "approved" : "rejected",
-      resolved_by:   adminName,
-      resolved_at:   new Date().toISOString(),
-      resolution_note: resolveNote.trim() || null,
-    };
-
-    const { error } = await adminDb.from("refund_requests").update(patch).eq("id", r.id);
-    if (error) { showToast?.("Failed to resolve", "error"); setActionLoading(false); return; }
-
-    if (approved && r.user_id && r.amount) {
-      const { error: creditErr } = await supabase.functions.invoke("admin-adjust-wallet", {
-        body: { action: "credit", user_id: r.user_id, amount: Number(r.amount), note: `Refund approved — request ${r.id}` },
-        headers: { "x-admin-token": getAdminToken() },
-      });
-      if (creditErr) {
-        showToast?.("Refund approved but wallet credit failed: " + creditErr.message, "error");
-        setActionLoading(false);
-        return;
-      }
-    }
-
-    auditLog?.(approved ? "refund_approved" : "refund_rejected", { id: r.id, amount: r.amount, admin: adminName });
-    showToast?.(approved ? `Refund of ${fmtNaira(r.amount)} approved` : "Refund rejected");
-    reload(r.id, patch);
-    setSelected(s => s?.id === r.id ? { ...s, ...patch } : s);
-    setResolveNote("");
-    setActionLoading(false);
-  }
-
-  async function createRefund() {
-    if (!form.requester_name.trim() || !form.amount || !form.reason) {
-      showToast?.("Name, amount, and reason are required", "error");
-      return;
-    }
-    setCreating(true);
-    const { error } = await adminDb.from("refund_requests").insert({
-      requester_name:  form.requester_name.trim(),
-      requester_email: form.requester_email.trim() || null,
-      amount:          Number(form.amount),
-      reason:          form.reason,
-      description:     form.description.trim() || null,
-      transaction_ref: form.transaction_ref.trim() || null,
-      status:          "pending",
-      logged_by:       adminName,
-    });
-    if (error) { showToast?.("Failed to create", "error"); }
-    else {
-      auditLog?.("refund_logged", { amount: form.amount, reason: form.reason });
-      showToast?.("Refund request logged");
-      setForm({ requester_name: "", requester_email: "", amount: "", reason: REASONS[0], description: "", transaction_ref: "" });
-      setShowCreate(false);
-      load();
-    }
-    setCreating(false);
-  }
-
-  function reload(id, patch) {
-    setRefunds(prev => prev.map(r => r.id === id ? { ...r, ...patch } : r));
   }
 
   const counts = {
@@ -179,16 +67,11 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Refund Workflow</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Manage refund requests with reason tracking and wallet credits</p>
+          <p className="text-sm text-gray-500 mt-0.5">View-only. Refunds are handled in Collabs → Disputes.</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={load} className="p-2 rounded-xl hover:bg-gray-100 transition-colors">
             <RefreshCw className="w-4 h-4 text-gray-400" />
-          </button>
-          <button onClick={() => setShowCreate(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: "#7c3aed" }}>
-            <FileText className="w-4 h-4" /> Log Refund
           </button>
         </div>
       </div>
@@ -207,78 +90,6 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
           </div>
         ))}
       </div>
-
-      {/* Log refund form */}
-      {showCreate && (
-        <div className="rounded-2xl border bg-white p-5 space-y-4" style={{ borderColor: "#7c3aed40" }}>
-          <div className="flex items-center justify-between">
-            <p className="font-bold text-gray-900">Log new refund request</p>
-            <button onClick={() => setShowCreate(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
-              <X className="w-4 h-4 text-gray-400" />
-            </button>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-gray-500 block mb-1">User name *</label>
-              <input value={form.requester_name} onChange={e => setForm(f => ({ ...f, requester_name: e.target.value }))}
-                placeholder="e.g. Adaeze Okafor"
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2" />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 block mb-1">Email (optional)</label>
-              <input value={form.requester_email} onChange={e => setForm(f => ({ ...f, requester_email: e.target.value }))}
-                placeholder="user@email.com" type="email"
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2" />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 block mb-1">Amount (₦) *</label>
-              <input value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
-                placeholder="e.g. 50000" type="number" min="0"
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2" />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 block mb-1">Transaction reference</label>
-              <input value={form.transaction_ref} onChange={e => setForm(f => ({ ...f, transaction_ref: e.target.value }))}
-                placeholder="e.g. collab-id or payout-ref"
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2" />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">Reason *</label>
-            <div className="flex flex-wrap gap-2">
-              {REASONS.map(r => (
-                <button key={r} onClick={() => setForm(f => ({ ...f, reason: r }))}
-                  className="px-3 py-1.5 rounded-full text-xs font-bold border transition-all"
-                  style={{
-                    backgroundColor: form.reason === r ? "#7c3aed" : "white",
-                    color:           form.reason === r ? "white"    : "#6b7280",
-                    borderColor:     form.reason === r ? "#7c3aed"  : "#e5e7eb",
-                  }}>
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">Description (optional)</label>
-            <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-              rows={2} placeholder="Additional context…"
-              className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm resize-none focus:outline-none focus:ring-2" />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button onClick={() => setShowCreate(false)}
-              className="px-4 py-2 rounded-xl text-sm font-bold text-gray-500 border border-gray-200 hover:bg-gray-50">
-              Cancel
-            </button>
-            <button onClick={createRefund} disabled={creating}
-              className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-              style={{ backgroundColor: "#7c3aed" }}>
-              {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
-              Log Request
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Filters */}
       <div className="flex gap-2 flex-wrap">
@@ -319,7 +130,7 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
           <Inbox className="w-10 h-10 mb-3 opacity-25" />
           <p className="font-semibold">No refund requests</p>
           <p className="text-xs mt-1 text-gray-300">
-            {statusFilter !== "all" ? "Try switching the filter" : "Log one with the button above"}
+            {statusFilter !== "all" ? "Try switching the filter" : "Refunds are handled in Collabs → Disputes"}
           </p>
         </div>
       ) : (
@@ -395,49 +206,11 @@ export default function RefundWorkflowPanel({ showToast, auditLog }) {
                       </div>
                     )}
 
-                    {/* Actions */}
-                    {r.status === "pending" && (
-                      <div className="flex justify-end">
-                        <button onClick={() => claimReview(r)}
-                          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white"
-                          style={{ backgroundColor: "#0891b2" }}>
-                          <UserCheck className="w-4 h-4" /> Claim & Review
-                        </button>
-                      </div>
-                    )}
-
-                    {r.status === "under_review" && (
-                      <div className="space-y-3">
-                        <div>
-                          <label className="text-xs font-bold text-gray-500 block mb-1">Resolution note (required for rejection)</label>
-                          <textarea value={resolveNote} onChange={e => setResolveNote(e.target.value)}
-                            rows={2} placeholder="Explain the decision…"
-                            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm resize-none focus:outline-none focus:ring-2" />
-                        </div>
-                        <div className="flex justify-end gap-2">
-                          <button onClick={() => resolve(r, false)} disabled={actionLoading}
-                            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold border disabled:opacity-50"
-                            style={{ borderColor: "#dc2626", color: "#dc2626" }}>
-                            {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
-                            Reject
-                          </button>
-                          <button onClick={() => resolve(r, true)} disabled={actionLoading}
-                            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-                            style={{ backgroundColor: "#059669" }}>
-                            {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                            Approve & Credit Wallet
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
                     {(r.status === "approved" || r.status === "rejected") && (
                       <div className="flex items-center gap-2 text-sm text-gray-400">
                         <cfg.Icon className="w-4 h-4" style={{ color: cfg.color }} />
                         <span style={{ color: cfg.color }}>
-                          {r.status === "approved"
-                            ? `Refund of ${fmtNaira(r.amount)} credited to wallet`
-                            : "Refund rejected — no wallet credit issued"}
+                          {r.status === "approved" ? "Approved" : "Rejected"}
                         </span>
                       </div>
                     )}

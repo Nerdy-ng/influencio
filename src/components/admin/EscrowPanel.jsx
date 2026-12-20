@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
 import { getAdminToken } from "../../lib/adminAuth";
-import { Lock, RotateCcw, Search, Unlock, ArrowDownLeft, Split } from "lucide-react";
+import { Lock, RotateCcw, Search, Unlock, Info } from "lucide-react";
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\\`]/g, '');
 const fmtMoney = (n) => `₦${Number(n || 0).toLocaleString()}`;
@@ -18,10 +18,8 @@ export default function EscrowPanel({ showToast, auditLog }) {
   const [search, setSearch]       = useState("");
   const [loading, setLoading]     = useState(true);
   const [busy, setBusy]           = useState(false);
-  const [splitPct, setSplitPct]   = useState(50);
-  const [splitModal, setSplitModal] = useState(false);
   const [releaseNote, setReleaseNote] = useState("");
-  const [releaseModal, setReleaseModal] = useState(null); // "release" | "refund"
+  const [releaseModal, setReleaseModal] = useState(null); // "release"
 
   async function load() {
     setLoading(true);
@@ -62,70 +60,6 @@ export default function EscrowPanel({ showToast, auditLog }) {
     });
     showToast(`${fmtMoney(data?.payout_released ?? selected.creator_payout)} sent to ${selected.creatorName}`);
     setReleaseModal(null); setReleaseNote("");
-    await load(); setBusy(false);
-  }
-
-  async function handleRefund() {
-    if (!selected) return;
-    setBusy(true);
-    const { data, error } = await supabase.functions.invoke("admin-escrow-refund", {
-      body: { collab_id: selected.id, note: releaseNote || "Admin manual refund" },
-      headers: { "x-admin-token": getAdminToken() },
-    });
-    if (error || data?.error) {
-      showToast(data?.error || error?.message || "Refund failed", "error");
-      setBusy(false); return;
-    }
-    auditLog?.("escrow_refund", "collab", selected.id, selected.brandName, {
-      amount: data?.refund_amount, mode: data?.transfer_mode,
-    });
-    if (data?.manual_action_needed) {
-      showToast(`Refund logged — no Rubies/bank account on file. Process ${fmtMoney(data?.refund_amount)} manually via Rubies dashboard.`, "warn");
-    } else {
-      showToast(`${fmtMoney(data?.refund_amount)} refunded to ${selected.brandName}`);
-    }
-    setReleaseModal(null); setReleaseNote("");
-    await load(); setBusy(false);
-  }
-
-  async function handleSplit() {
-    if (!selected) return;
-    setBusy(true);
-    const total        = Number(selected.total_amount);
-    const brandShare   = Math.round(total * (splitPct / 100));
-    const creatorShare = total - brandShare;
-
-    // Release creator's portion via Rubies internalTransfer
-    if (creatorShare > 0) {
-      const { data, error } = await supabase.functions.invoke("admin-collab-release", {
-        body: {
-          collab_id:          selected.id,
-          payout_override:    creatorShare,
-          mark_as:            "split",
-          note:               `Admin split ${splitPct}/${100 - splitPct}`,
-          skip_collab_update: false,
-        },
-        headers: { "x-admin-token": getAdminToken() },
-      });
-      if (error || data?.error) {
-        showToast(data?.error || error?.message || "Split failed", "error");
-        setBusy(false); return;
-      }
-    } else {
-      await adminDb.from("collabs").update({ payment_status: "split", status: "completed" }).eq("id", selected.id);
-    }
-
-    // Brand's share — virtual wallet credit
-    if (brandShare > 0) {
-      await supabase.functions.invoke("admin-adjust-wallet", {
-        body: { action: "credit", user_id: selected.brand_id, amount: brandShare, note: "Escrow split — brand share" },
-        headers: { "x-admin-token": getAdminToken() },
-      });
-    }
-
-    auditLog?.("escrow_split", "collab", selected.id, `${selected.brandName} × ${selected.creatorName}`, { brandShare, creatorShare, pct: splitPct });
-    showToast(`Split: ${fmtMoney(brandShare)} to brand · ${fmtMoney(creatorShare)} to creator`);
-    setSplitModal(false);
     await load(); setBusy(false);
   }
 
@@ -205,13 +139,10 @@ export default function EscrowPanel({ showToast, auditLog }) {
                 <button onClick={() => setReleaseModal("release")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-green-50 text-green-700">
                   <Unlock className="w-3 h-3" /> Release to Creator
                 </button>
-                <button onClick={() => setReleaseModal("refund")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700">
-                  <ArrowDownLeft className="w-3 h-3" /> Refund Brand
-                </button>
-                <button onClick={() => setSplitModal(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-purple-50 text-purple-700">
-                  <Split className="w-3 h-3" /> Split
-                </button>
               </div>
+              <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-3">
+                <Info className="w-3.5 h-3.5 flex-shrink-0" /> Refunds and splits are handled in Collabs → Disputes.
+              </p>
             </div>
             <div className="flex-1 overflow-y-auto p-5 space-y-3">
               {[
@@ -238,24 +169,22 @@ export default function EscrowPanel({ showToast, auditLog }) {
         )}
       </div>
 
-      {/* Release/Refund modal */}
+      {/* Release modal */}
       {releaseModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <h3 className="font-bold text-gray-900 mb-2">{releaseModal === "release" ? "Release to Creator" : "Refund to Brand"}</h3>
+            <h3 className="font-bold text-gray-900 mb-2">Release to Creator</h3>
             <p className="text-sm text-gray-500 mb-4">
-              {releaseModal === "release"
-                ? `${fmtMoney(selected?.creator_payout || selected?.total_amount)} will be added to ${selected?.creatorName}'s wallet.`
-                : `${fmtMoney(selected?.total_amount)} will be refunded to ${selected?.brandName}'s wallet.`}
+              {`${fmtMoney(selected?.creator_payout || selected?.total_amount)} will be added to ${selected?.creatorName}'s wallet.`}
             </p>
             <input value={releaseNote} onChange={e => setReleaseNote(stripInjection(e.target.value))}
               placeholder="Admin note (optional)…"
               className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-indigo-400 mb-4" />
             <div className="flex gap-3">
               <button onClick={() => { setReleaseModal(null); setReleaseNote(""); }} className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={releaseModal === "release" ? handleRelease : handleRefund} disabled={busy}
+              <button onClick={handleRelease} disabled={busy}
                 className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-                style={{ backgroundColor: releaseModal === "release" ? "#16a34a" : "#4f46e5" }}>
+                style={{ backgroundColor: "#16a34a" }}>
                 Confirm
               </button>
             </div>
@@ -263,30 +192,6 @@ export default function EscrowPanel({ showToast, auditLog }) {
         </div>
       )}
 
-      {/* Split modal */}
-      {splitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <h3 className="font-bold text-gray-900 mb-4">Split Escrow — {fmtMoney(selected?.total_amount)}</h3>
-            <div className="mb-4">
-              <div className="flex justify-between text-xs font-semibold text-gray-500 mb-1">
-                <span>Brand: {fmtMoney(Math.round(Number(selected?.total_amount || 0) * splitPct / 100))}</span>
-                <span>Creator: {fmtMoney(Math.round(Number(selected?.total_amount || 0) * (100 - splitPct) / 100))}</span>
-              </div>
-              <input type="range" min="0" max="100" value={splitPct} onChange={e => setSplitPct(Number(e.target.value))}
-                className="w-full h-2 accent-purple-600" />
-              <div className="flex justify-between text-xs text-gray-400 mt-1">
-                <span>{splitPct}% to brand</span>
-                <span>{100 - splitPct}% to creator</span>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setSplitModal(false)} className="flex-1 py-2.5 rounded-xl border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleSplit} disabled={busy} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-purple-600 disabled:opacity-50">Apply Split</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
