@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "../../lib/supabase";
 import { adminDb } from "../../lib/adminDb";
+import { compareNames, latestVerifiedName } from "../../lib/nameMatch";
 import {
   CheckCircle, XCircle, Clock, RefreshCw, Loader2,
   ChevronDown, ChevronUp, AlertCircle, DollarSign,
@@ -30,6 +31,10 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
   // the request offers no Approve / Reject (even if a stale list still shows it as pending); only Check with Rubies.
   const [outcomeUnknown, setOutcomeUnknown] = useState({});
   const [adminName, setAdminName]       = useState("Admin");
+  // Names for each request (Terms 8.6, information only): { ok, verified: user_id → name | null,
+  // lookup: "user_id|account_number" → account name from the bank lookup }. ok=false when the read failed.
+  const [names, setNames]               = useState({ ok: true, verified: {}, lookup: {} });
+  const namesSeq = useRef(0);   // only the latest load's names are kept
 
   useEffect(() => {
     try {
@@ -53,6 +58,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
     const { data, error } = await q;
     if (error) showToast?.("Failed to load payout requests", "error");
     setRequests(data || []);
+    loadNames(data || []);
     // Forget an unknown outcome only from the server's own state, never from anything the browser did:
     //   • "unknown" (rubies-payout said payout_outcome_unknown): only when the request is approved / rejected, or after
     //     a Check with Rubies decision that resolved it (handleCheckWithRubies);
@@ -66,6 +72,40 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
       return next;
     });
     setLoading(false);
+  }
+
+  // Verified name = identity_verifications.verified_first_name + verified_last_name (the name the BVN / NIN check
+  // accepted, latest verified row). Name from the bank lookup = payout_account_registrations.account_name (saved by
+  // resolve-bank-account from the bank's name enquiry) for this creator + account number. Read-only.
+  async function loadNames(rows) {
+    const seq = ++namesSeq.current;
+    const ids = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
+    if (!ids.length) { setNames({ ok: true, verified: {}, lookup: {} }); return; }
+    const [iv, reg] = await Promise.all([
+      adminDb.from("identity_verifications")
+        .select("user_id, status, verified_first_name, verified_last_name, verified_at")
+        .in("user_id", ids).eq("status", "verified").limit(1000),
+      adminDb.from("payout_account_registrations")
+        .select("user_id, account_number, account_name")
+        .in("user_id", ids).limit(1000),
+    ]);
+    if (seq !== namesSeq.current) return;
+    if (iv.error || reg.error || !Array.isArray(iv.data) || !Array.isArray(reg.data)) {
+      setNames({ ok: false, verified: {}, lookup: {} });
+      return;
+    }
+    const verified = {};
+    for (const id of ids) verified[id] = latestVerifiedName(iv.data.filter(r => r.user_id === id));
+    const lookup = {};
+    for (const r of reg.data) if (r.account_name) lookup[`${r.user_id}|${r.account_number}`] = r.account_name;
+    setNames({ ok: true, verified, lookup });
+  }
+
+  function nameInfo(req) {
+    if (!names.ok) return { ok: false };
+    const bankLookup = names.lookup[`${req.user_id}|${req.account_number}`] || null;
+    const verified   = names.verified[req.user_id] ?? null;
+    return { ok: true, bankLookup, verified, match: compareNames(bankLookup || req.account_name, verified) };
   }
 
   // Server-side execution (brandior-mobile migration 20261214090000 + rubies-payout): the payout is executed from
@@ -349,6 +389,7 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
             const meta = STATUS[req.status] || STATUS.pending;
             const isOpen = expanded === req.id;
             const busy   = processing === req.id;
+            const ni     = nameInfo(req);
             return (
               <div key={req.id} className="rounded-2xl border bg-white overflow-hidden" style={{ borderColor: "#e5e7eb" }}>
                 {/* Row header */}
@@ -361,6 +402,13 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                     <p className="font-semibold text-gray-900 truncate">{req.creator_name || "Creator"}</p>
                     <p className="text-xs text-gray-500">{req.bank_name} · ****{(req.account_number || "").slice(-4)}</p>
                   </div>
+                  {ni.ok && ni.match === "different" && (
+                    <span title="The bank account name and the verified name look different"
+                      className="text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 flex items-center gap-1"
+                      style={{ backgroundColor: "#fff7ed", color: "#9a3412", border: "1px solid #fdba74" }}>
+                      <AlertCircle className="w-3 h-3" /> Names differ
+                    </span>
+                  )}
                   <p className="font-black text-violet-700 flex-shrink-0">{fmtMoney(req.amount)}</p>
                   <span className="text-xs font-semibold px-3 py-1 rounded-full flex-shrink-0"
                     style={{ backgroundColor: meta.bg, color: meta.text, border: `1px solid ${meta.border}` }}>
@@ -388,6 +436,39 @@ export default function PayoutApprovalPanel({ showToast, auditLog }) {
                           <p className="text-sm font-bold text-amber-900 font-mono select-all">{v}</p>
                         </div>
                       ))}
+                    </div>
+
+                    {/* Names (Terms 8.6). Information only: approval stays the admin's decision. */}
+                    <div className="rounded-2xl p-4 space-y-2 bg-white" style={{ border: "1px solid #e5e7eb" }}>
+                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Name check</p>
+                      {!ni.ok ? (
+                        <p className="text-sm text-amber-700">Couldn't load the verified name or bank lookup name. Refresh to try again.</p>
+                      ) : (
+                        <>
+                          {[
+                            ["Account name on request",  req.account_name],
+                            ["Name from bank lookup",    ni.bankLookup],
+                            ["Verified name (BVN / NIN)", ni.verified],
+                          ].map(([l, v]) => (
+                            <div key={l} className="flex items-center justify-between gap-3">
+                              <p className="text-xs text-gray-500">{l}</p>
+                              <p className={`text-sm text-right ${v ? "font-semibold text-gray-900" : "italic text-gray-400"}`}>{v || "Not recorded"}</p>
+                            </div>
+                          ))}
+                          {ni.match === "different" && (
+                            <p className="text-xs rounded-lg px-3 py-2 flex items-start gap-1.5" style={{ backgroundColor: "#fff7ed", color: "#9a3412", border: "1px solid #fdba74" }}>
+                              <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+                              The bank account name and the verified name look different. Check before approving.
+                            </p>
+                          )}
+                          {ni.match === "similar" && (
+                            <p className="text-xs text-gray-500">Names match apart from extra names or initials.</p>
+                          )}
+                          {ni.match === "same" && (
+                            <p className="text-xs text-green-700 flex items-center gap-1"><CheckCircle className="w-3.5 h-3.5" /> Names match.</p>
+                          )}
+                        </>
+                      )}
                     </div>
 
                     {/* Creator + request info */}
