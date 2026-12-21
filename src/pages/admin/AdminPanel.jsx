@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import "./adminMobile.css";
 import { validateAdminSession, clearAdminSession, callAdminFn, getAdminToken, registerAdminSession, logSecurityEvent } from "../../lib/adminAuth";
@@ -22,6 +22,8 @@ import PushNotificationPanel from "../../components/admin/PushNotificationPanel"
 import AuditLogPanel from "../../components/admin/AuditLogPanel";
 import UserActivityPanel, { activityMeta, timeAgo as activityTimeAgo } from "../../components/admin/UserActivityPanel";
 import UserDetailModal from "../../components/admin/UserDetailModal";
+import { checkMemberOpenItems } from "../../lib/memberOpenItems";
+import { openItemsSentence, TERMS_14_1_NOTE, OPEN_ITEMS_CHECK_FAILED } from "../../lib/openItems";
 import { cleanName, displayNameError, officialNameError, middleNameError, linkError, bareHandle } from "../../lib/creatorNames";
 import JobPostsPanel from "../../components/admin/JobPostsPanel";
 import RateCardModerationPanel from "../../components/admin/RateCardModerationPanel";
@@ -136,20 +138,64 @@ function Toggle({ checked, onChange }) {
   );
 }
 
-function ConfirmModal({ title, message, onConfirm, onCancel }) {
+// z-[60]: opens above the member details window (z-50) when started from there.
+// notice (optional): shown above the message. confirmLabel / confirmDisabled: optional.
+function ConfirmModal({ title, message, notice, confirmLabel = "Confirm", confirmDisabled = false, onConfirm, onCancel }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.6)" }}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.6)" }}>
+      <div className={`bg-white rounded-2xl shadow-2xl w-full ${notice ? "max-w-md" : "max-w-sm"} p-6`}>
         <div className="flex items-center gap-3 mb-3">
           <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: "#fee2e2" }}>
             <AlertTriangle className="w-5 h-5" style={{ color: "#dc2626" }} />
           </div>
           <h3 className="font-semibold text-gray-900">{title}</h3>
         </div>
+        {notice}
         <p className="text-sm text-gray-600 mb-6">{message}</p>
         <div className="flex gap-3">
           <button onClick={onCancel} className="flex-1 py-2 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-          <button onClick={onConfirm} className="flex-1 py-2 rounded-lg text-sm font-medium text-white" style={{ backgroundColor: "#dc2626" }}>Confirm</button>
+          <button onClick={onConfirm} disabled={confirmDisabled} className="flex-1 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40" style={{ backgroundColor: "#dc2626" }}>{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Open items shown in the Delete account confirm (Terms 14.1). check: { state: 'checking' } |
+// { state: 'failed' } | { state: 'done', counts }.
+function OpenItemsNotice({ check }) {
+  if (check.state === "checking") {
+    return (
+      <div className="rounded-xl p-3 mb-4 text-sm text-gray-600 flex items-center gap-2" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+        <Clock className="w-4 h-4 flex-shrink-0" /> Checking open collabs, disputes and withdrawals…
+      </div>
+    );
+  }
+  if (check.state === "failed") {
+    return (
+      <div className="rounded-xl p-3 mb-4 text-sm font-medium" style={{ backgroundColor: "#fffbeb", border: "1.5px solid #f59e0b", color: "#92400e" }}>
+        <div className="flex items-start gap-2"><AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /><span>{OPEN_ITEMS_CHECK_FAILED} Check Collaborations, Disputes and the Payout Queue before going ahead.</span></div>
+      </div>
+    );
+  }
+  const c = check.counts;
+  const sentence = openItemsSentence(c);
+  if (!sentence) {
+    return (
+      <div className="rounded-xl p-3 mb-4 text-sm" style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534" }}>
+        <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 flex-shrink-0" /><span>No open collabs, disputes or withdrawals.</span></div>
+        {c.withdrawalChecks > 0 && <p className="text-xs mt-1.5" style={{ color: "#4d7c0f" }}>Note: they started a withdrawal check in the last 7 days.</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl p-4 mb-4" style={{ backgroundColor: "#fef2f2", border: "2px solid #dc2626" }}>
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="w-5 h-5 mt-0.5 flex-shrink-0" style={{ color: "#dc2626" }} />
+        <div className="text-sm" style={{ color: "#7f1d1d" }}>
+          <p className="font-bold">{sentence}</p>
+          <p className="mt-1">{TERMS_14_1_NOTE} Close anyway?</p>
+          {c.withdrawalChecks > 0 && <p className="text-xs mt-1.5">They also started a withdrawal check in the last 7 days.</p>}
         </div>
       </div>
     </div>
@@ -1277,19 +1323,37 @@ export default function AdminPanel() {
     showToast("User profile updated successfully.");
   };
 
+  // Before confirming, the member's open collabs, disputes and withdrawals are looked up and shown (Terms 14.1).
+  // The admin can still go ahead; the confirm button waits only until the check has finished or failed.
+  const deleteCheckRef = useRef(0);
   const handleDeleteUser = (userId) => {
     const target = users.find(u => u.id === userId);
+    const checkId = ++deleteCheckRef.current;
+    const onConfirm = async () => {
+      const ok = await setAccountStatus(userId, 'delete');
+      setConfirmModal(null);
+      if (!ok) return;
+      setUsers(prev => prev.filter(u => u.id !== userId));
+      setViewUser(null);
+      showToast("Account deleted.");
+    };
     setConfirmModal({
+      checkId,
       title: "Delete Account",
       message: `Delete ${target?.name}'s account? They will no longer be able to sign in. Their records are kept.`,
-      onConfirm: async () => {
-        const ok = await setAccountStatus(userId, 'delete');
-        setConfirmModal(null);
-        if (!ok) return;
-        setUsers(prev => prev.filter(u => u.id !== userId));
-        setViewUser(null);
-        showToast("Account deleted.");
-      },
+      notice: <OpenItemsNotice check={{ state: "checking" }} />,
+      confirmDisabled: true,
+      onConfirm,
+    });
+    checkMemberOpenItems(userId).then((res) => {
+      const check = res.ok ? { state: "done", counts: res.counts } : { state: "failed" };
+      const hasOpen = !res.ok || res.counts.total > 0;
+      setConfirmModal(prev => prev?.checkId === checkId ? {
+        ...prev,
+        notice: <OpenItemsNotice check={check} />,
+        confirmDisabled: false,
+        confirmLabel: hasOpen ? "Close anyway" : "Confirm",
+      } : prev);
     });
   };
 
@@ -3389,6 +3453,9 @@ export default function AdminPanel() {
         <ConfirmModal
           title={confirmModal.title}
           message={confirmModal.message}
+          notice={confirmModal.notice}
+          confirmLabel={confirmModal.confirmLabel}
+          confirmDisabled={confirmModal.confirmDisabled}
           onConfirm={confirmModal.onConfirm}
           onCancel={() => setConfirmModal(null)}
         />
