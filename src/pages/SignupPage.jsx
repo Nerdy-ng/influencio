@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { Zap, Star, TrendingUp, Eye, EyeOff, ArrowRight, CheckCircle, Mail, Lock, User, ChevronLeft, MapPin, Briefcase, FileText, Globe, Building2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { inlineParts, loadSignupNotice } from '../lib/legalContent'
 import { getLogo } from '../lib/brandSettings'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 
@@ -136,6 +137,13 @@ export default function SignupPage() {
   const [talentTypes, setTalentTypes] = useState([])
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Notice from the Terms (Admin → Content → CMS, "Sign-up Notice"), shown under the agree line when active.
+  const [termsNotice, setTermsNotice] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    loadSignupNotice(supabase).then(t => { if (!cancelled) setTermsNotice(t) })
+    return () => { cancelled = true }
+  }, [])
   const [form, setForm] = useState({ name: '', ownerName: '', email: '', password: '', website: '', industry: '' })
   const [errors, setErrors] = useState({})
   const [authError, setAuthError] = useState('')
@@ -586,6 +594,11 @@ export default function SignupPage() {
                 <a href="/terms" className="font-medium" style={{ color: purple }}>Terms of Service</a>{' '}
                 and <a href="/privacy" className="font-medium" style={{ color: purple }}>Privacy Policy</a>.
               </p>
+              {termsNotice && (
+                <p className="text-brand-dark/60 text-[11px] leading-relaxed">
+                  {inlineParts(termsNotice).map((p, j) => (p.bold ? <strong key={j}>{p.text}</strong> : p.text))}
+                </p>
+              )}
               {authError && <p className="text-xs text-center py-2 px-3 rounded-lg" style={{ color: pink, backgroundColor: '#fff0f5' }}>{authError}</p>}
 
               {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}
@@ -709,6 +722,11 @@ export default function SignupPage() {
                 <a href="/terms" className="font-medium" style={{ color: purple }}>Terms of Service</a>{' '}
                 and <a href="/privacy" className="font-medium" style={{ color: purple }}>Privacy Policy</a>.
               </p>
+              {termsNotice && (
+                <p className="text-brand-dark/60 text-[11px] leading-relaxed">
+                  {inlineParts(termsNotice).map((p, j) => (p.bold ? <strong key={j}>{p.text}</strong> : p.text))}
+                </p>
+              )}
               {authError && <p className="text-xs text-center py-2 px-3 rounded-lg" style={{ color: pink, backgroundColor: '#fff0f5' }}>{authError}</p>}
 
               {TURNSTILE_SITE_KEY && <div ref={turnstileRef} className="flex justify-center" />}

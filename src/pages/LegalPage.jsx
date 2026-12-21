@@ -3,7 +3,7 @@ import { useLocation, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import Navbar from '../components/Navbar'
 import { supabase } from '../lib/supabase'
-import { CMS_LEGAL_TYPES, loadCmsLegal } from '../lib/legalContent'
+import { CMS_LEGAL_TYPES, inlineParts, loadCmsLegal } from '../lib/legalContent'
 
 const DEFAULT_CONTENT = {
   terms: `## TERMS AND CONDITIONS OF USE
@@ -396,6 +396,13 @@ const DEFAULTS = {
   'acceptable-use': { title: 'Acceptable Use Policy', key: 'brandior_legal_acceptable_use', path: '/acceptable-use' },
 }
 
+// Announced Terms that are not yet in force (CMS type terms_next). Not in the switcher; linked from the notice email.
+const UPCOMING = { title: 'Upcoming Terms of Service', path: '/terms/upcoming' }
+
+function renderInline(line) {
+  return inlineParts(line).map((p, j) => (p.bold ? <strong key={j} style={{ color: '#1e0040' }}>{p.text}</strong> : p.text))
+}
+
 function renderContent(text) {
   return text.split('\n').map((line, i) => {
     if (line.startsWith('## ')) {
@@ -405,15 +412,20 @@ function renderContent(text) {
       return <h3 key={i} className="text-base font-bold mt-6 mb-2" style={{ color: '#3b0764' }}>{line.slice(4)}</h3>
     }
     if (line.trim() === '') return <div key={i} className="h-2" />
-    return <p key={i} className="text-sm leading-relaxed mb-2" style={{ color: '#4b5563' }}>{line}</p>
+    if (line.startsWith('# ')) return null
+    if (line.startsWith('- ')) {
+      return <p key={i} className="text-sm leading-relaxed mb-1 pl-4" style={{ color: '#4b5563' }}>• {renderInline(line.slice(2))}</p>
+    }
+    return <p key={i} className="text-sm leading-relaxed mb-2" style={{ color: '#4b5563' }}>{renderInline(line)}</p>
   })
 }
 
 export default function LegalPage() {
   const location = useLocation()
-  const type = location.pathname.replace('/', '')
-  const docType = DEFAULTS[type] ? type : 'terms'
-  const config = DEFAULTS[docType]
+  const type = location.pathname.replace(/^\/|\/$/g, '')
+  const upcoming = type === 'terms/upcoming'
+  const docType = upcoming ? 'terms_next' : (DEFAULTS[type] ? type : 'terms')
+  const config = upcoming ? UPCOMING : DEFAULTS[docType]
   // Terms come from Admin → Content → CMS, the same entries the app shows. The built-in copy below is only a
   // backup for when the CMS has no active entries or cannot be reached.
   const fromCms = CMS_LEGAL_TYPES.includes(docType)
@@ -426,7 +438,7 @@ export default function LegalPage() {
   }, [docType, fromCms])
   const cmsLoading = fromCms && cms.type !== docType
   const content = fromCms
-    ? (cms.text || DEFAULT_CONTENT[docType] || '')
+    ? (cms.text || (upcoming ? '' : DEFAULT_CONTENT[docType]) || '')
     : ((typeof localStorage !== 'undefined' && localStorage.getItem(config.key)) || DEFAULT_CONTENT[docType] || '')
 
   return (
@@ -445,7 +457,7 @@ export default function LegalPage() {
               key={key}
               to={val.path}
               className="px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-              style={docType === key
+              style={(upcoming ? 'terms' : docType) === key
                 ? { backgroundColor: '#7c3aed', color: '#fff' }
                 : { backgroundColor: '#f3e8ff', color: '#7c3aed' }}>
               {val.title}
@@ -461,7 +473,9 @@ export default function LegalPage() {
           <div className="mt-6">
             {cmsLoading ? (
               <p className="text-sm text-gray-400">Loading…</p>
-            ) : content ? renderContent(content) : (
+            ) : content ? renderContent(content) : upcoming ? (
+              <p className="text-sm text-gray-500">There are no upcoming changes to our Terms. <Link to="/terms" style={{ color: '#7c3aed' }}>Read the current Terms</Link>.</p>
+            ) : (
               <p className="text-sm text-gray-400 italic">This document has not been published yet.</p>
             )}
           </div>
