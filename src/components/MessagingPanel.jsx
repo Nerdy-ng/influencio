@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
 import { attachBrandCompanyNames } from '../lib/brandNames'
 import { useChatFileUrl } from '../lib/chatFiles'
+import { DISPUTABLE_STATUSES, DISPUTE_TEXT_MAX, disputeOptions, hasOpenDispute, collabLabel, disputeErrorMessage, statementErrorMessage } from '../lib/disputes'
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '');
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -314,7 +315,9 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   const [disputeReason, setDisputeReason] = useState('')
   const [disputeStatement, setDisputeStatement] = useState('')
   const [submittingDispute, setSubmittingDispute] = useState(false)
-  const [disputeFeedback, setDisputeFeedback] = useState(null) // { type: 'success' | 'error', message }
+  const [disputeFeedback, setDisputeFeedback] = useState(null) // { type: 'success' | 'error', message, note? }
+  const [pairCollabs, setPairCollabs] = useState([])            // this brand + creator's collabs that are open or disputed
+  const [disputeCollabId, setDisputeCollabId] = useState('')    // collab the dispute is about
   const [draftConv, setDraftConv] = useState(null)   // { talentId, talentName, talentAvatar } while activeConvId === 'draft'
   const autoDraftRef = useRef('')                     // the pre-filled text, to clear it if the brand switches away unedited
   const appliedTargetRef = useRef('')                 // target already handled (don't re-prefill over the brand's typing)
@@ -784,31 +787,71 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   }
 
   // ── Raise a dispute ───────────────────────────────────────────────────────────
+  // Same server path as the app: collab-dispute (collab_id + reason), then submit-dispute-statement when the
+  // member typed more detail. The button appears only when this brand and creator have a collab in a status
+  // a dispute can be raised from; the server still makes the final check.
+  const disputeConvKey = activeConv && activeConv.id !== 'draft' ? `${activeConv.id}|${activeConv.brandId}|${activeConv.talentId}|${activeConv.collabId || ''}` : ''
+  useEffect(() => {
+    setPairCollabs([])
+    setDisputeCollabId('')
+    if (!disputeConvKey || !activeConv?.brandId || !activeConv?.talentId) return
+    let cancelled = false
+    supabase.from('collabs')
+      .select('id, status, brief, content_type, created_at')
+      .eq('brand_id', activeConv.brandId)
+      .eq('creator_id', activeConv.talentId)
+      .in('status', [...DISPUTABLE_STATUSES, 'disputed'])
+      .order('created_at', { ascending: false })
+      .limit(20)
+      .then(({ data, error }) => {
+        if (cancelled || error || !Array.isArray(data)) return
+        setPairCollabs(data)
+        setDisputeCollabId(disputeOptions(data, activeConv.collabId)[0]?.id || '')
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disputeConvKey])
+  const disputeChoices = disputeOptions(pairCollabs, activeConv?.collabId)
+  const disputeAlreadyOpen = disputeChoices.length === 0 && hasOpenDispute(pairCollabs)
+
+  // Edge Function refusals arrive as a non-2xx response; the JSON body is on error.context.
+  async function readFnReply(data, error) {
+    if (!error) return { body: data || {}, status: 200 }
+    let body = data && typeof data === 'object' ? data : null
+    if (!body?.error) { try { body = await error.context?.json?.() } catch { body = null } }
+    return { body: body || {}, status: error.context?.status }
+  }
+
   async function submitDispute(e) {
     e.preventDefault()
-    if (!activeConv || !disputeReason.trim() || submittingDispute) return
+    const reason = disputeReason.trim()
+    const statement = disputeStatement.trim()
+    if (!activeConv || !reason || !disputeCollabId || submittingDispute) return
     setSubmittingDispute(true)
     setDisputeFeedback(null)
 
-    const statementField = userType === 'brand' ? 'brand_statement' : 'talent_statement'
-
-    const { error } = await supabase.from('disputes').insert({
-      collab_id: activeConv.collabId || null,
-      brand_id: activeConv.brandId,
-      talent_id: activeConv.talentId,
-      raised_by: userId,
-      raised_by_role: userType,
-      reason: disputeReason.trim(),
-      [statementField]: disputeStatement.trim() || null,
-      status: 'awaiting_response',
+    const r1 = await supabase.functions.invoke('collab-dispute', {
+      body: { collab_id: disputeCollabId, reason },
     })
-
-    setSubmittingDispute(false)
-    if (error) {
-      setDisputeFeedback({ type: 'error', message: error.message })
+    const raised = await readFnReply(r1.data, r1.error)
+    if (!raised.body?.ok || !raised.body?.dispute_id) {
+      setSubmittingDispute(false)
+      setDisputeFeedback({ type: 'error', message: disputeErrorMessage(raised.body, raised.status) })
       return
     }
-    setDisputeFeedback({ type: 'success', message: 'Dispute submitted. Our team will review it and reach out.' })
+
+    let note = null
+    if (statement) {
+      const r2 = await supabase.functions.invoke('submit-dispute-statement', {
+        body: { dispute_id: raised.body.dispute_id, statement },
+      })
+      const saved = await readFnReply(r2.data, r2.error)
+      if (!saved.body?.ok) note = statementErrorMessage(saved.body)
+    }
+
+    setSubmittingDispute(false)
+    setPairCollabs(prev => prev.map(c => (c.id === disputeCollabId ? { ...c, status: 'disputed' } : c)))
+    setDisputeFeedback({ type: 'success', message: 'Dispute raised. Our team will review your case and get back to you within 24 hours.', note })
     setDisputeReason('')
     setDisputeStatement('')
   }
@@ -1066,12 +1109,21 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               <span className="hidden sm:flex items-center gap-1.5 text-xs text-green-600 font-medium">
                 <Circle className="w-2 h-2 fill-green-500 text-green-500" /> Online
               </span>
-              {activeConvId !== 'draft' && <button
-                onClick={() => { setShowDisputeModal(true); setDisputeFeedback(null) }}
+              {activeConvId !== 'draft' && disputeChoices.length > 0 && <button
+                onClick={() => { setShowDisputeModal(true); setDisputeFeedback(null); if (!disputeChoices.some(c => c.id === disputeCollabId)) setDisputeCollabId(disputeChoices[0].id) }}
+                title="Raise a dispute about a collaboration with this member"
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-500 hover:bg-red-50 transition-colors flex-shrink-0">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Raise a dispute</span>
               </button>}
+              {activeConvId !== 'draft' && disputeAlreadyOpen && (
+                <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex-shrink-0"
+                  style={{ color: '#b45309', backgroundColor: '#fffbeb' }}
+                  title="Our team is reviewing a dispute on a collaboration with this member">
+                  <Scale className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Dispute open</span>
+                </span>
+              )}
             </div>
 
             {/* Messages */}
@@ -1215,16 +1267,45 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             </p>
 
             {disputeFeedback?.type === 'success' ? (
-              <div className="rounded-xl p-4 text-sm text-green-700" style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                {disputeFeedback.message}
+              <div className="space-y-2">
+                <div className="rounded-xl p-4 text-sm text-green-700" style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                  {disputeFeedback.message}
+                </div>
+                {disputeFeedback.note && (
+                  <div className="rounded-xl p-3 text-xs text-amber-800" style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
+                    {disputeFeedback.note}
+                  </div>
+                )}
+              </div>
+            ) : disputeChoices.length === 0 ? (
+              <div className="rounded-xl p-4 text-sm" style={{ color: 'rgba(15,0,32,0.7)', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff' }}>
+                A dispute can only be raised while a collaboration is in progress, delivered or waiting on a revision.
               </div>
             ) : (
               <form onSubmit={submitDispute} className="space-y-3">
+                {disputeChoices.length > 1 && (
+                  <div>
+                    <label className="text-xs font-semibold mb-1 block" style={{ color: 'rgba(15,0,32,0.6)' }}>Which collaboration? <span className="text-red-500">*</span></label>
+                    <select
+                      value={disputeCollabId}
+                      onChange={e => setDisputeCollabId(e.target.value)}
+                      className="w-full rounded-xl text-base md:text-sm outline-none bg-white"
+                      style={{ padding: '0.625rem 0.875rem', border: '1.5px solid #e9d5ff', color: '#0F0020' }}>
+                      {disputeChoices.map(c => <option key={c.id} value={c.id}>{collabLabel(c)}</option>)}
+                    </select>
+                  </div>
+                )}
+                {disputeChoices.length === 1 && (
+                  <p className="text-xs" style={{ color: 'rgba(15,0,32,0.6)' }}>
+                    Collaboration: <span className="font-semibold">{collabLabel(disputeChoices[0])}</span>
+                  </p>
+                )}
                 <div>
                   <label className="text-xs font-semibold mb-1 block" style={{ color: 'rgba(15,0,32,0.6)' }}>What's the issue? <span className="text-red-500">*</span></label>
                   <input
                     value={disputeReason}
                     onChange={e => setDisputeReason(stripInjection(e.target.value))}
+                    maxLength={DISPUTE_TEXT_MAX}
                     placeholder="e.g. Delivered content doesn't match the brief"
                     className="w-full rounded-xl text-base md:text-sm outline-none transition-shadow"
                     style={{ padding: '0.625rem 0.875rem', border: '1.5px solid #e9d5ff', color: '#0F0020', boxShadow: '0 2px 8px rgba(124,58,237,0.06)' }}
@@ -1237,6 +1318,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                   <textarea
                     value={disputeStatement}
                     onChange={e => setDisputeStatement(stripInjection(e.target.value))}
+                    maxLength={DISPUTE_TEXT_MAX}
                     rows={4}
                     placeholder="Explain what happened, with as much detail as possible…"
                     className="w-full rounded-xl text-base md:text-sm outline-none resize-none transition-shadow"
@@ -1248,7 +1330,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 {disputeFeedback?.type === 'error' && (
                   <p className="text-xs text-red-500">{disputeFeedback.message}</p>
                 )}
-                <button type="submit" disabled={!disputeReason.trim() || submittingDispute}
+                <button type="submit" disabled={!disputeReason.trim() || !disputeCollabId || submittingDispute}
                   className="w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-opacity disabled:opacity-40"
                   style={{ backgroundColor: '#ef4444' }}>
                   {submittingDispute ? 'Submitting…' : 'Submit Dispute'}
