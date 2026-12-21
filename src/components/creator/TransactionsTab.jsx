@@ -274,7 +274,7 @@ export default function TransactionsTab() {
           <div>
             <p className="font-bold text-brand-dark">Withdraw Available Funds</p>
             <p className="text-brand-dark/40 text-xs mt-0.5">
-              {availableTotal >= 5000 ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Processed within 24h` : `You need at least ₦5,000 available to withdraw`}
+              {availableTotal >= 5000 ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Reviewed before payout` : `You need at least ₦5,000 available to withdraw`}
             </p>
           </div>
           <button onClick={startWithdraw} disabled={gateBusy}

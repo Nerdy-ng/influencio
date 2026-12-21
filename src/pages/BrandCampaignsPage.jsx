@@ -563,7 +563,7 @@ function CampaignList() {
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, borderRadius: 12, padding: 12, marginBottom: 16, backgroundColor: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#10b981', flexShrink: 0, marginTop: 5 }} />
-              <p style={{ fontSize: 12, color: '#10b981', margin: 0 }}>Payment is held in escrow. Funds are released only when you approve the creator's delivery.</p>
+              <p style={{ fontSize: 12, color: '#10b981', margin: 0 }}>Payment is held in escrow until the work is approved. You have 3 days after each delivery to approve it, ask for a revision or open a dispute.</p>
             </div>
 
             {hireError && (
@@ -1045,7 +1045,7 @@ function CampaignPitches({ id }) {
             <div className="flex items-start gap-2.5 rounded-xl p-3 mb-4"
               style={{ backgroundColor: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
               <span className="w-2 h-2 rounded-full bg-green-500 mt-1.5 flex-shrink-0" />
-              <p className="text-xs" style={{ color: '#10b981' }}>Payment is held in escrow. Funds are released only when you approve the creator's delivery.</p>
+              <p className="text-xs" style={{ color: '#10b981' }}>Payment is held in escrow until the work is approved. You have 3 days after each delivery to approve it, ask for a revision or open a dispute.</p>
             </div>
 
             {hireError && (
