@@ -482,6 +482,7 @@ export default function App() {
 
         {/* ── Legal — available on both domains ──────────────────────────────── */}
         <Route path="/terms"          element={<LegalPage />} />
+        <Route path="/terms/upcoming" element={<LegalPage />} />
         <Route path="/privacy"        element={<LegalPage />} />
         <Route path="/cookies"        element={<LegalPage />} />
         <Route path="/acceptable-use" element={<LegalPage />} />

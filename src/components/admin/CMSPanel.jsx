@@ -9,6 +9,8 @@ const CONTENT_TYPES = [
   { key: "faq",          label: "FAQs" },
   { key: "help_article", label: "Help Articles" },
   { key: "terms",        label: "Terms of Service" },
+  { key: "terms_next",   label: "Terms of Service (upcoming)" },
+  { key: "signup_notice", label: "Sign-up Notice" },
   { key: "privacy",      label: "Privacy Policy" },
   { key: "banner",       label: "Banners" },
   { key: "maintenance",  label: "Maintenance Notices" },
