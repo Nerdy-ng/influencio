@@ -79,7 +79,7 @@ const HeroCard3 = () => (
 const STEPS = [
   { icon: Search,     step: '01', title: 'Browse & Filter Talents',  desc: 'Search 500+ verified African creators by niche, tier, follower count, location, and budget.' },
   { icon: Target,     step: '02', title: 'Place a Campaign Order',   desc: 'Select a package, fill in your brief, and submit. The talent reviews and accepts your campaign.' },
-  { icon: Shield,     step: '03', title: 'Fund Your Campaign',        desc: 'Payment is held securely — released only when you approve the delivered content.' },
+  { icon: Shield,     step: '03', title: 'Fund Your Campaign',        desc: 'Payment is held securely and released to the creator once the delivered work is approved.' },
   { icon: CheckCircle,step: '04', title: 'Receive & Approve Content',desc: 'Review deliverables, request revisions if needed, then approve to release payment.' },
 ]
 
@@ -95,7 +95,7 @@ const NICHES = [
 ]
 
 const FEATURES = [
-  { icon: Shield,    title: 'Payment Protection', desc: 'Funds are locked until you approve the content. Zero risk of paying for work that doesn\'t meet your brief.' },
+  { icon: Shield,    title: 'Payment Protection', desc: 'Funds are locked until the work is approved. If it doesn\'t meet your brief, ask for a revision or open a dispute within 3 days of delivery.' },
   { icon: BadgeCheck,title: 'Verified Creator Network',  desc: 'Every creator on Brandior is vetted. View real follower counts, engagement rates, and completed campaigns.' },
   { icon: Filter,    title: 'Advanced Search & Filters', desc: 'Filter by niche, tier, platform, price range, location, and availability to find your perfect match.' },
   { icon: BarChart2, title: 'Campaign Dashboard',        desc: 'Manage all active, pending, and completed campaigns from one clean brand dashboard.' },
@@ -140,7 +140,7 @@ const PACKAGES = [
 
 const FAQS = [
   { q: 'Do I need a subscription to run campaigns?',   a: 'No — Brandior is pay-per-campaign. There are no monthly fees. You only pay when you hire a creator.' },
-  { q: 'How does escrow work?',                        a: 'When you place a campaign order, funds are held securely. They\'re only released to the creator after you review and approve the deliverables.' },
+  { q: 'How does escrow work?',                        a: 'When you book a creator, your payment is held securely. It\'s released to the creator only when the work is approved. After each delivery you have 3 days to approve it, ask for a revision or open a dispute. If you don\'t respond in that time, the work is approved automatically.' },
   { q: 'Can I request revisions?',                     a: 'Yes. Most creators include 1–2 free revision rounds. You can request changes before approving and releasing escrow.' },
   { q: 'How do I find the right creator for my brand?',a: 'Use our advanced filters to search by niche, platform, follower count, tier, location, and price range. Every creator\'s profile shows real stats and past campaign work.' },
 ]

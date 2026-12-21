@@ -208,7 +208,7 @@ function TransactionsPanel() {
 
 /* ── 4. NOTIFICATIONS ── */
 const notifications = [
-  { icon: CheckCircle2, color: '#22c55e', title: 'Payment Released!',        body: 'GlowLab has approved your Reel. ₦350,000 sent to your wallet.',       time: '2m ago',  unread: true  },
+  { icon: CheckCircle2, color: '#22c55e', title: 'Work Approved!',           body: 'GlowLab approved your Reel. Your ₦350,000 can be withdrawn in 7 days.', time: '2m ago',  unread: true  },
   { icon: Package,      color: '#c084fc', title: 'New Campaign Match',        body: 'PeakFit Nigeria — your profile matches their new Fitness campaign.',   time: '15m ago', unread: true  },
   { icon: MessageSquare,color: '#F72585', title: 'Message from UrbanThread',  body: '"Hey Amara, can we adjust the brief slightly? Check your inbox."',     time: '1h ago',  unread: true  },
   { icon: AlertCircle,  color: '#D4AF37', title: 'Deadline Reminder',         body: 'Your Eid Lookbook content is due in 3 days. Stay on track!',           time: '3h ago',  unread: false },

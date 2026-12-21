@@ -4683,7 +4683,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
             <p className="font-bold text-brand-dark">Withdraw Available Funds</p>
             <p className="text-brand-dark/40 text-xs mt-0.5">
               {availableTotal >= 5000
-                ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Processed within 24h`
+                ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Reviewed before payout`
                 : `You need at least ₦5,000 available to withdraw`}
             </p>
           </div>
@@ -4974,11 +4974,11 @@ function SupportTab() {
   }
 
   const faqs = [
-    { q: 'When do I get paid for a completed campaign?', a: 'Payments are released within 24–48 hours after the brand approves your content. Funds go directly to your Brandior wallet.' },
+    { q: 'When do I get paid for a completed campaign?', a: "Once the brand approves your work, your earnings (the price minus Brandior's service fee) are held for 7 days. After that you can withdraw them to your bank account. If the brand doesn't respond within 3 days of your delivery, your work is approved automatically." },
     { q: 'How do I dispute a rejected submission?', a: 'Go to the campaign in your dashboard, click "View Feedback", and use the dispute button. Our team reviews all disputes within 2 business days.' },
     { q: 'Can I change my rate card after a collab is booked?', a: 'Your rate card updates apply to new collabs only. Rates already agreed upon in an active collab cannot be changed.' },
-    { q: 'How do I withdraw my earnings?', a: 'Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ₦5,000.' },
-    { q: 'What happens if a brand ghosts me?', a: "If a brand doesn't respond within 5 days of your submission, you can escalate the campaign to our team and we'll mediate." },
+    { q: 'How do I withdraw my earnings?', a: "Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ₦5,000. We review every withdrawal before it's paid, and your first withdrawal needs a quick identity check." },
+    { q: 'What happens if a brand ghosts me?', a: "If a brand goes quiet before you deliver, send us a support request and we'll follow up. Once you've delivered, the brand has 3 days to respond. If they don't, your work is approved automatically." },
   ]
 
   return (

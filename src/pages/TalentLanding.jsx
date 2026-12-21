@@ -71,7 +71,7 @@ const HeroCard3 = () => (
 const STEPS = [
   { icon: UserCircle, step: '01', title: 'Build Your Profile',   desc: 'Showcase your niche, audience stats, content portfolio, and rates. Your media kit is auto-generated.' },
   { icon: Search,     step: '02', title: 'Get Discovered',       desc: 'Brands search and filter by niche, tier, and budget. Your profile appears in front of the right buyers.' },
-  { icon: DollarSign, step: '03', title: 'Create & Get Paid',    desc: 'Accept campaign briefs, deliver your content, and receive secure payment — automatically released on approval.' },
+  { icon: DollarSign, step: '03', title: 'Create & Get Paid',    desc: 'Accept campaign briefs, deliver your content, and get paid securely after the brand approves your work.' },
 ]
 
 const TIERS = [
@@ -83,11 +83,11 @@ const TIERS = [
 ]
 
 const FEATURES = [
-  { icon: Shield,     title: 'Payment Protection',  desc: 'Payment is locked before you start. No ghosting, no delays — guaranteed.' },
+  { icon: Shield,     title: 'Payment Protection',  desc: 'Payment is locked before you start. No ghosting and no chasing brands for money.' },
   { icon: BadgeCheck, title: 'Verified Badge',       desc: 'Complete campaigns and earn your badge. Stand out in every brand search.' },
   { icon: TrendingUp, title: 'Tier Progression',     desc: 'Climb from Spark to Champion as you complete paid collabs with more brands.' },
   { icon: BarChart2,  title: 'Earnings Dashboard',   desc: 'Track campaigns, income, engagement, and ratings all in one place.' },
-  { icon: Wallet,     title: 'Fast Payouts',          desc: 'Withdraw to any major Nigerian bank. Minimum payout ₦5,000.' },
+  { icon: Wallet,     title: 'Easy Payouts',          desc: 'Withdraw to any major Nigerian bank. Minimum payout ₦5,000.' },
   { icon: Users,      title: 'Creator Community',    desc: 'Connect with other African creators. Share tips, collab, and grow.' },
 ]
 
@@ -396,7 +396,7 @@ export default function TalentLanding() {
             </Link>}
           </div>
           <div className="flex items-center justify-center gap-6 mt-10 flex-wrap">
-            {['Free to join', 'No hidden fees', 'Payouts in 24h', 'Payment protected'].map(item => (
+            {['Free to join', 'No hidden fees', 'Withdraw to your bank', 'Payment protected'].map(item => (
               <span key={item} className="flex items-center gap-1.5 text-white/30 text-sm">
                 <span className="w-1 h-1 rounded-full inline-block" style={{ backgroundColor: pink }} />
                 {item}

@@ -307,7 +307,7 @@ export default function CollabReviewPage() {
           <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-green-800">Payment Protected</p>
-            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely — released only when you approve the content. Next, you'll send the creator your brief; they see the request only after that, and you can cancel for a full wallet refund until then.</p>
+            <p className="text-xs text-green-600 mt-0.5">Your payment is held safely until the work is approved. After each delivery you have 3 days to review it. Next, you'll send the creator your brief; they see the request only after that, and you can cancel for a full wallet refund until then.</p>
           </div>
         </div>
 
