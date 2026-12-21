@@ -21,7 +21,7 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let done = false
-    function activate() { if (!done) { done = true; setReady(true) } }
+    function activate() { if (!done) { done = true; clearTimeout(timer); setReady(true) } }
 
     // If App.jsx already exchanged the code, the session exists — set ready immediately.
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -38,8 +38,10 @@ export default function ResetPasswordPage() {
       )) activate()
     })
 
-    // Fallback: if still not ready after 10 s, the link has expired
-    const timer = setTimeout(() => setReady('expired'), 10000)
+    // Fallback: if the link was never verified within 10 s, treat it as expired.
+    // Guarded by `done` (and cleared in activate) so a verified link is never
+    // flipped to "expired" just because the user took >10 s to type a password.
+    const timer = setTimeout(() => { if (!done) setReady('expired') }, 10000)
 
     return () => { subscription.unsubscribe(); clearTimeout(timer) }
   }, [])
