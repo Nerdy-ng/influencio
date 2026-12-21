@@ -11,6 +11,8 @@ import Navbar from '../components/Navbar'
 import BrandBottomNav from '../components/BrandBottomNav'
 import { creatorPath } from '../utils/creatorPath'
 import { useFavorites } from '../hooks/useFavorites'
+import { usePlatformMinimums } from '../lib/platformMinimums'
+import { hireState, hireNote, customOfferPath, hireErrorMessage, formatHirePrice } from '../lib/jobHire'
 
 // Pitches → creator profiles in two steps. job_applications.creator_id references auth.users,
 // not profiles, so a `creator:profiles!creator_id(...)` join is rejected (PGRST200); and profiles
@@ -150,11 +152,13 @@ function CampaignList() {
 
   // Hire modal (for expanded applicant rows)
   const [hireTarget,   setHireTarget]   = useState(null)
-  const [hireAmount,   setHireAmount]   = useState('')
   const [hireDeadline, setHireDeadline] = useState('')
   const [hireNote,     setHireNote]     = useState('')
   const [hiring,       setHiring]       = useState(false)
   const [hireError,    setHireError]    = useState('')
+  // The price is the one the creator applied with (the pitch's rate); it can't be edited here.
+  const bookingMinimum = usePlatformMinimums().booking
+  const hire = hireTarget ? hireState(hireTarget.app, bookingMinimum) : null
 
   useEffect(() => {
     ;(async () => {
@@ -199,14 +203,13 @@ function CampaignList() {
   }
 
   async function handleHire() {
-    if (!hireTarget || !hireAmount || hiring) return
+    if (!hireTarget || hire?.kind !== 'ok' || hiring) return
     setHiring(true)
     setHireError('')
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not signed in')
-      const amount = parseInt(hireAmount.replace(/[^0-9]/g, ''), 10)
-      if (!amount) throw new Error('Enter a valid offer amount')
+      const amount = hire.rate
       const { data, error } = await supabase.functions.invoke('collab-hire', {
         body: {
           job_id:         hireTarget.campaign.id,
@@ -222,7 +225,7 @@ function CampaignList() {
           },
         },
       })
-      if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Could not create offer')
+      if (error || !data?.ok) throw new Error(await hireErrorMessage(data, error))
       setExpandedApps(prev => prev.map(a => a.id === hireTarget.app.id ? { ...a, status: 'accepted' } : a))
       setHireTarget(null)
       navigate(`/brand-dashboard?newOrder=${data.collab_id}`)
@@ -496,7 +499,7 @@ function CampaignList() {
                                       </span>
                                     ) : (
                                       <button
-                                        onClick={() => { setHireTarget({ app, creatorName: cr.full_name || 'Creator', campaign: c }); setHireAmount(c.budget ? String(c.budget) : ''); setHireDeadline(''); setHireNote(''); setHireError('') }}
+                                        onClick={() => { setHireTarget({ app, creatorName: cr.full_name || 'Creator', campaign: c }); setHireDeadline(''); setHireNote(''); setHireError('') }}
                                         style={{ fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 10, backgroundColor: purple, color: '#fff', border: 'none', cursor: 'pointer' }}>
                                         Hire
                                       </button>
@@ -532,18 +535,17 @@ function CampaignList() {
             <p style={{ fontSize: 13, color: D_MUTED, marginBottom: 20 }}>{hireTarget.campaign?.campaign_name}</p>
 
             <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>
-              Offer amount <span style={{ color: '#ef4444' }}>*</span>
+              Price
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 12, padding: '12px 16px', marginBottom: 16, border: '1.5px solid rgba(124,58,237,0.3)', backgroundColor: '#111120' }}>
-              <span style={{ fontWeight: 900, fontSize: 16, color: D_TEXT }}>₦</span>
-              <input
-                type="text" inputMode="numeric"
-                value={hireAmount ? Number(hireAmount).toLocaleString() : ''}
-                onChange={e => setHireAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="e.g. 150,000"
-                style={{ flex: 1, fontSize: 14, background: 'transparent', outline: 'none', border: 'none', fontWeight: 600, color: D_TEXT }}
-              />
+            <div style={{ borderRadius: 12, padding: '12px 16px', marginBottom: 8, border: '1.5px solid rgba(124,58,237,0.3)', backgroundColor: '#111120', fontWeight: 900, fontSize: 16, color: D_TEXT }}>
+              {hire.kind === 'no_price' ? 'No price in this pitch' : formatHirePrice(hire.rate)}
             </div>
+            <p style={{ fontSize: 12, lineHeight: 1.5, marginBottom: 16, color: hire.kind === 'ok' ? D_MUTED : '#fca5a5' }}>
+              {hireNote(hire, hireTarget.creatorName)}{' '}
+              <Link to={customOfferPath(hireTarget.app.creator_id, hireTarget.campaign?.id)} style={{ color: '#c084fc', fontWeight: 700 }}>
+                Send a custom offer
+              </Link>
+            </p>
 
             <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>Deadline</label>
             <input
@@ -573,9 +575,9 @@ function CampaignList() {
             )}
 
             <button
-              onClick={handleHire} disabled={hiring || !hireAmount}
-              style={{ width: '100%', padding: 14, borderRadius: 12, fontWeight: 700, color: '#fff', fontSize: 14, marginBottom: 8, border: 'none', cursor: hiring || !hireAmount ? 'not-allowed' : 'pointer', opacity: hiring || !hireAmount ? 0.4 : 1, backgroundColor: purple }}>
-              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'Enter an amount to continue'}
+              onClick={handleHire} disabled={hiring || hire.kind !== 'ok'}
+              style={{ width: '100%', padding: 14, borderRadius: 12, fontWeight: 700, color: '#fff', fontSize: 14, marginBottom: 8, border: 'none', cursor: hiring || hire.kind !== 'ok' ? 'not-allowed' : 'pointer', opacity: hiring || hire.kind !== 'ok' ? 0.4 : 1, backgroundColor: purple }}>
+              {hiring ? 'Creating offer…' : hire.kind === 'ok' ? `Proceed to Payment · ${formatHirePrice(hire.rate)}` : 'Can’t hire at this price'}
             </button>
             <button
               onClick={() => setHireTarget(null)} disabled={hiring}
@@ -746,11 +748,13 @@ function CampaignPitches({ id }) {
   const [loading, setLoading]             = useState(true)
   const [activeFilter, setActiveFilter]   = useState('All')
   const [hireTarget, setHireTarget]       = useState(null)
-  const [hireAmount, setHireAmount]       = useState('')
   const [hireDeadline, setHireDeadline]   = useState('')
   const [hireNote, setHireNote]           = useState('')
   const [hiring, setHiring]               = useState(false)
   const [hireError, setHireError]         = useState('')
+  // The price is the one the creator applied with (the pitch's rate); it can't be edited here.
+  const bookingMinimum = usePlatformMinimums().booking
+  const hire = hireTarget ? hireState(hireTarget.app, bookingMinimum) : null
   // Shortlist = the brand's private, brand-wide saved creators (brand_saved_creators) — not a
   // per-campaign application status, never visible to the creator, never changes job_applications.
   const { toggle: toggleSaved, isFav: isSaved } = useFavorites()
@@ -776,14 +780,13 @@ function CampaignPitches({ id }) {
   }
 
   async function handleHire() {
-    if (!hireTarget || !hireAmount || hiring) return
+    if (!hireTarget || hire?.kind !== 'ok' || hiring) return
     setHiring(true)
     setHireError('')
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not signed in')
-      const amount = parseInt(hireAmount.replace(/[^0-9]/g, ''), 10)
-      if (!amount) throw new Error('Enter a valid offer amount')
+      const amount = hire.rate
 
       const { data, error } = await supabase.functions.invoke('collab-hire', {
         body: {
@@ -800,7 +803,7 @@ function CampaignPitches({ id }) {
           },
         },
       })
-      if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Could not create offer')
+      if (error || !data?.ok) throw new Error(await hireErrorMessage(data, error))
 
       await updateAppStatus(hireTarget.app, 'accepted')
       setHireTarget(null)
@@ -974,7 +977,7 @@ function CampaignPitches({ id }) {
 
                   {!isHired && (
                     <button
-                      onClick={() => { setHireTarget({ app, creatorName: c.full_name || 'Creator' }); setHireAmount(campaign?.budget ? String(campaign.budget) : ''); setHireError('') }}
+                      onClick={() => { setHireTarget({ app, creatorName: c.full_name || 'Creator' }); setHireError('') }}
                       className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl text-white ml-auto transition-opacity hover:opacity-90"
                       style={{ backgroundColor: '#22c55e' }}>
                       Hire →
@@ -1009,20 +1012,18 @@ function CampaignPitches({ id }) {
             <p className="text-sm mb-5" style={{ color: 'rgba(15,0,32,0.45)' }}>{campaign?.campaign_name}</p>
 
             <label className="text-xs font-bold uppercase tracking-wider block mb-1.5" style={{ color: 'rgba(15,0,32,0.4)' }}>
-              Offer amount <span style={{ color: '#ef4444' }}>*</span>
+              Price
             </label>
-            <div className="flex items-center gap-2 rounded-xl px-4 py-3 mb-4 transition-all"
-              style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff' }}>
-              <span className="font-black text-base" style={{ color: '#0e0020' }}>₦</span>
-              <input
-                type="text" inputMode="numeric"
-                value={hireAmount ? Number(hireAmount).toLocaleString() : ''}
-                onChange={e => setHireAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="e.g. 150,000"
-                className="flex-1 text-sm bg-transparent outline-none font-semibold"
-                style={{ color: '#0e0020' }}
-              />
+            <div className="rounded-xl px-4 py-3 mb-2 font-black text-base"
+              style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff', color: '#0e0020' }}>
+              {hire.kind === 'no_price' ? 'No price in this pitch' : formatHirePrice(hire.rate)}
             </div>
+            <p className="text-xs mb-4" style={{ lineHeight: 1.5, color: hire.kind === 'ok' ? 'rgba(15,0,32,0.5)' : '#dc2626' }}>
+              {hireNote(hire, hireTarget.creatorName)}{' '}
+              <Link to={customOfferPath(hireTarget.app.creator_id, id)} className="font-bold" style={{ color: purple }}>
+                Send a custom offer
+              </Link>
+            </p>
 
             <label className="text-xs font-bold uppercase tracking-wider block mb-1.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Deadline</label>
             <input
@@ -1056,10 +1057,10 @@ function CampaignPitches({ id }) {
             )}
 
             <button
-              onClick={handleHire} disabled={hiring || !hireAmount}
+              onClick={handleHire} disabled={hiring || hire.kind !== 'ok'}
               className="w-full py-3.5 rounded-xl font-bold text-white text-sm mb-2 transition-opacity disabled:opacity-40 hover:opacity-90"
               style={{ backgroundColor: purple }}>
-              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'Enter an amount to continue'}
+              {hiring ? 'Creating offer…' : hire.kind === 'ok' ? `Proceed to Payment · ${formatHirePrice(hire.rate)}` : 'Can’t hire at this price'}
             </button>
             <button
               onClick={() => setHireTarget(null)} disabled={hiring}
