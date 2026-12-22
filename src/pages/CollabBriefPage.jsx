@@ -46,6 +46,7 @@ export default function CollabBriefPage() {
   const busyRef = useRef(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(null)               // { kind: 'sent', expiresAt } | { kind: 'cancelled', amount }
+  const [confirmingCancel, setConfirmingCancel] = useState(false)   // show the calm cancel screen (UI only)
 
   async function load() {
     if (!UUID_RE.test(hireId)) { setLoading(false); return }
@@ -62,7 +63,6 @@ export default function CollabBriefPage() {
 
   async function act(action) {
     if (busyRef.current) return
-    if (action === 'cancel' && !window.confirm(`Cancel this booking? ${fmt(request?.total_amount)} will be refunded to your Brandior wallet.`)) return
     busyRef.current = true
     setBusy(action)
     setError('')
@@ -158,6 +158,47 @@ export default function CollabBriefPage() {
     )
   }
 
+  // Calm cancel confirmation — one screen, neutral wording, equal choices. Pre-brief stage:
+  // the creator has not been notified yet, so this is a clean full refund to the Wallet.
+  if (confirmingCancel) {
+    return (
+      <Shell title="Cancel booking" back={() => setConfirmingCancel(false)}>
+        <div className="rounded-2xl p-6 bg-white" style={{ border: '1px solid #e5e7eb' }}>
+          <h1 className="text-xl font-extrabold text-gray-900 mb-3">Cancel this booking?</h1>
+          <p className="text-sm text-gray-600 leading-relaxed mb-2">
+            Your payment of <strong>{fmt(request.total_amount)}</strong> is held securely and hasn't been sent to {creatorName} yet.
+          </p>
+          <p className="text-sm text-gray-600 leading-relaxed mb-6">
+            If you cancel now, the full {fmt(request.total_amount)} is refunded to your Brandior Wallet, and {creatorName} won't be notified. You can come back and send the brief any time instead.
+          </p>
+          {error && (
+            <div className="rounded-2xl p-4 mb-5 text-sm" role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }}>
+              {error}
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              onClick={() => { setError(''); setConfirmingCancel(false) }}
+              disabled={!!busy}
+              className="flex-1 py-3.5 rounded-2xl text-sm font-bold transition-colors disabled:opacity-40"
+              style={{ border: '1.5px solid #d1d5db', color: '#111827', background: '#fff' }}
+            >
+              Keep booking
+            </button>
+            <button
+              onClick={() => act('cancel')}
+              disabled={!!busy}
+              className="flex-1 py-3.5 rounded-2xl text-sm font-bold transition-colors disabled:opacity-40"
+              style={{ border: '1.5px solid #d1d5db', color: '#111827', background: '#fff' }}
+            >
+              {busy === 'cancel' ? 'Cancelling…' : 'Cancel & refund to Wallet'}
+            </button>
+          </div>
+        </div>
+      </Shell>
+    )
+  }
+
   const canSubmit = productName.trim().length > 0 && goal.trim().length > 0 && !busy
 
   return (
@@ -248,12 +289,12 @@ export default function CollabBriefPage() {
       </button>
 
       <button
-        onClick={() => act('cancel')}
+        onClick={() => { setError(''); setConfirmingCancel(true) }}
         disabled={!!busy}
-        className="w-full mt-3 py-3 text-sm font-semibold transition-opacity disabled:opacity-40"
-        style={{ color: '#991b1b', background: 'none', border: 'none', cursor: 'pointer' }}
+        className="w-full mt-4 py-2 text-sm font-medium underline underline-offset-4 transition-colors disabled:opacity-40 hover:text-gray-700"
+        style={{ color: '#6b7280', background: 'none', border: 'none', cursor: 'pointer' }}
       >
-        {busy === 'cancel' ? 'Cancelling…' : `Cancel booking and refund ${fmt(request.total_amount)} to my wallet`}
+        Cancel booking
       </button>
     </Shell>
   )
