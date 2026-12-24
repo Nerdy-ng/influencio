@@ -11,7 +11,7 @@ import {
   Bell, ChevronDown, ChevronRight, X, AlertCircle, Shield, Loader2,
   ExternalLink, Download, RotateCcw, Zap, Award, Lock, Menu, Mail, Heart, MapPin, Star, Users, Search, UserPlus, LogOut,
   Inbox, Clock, ThumbsUp, ThumbsDown, MessageSquare, FileText, TrendingUp, Send, ArrowLeftRight,
-  Plus, CreditCard, Building2, ArrowUpRight, ArrowDownLeft, Megaphone, ChevronLeft,
+  Plus, CreditCard, ArrowUpRight, ArrowDownLeft, Megaphone, ChevronLeft,
 } from 'lucide-react'
 import MessagingPanel from '../components/MessagingPanel'
 import AnnouncementBanner from '../components/AnnouncementBanner'
@@ -2437,7 +2437,9 @@ function PaymentsTab({ orders, totalSpent, onPayNow, onApprove, onRevision }) {
 
 const FUND_METHODS = [
   { id: 'card',  label: 'Debit / Credit Card', icon: CreditCard,  desc: 'Instant, secure card payment' },
-  { id: 'bank',  label: 'Bank Transfer',        icon: Building2,   desc: 'Transfer to virtual account' },
+  // Bank Transfer (transfer to virtual account) is not available yet; the card
+  // option already covers card/transfer/USSD via the Rubies checkout, so it is
+  // the only funding method shown. Re-add an entry here to bring back the chooser.
 ]
 
 
@@ -2632,7 +2634,8 @@ function WalletTab() {
           </div>
         </div>
 
-        {/* Method */}
+        {/* Method — hidden when only one funding method is available */}
+        {FUND_METHODS.length > 1 && (
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'rgba(15,0,32,0.4)' }}>Payment method</p>
           <div className="flex flex-col gap-2">
@@ -2665,6 +2668,7 @@ function WalletTab() {
             })}
           </div>
         </div>
+        )}
 
         {fundError && (
           <p className="text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">{fundError}</p>
