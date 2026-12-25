@@ -37,7 +37,7 @@ const PlatformIcons = {
 const emptyProfile = {
   name: '', nickname: '', email: '', handle: '', location: '',
   niches: [], website: '', talentTypes: [], bio: '', initials: '?', avatar: '',
-  hashtags: [], contentStyles: [], availableForHire: true, tier: null, rating: 4.2,
+  hashtags: [], contentStyles: [], availableForHire: true, tier: null, rating: 0, reviewCount: 0,
   pricing: { type: 'negotiable', rates: [] },
   portfolio: [], featuredVideo: '',
   // Manual handles, same shape the mobile app saves — see lib/socials.js
@@ -106,7 +106,7 @@ export default function CreatorProfileContent() {
       // profiles.socials is the shared source of truth (mobile app writes it too)
       // Public fields from the table; own socials (owner-only) via get_my_private_profile()
       const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier').eq('id', user.id).single(),
+        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, avg_rating, review_count').eq('id', user.id).single(),
         getMyPrivateProfile(),
       ])
       const profileRow = profilePub ? { ...profilePub, socials: profilePriv?.socials ?? null } : null
@@ -127,6 +127,8 @@ export default function CreatorProfileContent() {
             portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
             avatar:    profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
             tier:      profileRow.tier || null,
+            rating:      Number(profileRow.avg_rating) || 0,
+            reviewCount: Number(profileRow.review_count) || 0,
             socials:   hasDb ? fromDb : p.socials,
           }
         })
@@ -230,7 +232,6 @@ export default function CreatorProfileContent() {
               </div>
               <input ref={avatarFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/jpg" className="hidden"
                 onChange={e => handleAvatarFile(e.target.files?.[0])} />
-              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 ring-2 ring-white shadow-sm" />
             </div>
             <div className="flex items-center gap-2 pb-1">
               {completion >= 100 && (
@@ -265,12 +266,24 @@ export default function CreatorProfileContent() {
               </span>
             </div>
             <div className="flex items-center gap-3 flex-wrap text-xs text-brand-dark/50 mb-3">
+              {/* Job score: real review average, or a neutral new-creator state */}
               <span className="flex items-center gap-1">
-                {[1,2,3,4,5].map(i => (
-                  <Star key={i} className="w-3.5 h-3.5" style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }} fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
-                ))}
-                <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
-                <span className="text-brand-dark/30">/ 5</span>
+                {profile.reviewCount > 0 ? (
+                  <>
+                    {[1,2,3,4,5].map(i => (
+                      <Star key={i} className="w-3.5 h-3.5" style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }} fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
+                    ))}
+                    <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
+                    <span className="text-brand-dark/30">({profile.reviewCount} review{profile.reviewCount === 1 ? '' : 's'})</span>
+                  </>
+                ) : (
+                  <>
+                    {[1,2,3,4,5].map(i => (
+                      <Star key={i} className="w-3.5 h-3.5" style={{ color: '#D4AF37' }} fill="#D4AF37" />
+                    ))}
+                    <span className="text-brand-dark/30 ml-0.5">New, no reviews yet</span>
+                  </>
+                )}
               </span>
               {profile.niches.length > 0 && profile.niches.map(n => (
                 <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>

@@ -344,7 +344,7 @@ For privacy-related enquiries, contact support@brandior.africa`
 
 const DEFAULT_COOKIES = `## Cookie Policy
 
-Last updated: March 2026
+Last updated: December 2026
 
 ## What Are Cookies
 Cookies are small text files stored on your device when you visit a website. They help us recognise you and remember your preferences.
@@ -355,7 +355,7 @@ Cookies are small text files stored on your device when you visit a website. The
 Required for the Platform to function. These include session cookies that keep you logged in.
 
 ### Analytics Cookies
-Help us understand how users interact with the Platform so we can improve it. We do not share this data with third parties for advertising.
+With your consent, we use Google Analytics to understand how people use the Platform so we can improve it. These cookies load only after you accept analytics in our cookie banner; if you decline, they are not set. We do not use this data for advertising or sell it to data brokers.
 
 ### Preference Cookies
 Remember your settings and preferences (e.g. your selected role, language).

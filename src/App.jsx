@@ -12,6 +12,7 @@ import SafetyTipNotifier from './components/creator/SafetyTipNotifier'
 import CreatorDetailsGate from './components/creator/CreatorDetailsGate'
 import { getMyRoutingProfile } from './lib/profile'
 import { rememberAccountBlockedFromUrl } from './lib/accountStatus'
+import CookieConsent from './components/CookieConsent'
 
 // Wraps React.lazy so that a stale-chunk 404 (after a Vercel redeploy) silently
 // reloads the page once instead of showing the ErrorBoundary. A sessionStorage flag
@@ -487,6 +488,7 @@ export default function App() {
         <Route path="/acceptable-use" element={<LegalPage />} />
       </Routes>
     </Suspense>
+    <CookieConsent />
     </MaintenanceGate>
     </ErrorBoundary>
   )

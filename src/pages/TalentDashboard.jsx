@@ -66,6 +66,10 @@ const CREATOR_TIER_CONFIG = {
   },
 }
 const CREATOR_TIER_ORDER = ['spark', 'rising', 'pro', 'champion']
+// Audience Demographics stay hidden until a connected account provides real age/gender/location
+// data. Connecting an account currently stores only handle/followers/engagement, so there is no
+// real demographic source yet. Flip this on once that data is wired in (never show placeholder numbers).
+const AUDIENCE_DEMOGRAPHICS_READY = false
 const NEXT_CREATOR_TIER = {
   spark:    { label: 'Rising',   completions: 3,  brands: 0, color: '#a78bfa' },
   rising:   { label: 'Pro',      completions: 10, brands: 3, color: '#60a5fa' },
@@ -179,7 +183,8 @@ const emptyProfile = {
   contentStyles: [],
   availableForHire: true,
   tier: null,
-  rating: 4.2,
+  rating: 0,
+  reviewCount: 0,
   pricing: {
     type: 'negotiable', // 'fixed' | 'negotiable'
     rates: [
@@ -270,7 +275,6 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
             )}
           </div>
         )}
-        <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-green-500 ring-2 ring-[#0d0020]" title="Online" />
       </button>
 
       {open && (
@@ -2587,7 +2591,7 @@ export default function TalentDashboard() {
       // Load portfolio, avatar, and tier from profiles table
       // Public fields from the table; own socials (owner-only) via get_my_private_profile()
       const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire').eq('id', user.id).single(),
+        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire, avg_rating, review_count').eq('id', user.id).single(),
         getMyPrivateProfile(),
       ])
       const profileRow = profilePub ? { ...profilePub, socials: profilePriv?.socials ?? null } : null
@@ -2604,6 +2608,8 @@ export default function TalentDashboard() {
           portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
           avatar: profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier: newTier,
+          rating: Number(profileRow.avg_rating) || 0,
+          reviewCount: Number(profileRow.review_count) || 0,
           // the profile's live value wins over the copy in account metadata (which can be stale)
           availableForHire: typeof profileRow.available_for_hire === 'boolean' ? profileRow.available_for_hire : p.availableForHire,
         }))
@@ -3121,8 +3127,6 @@ export default function TalentDashboard() {
                       </div>
                       <input ref={avatarFileRef} type="file" accept="image/*" className="hidden"
                         onChange={e => handleAvatarFile(e.target.files?.[0])} />
-                      {/* Online indicator */}
-                      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 ring-2 ring-white shadow-sm" title="Online" />
                     </div>
                     <div className="flex items-center gap-2 pb-1">
                       {completion >= 100 && (
@@ -3155,15 +3159,26 @@ export default function TalentDashboard() {
                       </span>
                     </div>
                     <div className="flex items-center gap-3 flex-wrap text-xs text-brand-dark/50 mb-3">
-                      {/* Star rating */}
+                      {/* Job score: real review average, or a neutral new-creator state */}
                       <span className="flex items-center gap-1">
-                        {[1,2,3,4,5].map(i => (
-                          <Star key={i} className="w-3.5 h-3.5"
-                            style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
-                            fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
-                        ))}
-                        <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
-                        <span className="text-brand-dark/30">/ 5</span>
+                        {profile.reviewCount > 0 ? (
+                          <>
+                            {[1,2,3,4,5].map(i => (
+                              <Star key={i} className="w-3.5 h-3.5"
+                                style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
+                                fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
+                            ))}
+                            <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
+                            <span className="text-brand-dark/30">({profile.reviewCount} review{profile.reviewCount === 1 ? '' : 's'})</span>
+                          </>
+                        ) : (
+                          <>
+                            {[1,2,3,4,5].map(i => (
+                              <Star key={i} className="w-3.5 h-3.5" style={{ color: '#D4AF37' }} fill="#D4AF37" />
+                            ))}
+                            <span className="text-brand-dark/30 ml-0.5">New, no reviews yet</span>
+                          </>
+                        )}
                       </span>
                       {profile.niches.length > 0 && profile.niches.map(n => (
                         <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>
@@ -3574,7 +3589,8 @@ export default function TalentDashboard() {
                 )}
               </div>
 
-              {/* Audience Demographics */}
+              {/* Audience Demographics — gated off until real data exists (see AUDIENCE_DEMOGRAPHICS_READY) */}
+              {AUDIENCE_DEMOGRAPHICS_READY && (
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center gap-2 mb-5">
                   <PieChart className="w-4 h-4" style={{ color: purple }} />
@@ -3648,6 +3664,7 @@ export default function TalentDashboard() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* Job Score Card */}
               <div className="rounded-3xl shadow-sm overflow-hidden" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -3662,13 +3679,24 @@ export default function TalentDashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {[1,2,3,4,5].map(i => (
-                      <Star key={i} className="w-4 h-4"
-                        style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
-                        fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
-                    ))}
-                    <span className="font-black text-brand-dark ml-1">{profile.rating.toFixed(1)}</span>
-                    <span className="text-brand-dark/30 text-sm">/5</span>
+                    {profile.reviewCount > 0 ? (
+                      <>
+                        {[1,2,3,4,5].map(i => (
+                          <Star key={i} className="w-4 h-4"
+                            style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
+                            fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
+                        ))}
+                        <span className="font-black text-brand-dark ml-1">{profile.rating.toFixed(1)}</span>
+                        <span className="text-brand-dark/30 text-sm">({profile.reviewCount} review{profile.reviewCount === 1 ? '' : 's'})</span>
+                      </>
+                    ) : (
+                      <>
+                        {[1,2,3,4,5].map(i => (
+                          <Star key={i} className="w-4 h-4" style={{ color: '#D4AF37' }} fill="#D4AF37" />
+                        ))}
+                        <span className="text-brand-dark/40 text-sm ml-1">New, no reviews yet</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4932,25 +4960,7 @@ function SupportTab() {
   const [ticket, setTicket] = useState({ subject: '', category: 'Payment', message: '' })
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [chatMsg, setChatMsg] = useState('')
   const [openFaq, setOpenFaq] = useState(null)
-  const [messages, setMessages] = useState([
-    { from: 'agent', name: 'Tolu · Support', text: 'Hi! 👋 How can I help you today?', time: 'just now' },
-  ])
-
-  function sendChat() {
-    if (!chatMsg.trim()) return
-    const userMsg = { from: 'user', name: 'You', text: chatMsg, time: 'just now' }
-    setMessages(m => [...m, userMsg])
-    setChatMsg('')
-    setTimeout(() => {
-      setMessages(m => [...m, {
-        from: 'agent', name: 'Tolu · Support',
-        text: "Thanks for reaching out! I'm looking into that for you right now. Give me a moment.",
-        time: 'just now',
-      }])
-    }, 1200)
-  }
 
   async function submitTicket(e) {
     e.preventDefault()
@@ -4984,23 +4994,7 @@ function SupportTab() {
   return (
     <div className="space-y-6">
 
-      {/* Header cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { label: 'Open Tickets',    value: '0' },
-          { label: 'Avg. Response',   value: '< 2h' },
-          { label: 'Resolved',        value: '3' },
-        ].map(({ label, value }) => (
-          <div key={label} className="rounded-2xl p-4 bg-white shadow-sm text-center" style={{ border: '1px solid #e9d5ff' }}>
-            <p className="font-black text-2xl text-brand-dark">{value}</p>
-            <p className="text-brand-dark text-xs mt-0.5">{label}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-6">
-
-        {/* ── Submit a Ticket ── */}
+      {/* ── Submit a Ticket ── */}
         <div className="rounded-3xl p-6 bg-white shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
           <div className="flex items-center gap-2 mb-5">
             <Ticket className="w-4 h-4" style={{ color: purple }} />
@@ -5011,7 +5005,7 @@ function SupportTab() {
             <div className="text-center py-8">
               <CheckCircle className="w-12 h-12 mx-auto mb-3" style={{ color: '#22c55e' }} />
               <p className="font-bold text-brand-dark mb-1">Ticket submitted!</p>
-              <p className="text-brand-dark/40 text-sm mb-4">We'll get back to you within 2 hours.</p>
+              <p className="text-brand-dark/40 text-sm mb-4">We'll get back to you as soon as we can.</p>
               <button onClick={() => { setSubmitted(false); setTicket({ subject: '', category: 'Payment', message: '' }) }}
                 className="text-xs font-semibold px-4 py-2 rounded-full text-white"
                 style={{ backgroundColor: darkPurple }}>
@@ -5066,64 +5060,6 @@ function SupportTab() {
             </form>
           )}
         </div>
-
-        {/* ── Live Chat ── */}
-        <div className="rounded-3xl bg-white shadow-sm flex flex-col overflow-hidden" style={{ border: '1px solid #e9d5ff', height: 420 }}>
-          {/* Chat header */}
-          <div className="flex items-center gap-3 px-5 py-4 flex-shrink-0" style={{ borderBottom: '1px solid #e9d5ff' }}>
-            <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0"
-              style={{ backgroundColor: purple }}>T</div>
-            <div>
-              <p className="font-bold text-brand-dark text-sm">Live Chat</p>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-400" />
-                <p className="text-brand-dark/40 text-xs">Tolu is online</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-            {messages.map((m, i) => (
-              <div key={i} className={`flex gap-2 ${m.from === 'user' ? 'flex-row-reverse' : ''}`}>
-                <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0"
-                  style={{ backgroundColor: m.from === 'user' ? pink : purple }}>
-                  {m.from === 'user' ? 'U' : 'T'}
-                </div>
-                <div className={`max-w-[75%] ${m.from === 'user' ? 'items-end' : 'items-start'} flex flex-col gap-0.5`}>
-                  <div className="px-3 py-2 rounded-2xl text-xs leading-relaxed"
-                    style={{
-                      backgroundColor: m.from === 'user' ? darkPurple : '#f3eeff',
-                      color: m.from === 'user' ? 'white' : '#0a0a0a',
-                      borderBottomRightRadius: m.from === 'user' ? 4 : undefined,
-                      borderBottomLeftRadius: m.from === 'agent' ? 4 : undefined,
-                    }}>
-                    {m.text}
-                  </div>
-                  <span className="text-[10px] text-brand-dark/25 px-1">{m.time}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Input */}
-          <div className="flex items-center gap-2 px-4 py-3 flex-shrink-0" style={{ borderTop: '1px solid #e9d5ff' }}>
-            <input
-              value={chatMsg}
-              onChange={e => setChatMsg(stripInjection(e.target.value))}
-              onKeyDown={e => e.key === 'Enter' && sendChat()}
-              placeholder="Type a message…"
-              className="flex-1 px-4 py-2.5 rounded-full text-sm text-brand-dark placeholder-brand-dark/25 outline-none"
-              style={{ backgroundColor: '#f3eeff', border: '1px solid #e9d5ff' }}
-            />
-            <button onClick={sendChat}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white flex-shrink-0"
-              style={{ backgroundColor: darkPurple }}>
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* ── Reach Us On Social ── */}
       <div className="rounded-3xl p-6 bg-white shadow-sm" style={{ border: '1px solid #e9d5ff' }}>

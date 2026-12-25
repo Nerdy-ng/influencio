@@ -147,11 +147,11 @@ export default function CreatorFindWorkPage() {
         if (ids.length > 0) {
           const { data: brands } = await supabase
             .from('profiles')
-            .select('id, full_name')
+            .select('id, full_name, verified_tick')
             .in('id', ids)
           await attachBrandCompanyNames(brands || [])   // company name only once paid
           brandMap = Object.fromEntries(
-            (brands || []).map(b => [b.id, b.company_name || b.full_name || 'Brand'])
+            (brands || []).map(b => [b.id, { name: b.company_name || b.full_name || 'Brand', verified: !!b.verified_tick }])
           )
         }
       }
@@ -164,7 +164,8 @@ export default function CreatorFindWorkPage() {
       setJobs((jobRows || []).map(j => ({
         id:          j.id,
         brand_id:    j.brand_id,
-        brand:       brandMap[j.brand_id] || 'Brand',
+        brand:       brandMap[j.brand_id]?.name || 'Brand',
+        brandVerified: brandMap[j.brand_id]?.verified || false,
         title:       j.campaign_name,
         type:        j.collab_type || (j.content_types?.[0]) || 'UGC',
         budget:      `₦${Number(j.budget).toLocaleString()}`,
@@ -592,12 +593,14 @@ export default function CreatorFindWorkPage() {
                         )}
                       </div>
 
-                      {/* Brand name + verified */}
+                      {/* Brand name + verified (tick only for brands that are actually verified) */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 8 }}>
                         <span style={{ fontSize: 13, fontWeight: 600, color: darkPurple, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{job.brand}</span>
-                        <span style={{ width: 16, height: 16, borderRadius: '50%', backgroundColor: purple, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <CheckCircle style={{ width: 10, height: 10, color: '#fff' }} strokeWidth={3} />
-                        </span>
+                        {job.brandVerified && (
+                          <span style={{ width: 16, height: 16, borderRadius: '50%', backgroundColor: purple, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <CheckCircle style={{ width: 10, height: 10, color: '#fff' }} strokeWidth={3} />
+                          </span>
+                        )}
                       </div>
 
                       {/* Description */}

@@ -204,11 +204,6 @@ function SecurityCard() {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [pinVisible, setPinVisible] = useState(false)
-  const [pin, setPin] = useState('')
-  const [pinConfirm, setPinConfirm] = useState('')
-  const [pinError, setPinError] = useState('')
-  const [pinSaved, setPinSaved] = useState(false)
   const [questions, setQuestions] = useState([{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }])
   const [error, setError] = useState('')
 
@@ -217,7 +212,6 @@ function SecurityCard() {
       if (!user) return
       const m = user.user_metadata || {}
       if (m.securityQuestions) setQuestions(m.securityQuestions)
-      if (m.withdrawalPin) setPin(m.withdrawalPin)
     })
   }, [])
 
@@ -237,15 +231,6 @@ function SecurityCard() {
     setTimeout(() => setSaved(false), 2500)
   }
 
-  async function handleSavePin() {
-    setPinError('')
-    if (!/^\d{4}$/.test(pin)) { setPinError('PIN must be exactly 4 digits.'); return }
-    if (pin !== pinConfirm) { setPinError('PINs do not match.'); return }
-    await supabase.auth.updateUser({ data: { withdrawalPin: pin } })
-    setPinSaved(true)
-    setPinConfirm('')
-    setTimeout(() => setPinSaved(false), 2500)
-  }
 
   const usedQs = questions.map(q => q.q).filter(Boolean)
 
@@ -256,8 +241,8 @@ function SecurityCard() {
           <Shield className="w-5 h-5" style={{ color: '#FA8112' }} />
         </div>
         <div>
-          <p className="font-bold text-white">Account & Withdrawal Security</p>
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.45)' }}>Protect your earnings and account from unauthorised access</p>
+          <p className="font-bold text-white">Account Security</p>
+          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.45)' }}>Help keep your account safe and recoverable</p>
         </div>
       </div>
 
@@ -286,7 +271,7 @@ function SecurityCard() {
               </div>
             )}
           </div>
-          <p className="text-xs text-brand-dark/40 mb-4">These questions verify your identity when you forget your password or request a withdrawal.</p>
+          <p className="text-xs text-brand-dark/40 mb-4">These questions help verify your identity if you need to recover your account.</p>
           {!editing && !questions.some(q => q.q) ? (
             <div className="flex items-center gap-3 p-4 rounded-2xl" style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa' }}>
               <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: '#ea580c' }} />
@@ -320,46 +305,6 @@ function SecurityCard() {
           )}
         </div>
 
-        <div style={{ borderTop: '1px solid #e9d5ff' }} />
-
-        {/* Withdrawal PIN */}
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <Lock className="w-4 h-4" style={{ color: purple }} />
-            <p className="font-semibold text-brand-dark text-sm">Withdrawal PIN</p>
-          </div>
-          <p className="text-xs text-brand-dark/40 mb-4">A 4-digit PIN is required every time you request a payout. Keep it private — never share it with anyone.</p>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-[10px] font-bold text-brand-dark/40 uppercase tracking-widest block mb-1.5">{pin ? 'New PIN' : 'Set PIN'}</label>
-              <div className="relative">
-                <input type={pinVisible ? 'text' : 'password'} value={pin}
-                  onChange={e => { if (/^\d{0,4}$/.test(stripInjection(e.target.value))) setPin(stripInjection(e.target.value)) }}
-                  maxLength={4} placeholder="••••"
-                  className="w-full px-4 py-3 rounded-xl text-sm outline-none tracking-[0.5em] font-bold"
-                  style={{ border: '1.5px solid #e9d5ff', color: '#0F0020', backgroundColor: '#fff' }} />
-                <button type="button" onClick={() => setPinVisible(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-dark/30 hover:text-brand-dark/60 transition-colors">
-                  {pinVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className="text-[10px] font-bold text-brand-dark/40 uppercase tracking-widest block mb-1.5">Confirm PIN</label>
-              <input type="password" value={pinConfirm}
-                onChange={e => { if (/^\d{0,4}$/.test(stripInjection(e.target.value))) setPinConfirm(stripInjection(e.target.value)) }}
-                maxLength={4} placeholder="••••"
-                className="w-full px-4 py-3 rounded-xl text-sm outline-none tracking-[0.5em] font-bold"
-                style={{ border: '1.5px solid #e9d5ff', color: '#0F0020', backgroundColor: '#fff' }} />
-            </div>
-          </div>
-          {pinError && <p className="text-xs text-red-500 mt-2">{pinError}</p>}
-          <button onClick={handleSavePin}
-            className="mt-3 flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold text-white transition-colors"
-            style={{ backgroundColor: pinSaved ? '#16a34a' : darkPurple }}>
-            {pinSaved ? <><ShieldCheck className="w-4 h-4" /> PIN Saved!</> : <><Lock className="w-4 h-4" /> Save PIN</>}
-          </button>
-        </div>
       </div>
     </div>
   )
