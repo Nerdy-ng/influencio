@@ -35,17 +35,6 @@ const NIGERIAN_BANKS_LIST = [
   { name: 'Zenith Bank',                      code: '057' },
 ]
 
-const SECURITY_QUESTIONS_LIST = [
-  "What was the name of your first pet?",
-  "What is your mother's maiden name?",
-  "What was the name of your primary school?",
-  "What city were you born in?",
-  "What is your oldest sibling's middle name?",
-  "What was the make of your first car?",
-  "What is the name of the street you grew up on?",
-  "What was your childhood nickname?",
-]
-
 export default function PayoutSettingsTab() {
   const [accounts, setAccounts] = useState([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
@@ -64,16 +53,6 @@ export default function PayoutSettingsTab() {
   const [verifying, setVerifying] = useState(false)
   const [verified, setVerified] = useState(false)
   const [verifyError, setVerifyError] = useState('')
-
-  const [secQuestion, setSecQuestion] = useState(null)
-  const [showSecModal, setShowSecModal] = useState(false)
-  const [showQPicker, setShowQPicker] = useState(false)
-  const [secStep, setSecStep] = useState('set')
-  const [draftQuestion, setDraftQuestion] = useState('')
-  const [draftAnswer, setDraftAnswer] = useState('')
-  const [confirmAnswer, setConfirmAnswer] = useState('')
-  const [showAnswer, setShowAnswer] = useState(false)
-  const [secError, setSecError] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
 
@@ -165,24 +144,6 @@ export default function PayoutSettingsTab() {
     setDeleteTarget(null)
   }
 
-  function openSecModal() {
-    setDraftQuestion(secQuestion ?? ''); setDraftAnswer(''); setConfirmAnswer('')
-    setSecError(''); setShowAnswer(false); setSecStep('set'); setShowSecModal(true)
-  }
-
-  function handleSecNext() {
-    if (!draftQuestion) { setSecError('Please select a question'); return }
-    if (draftAnswer.trim().length < 2) { setSecError('Answer is too short'); return }
-    setSecError(''); setSecStep('confirm')
-  }
-
-  function handleSecSave() {
-    if (confirmAnswer.trim().toLowerCase() !== draftAnswer.trim().toLowerCase()) {
-      setSecError("Answers don't match. Try again."); setConfirmAnswer(''); return
-    }
-    setSecQuestion(draftQuestion); setShowSecModal(false)
-  }
-
   function isRestricted(acc) {
     if (!acc.added_at) return false
     return Date.now() - new Date(acc.added_at).getTime() < 24 * 60 * 60 * 1000
@@ -221,7 +182,7 @@ export default function PayoutSettingsTab() {
 
       {/* Left column: Linked accounts */}
       <div>
-        <p className="font-black text-brand-dark mb-3">1. Bank account</p>
+        <p className="font-black text-brand-dark mb-3">Bank account</p>
         {loadingAccounts ? (
           <div className="flex items-center gap-2 py-6 text-brand-dark/30 text-sm">
             <Loader2 className="w-4 h-4 animate-spin" /> Loading…
@@ -283,51 +244,8 @@ export default function PayoutSettingsTab() {
         </button>
       </div>
 
-      {/* Right column: Security + Payout info */}
+      {/* Right column: Payout info */}
       <div className="space-y-6">
-
-      {/* Withdrawal security */}
-      <div>
-        <p className="font-black text-brand-dark mb-3">2. Withdrawal security</p>
-        {secQuestion ? (
-          <div className="rounded-2xl p-4 bg-white" style={{ border: '1px solid #10b98130' }}>
-            <div className="flex items-start gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#10b98118' }}>
-                <ShieldCheck className="w-5 h-5" style={{ color: '#10b981' }} />
-              </div>
-              <div>
-                <p className="text-xs font-bold mb-1" style={{ color: '#10b981' }}>Security question set</p>
-                <p className="text-sm text-brand-dark/70">{secQuestion}</p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={openSecModal}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-colors hover:bg-[rgba(124,58,237,0.06)]"
-                style={{ border: `1px solid ${purple}40`, color: darkPurple }}>
-                <Edit3 className="w-3.5 h-3.5" /> Change
-              </button>
-              <button onClick={() => setSecQuestion(null)}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold text-red-500 hover:bg-red-50 transition-colors"
-                style={{ border: '1px solid #ef444430' }}>
-                <X className="w-3.5 h-3.5" /> Remove
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={openSecModal}
-            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white text-left hover:bg-[rgba(124,58,237,0.04)] transition-colors"
-            style={{ border: '1.5px dashed #e9d5ff' }}>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${darkPurple}10` }}>
-              <Lock className="w-5 h-5" style={{ color: darkPurple }} />
-            </div>
-            <div className="flex-1">
-              <p className="font-bold text-brand-dark text-sm">Set a security question</p>
-              <p className="text-brand-dark/40 text-xs mt-0.5">Required to authorise every withdrawal</p>
-            </div>
-            <ChevronRight className="w-4 h-4 text-brand-dark/30" />
-          </button>
-        )}
-      </div>
 
       {/* Payout info */}
       <div>
@@ -451,111 +369,6 @@ export default function PayoutSettingsTab() {
                   style={{ borderBottom: i < filteredBanks.length - 1 ? '1px solid #f3eeff' : 'none' }}>
                   <span className={`font-medium ${newBank?.code === bank.code ? 'font-bold' : ''}`} style={{ color: newBank?.code === bank.code ? darkPurple : '#0F0020' }}>{bank.name}</span>
                   {newBank?.code === bank.code && <CheckCircle className="w-4 h-4" style={{ color: darkPurple }} />}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Security Question Modal */}
-      {showSecModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" style={{ backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
-          <div className="w-full max-w-md rounded-3xl bg-white shadow-2xl overflow-hidden" style={{ border: '1px solid #e9d5ff' }}>
-            <div className="flex items-center justify-between px-6 py-5" style={{ borderBottom: '1px solid #e9d5ff' }}>
-              <p className="font-black text-brand-dark">
-                {secStep === 'set' ? (secQuestion ? 'Change security question' : 'Set security question') : 'Confirm your answer'}
-              </p>
-              <button onClick={() => setShowSecModal(false)} className="p-1.5 rounded-lg" onMouseEnter={e => e.currentTarget.style.backgroundColor='rgba(124,58,237,0.06)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='transparent'}>
-                <X className="w-4 h-4 text-brand-dark/40" />
-              </button>
-            </div>
-            <div className="px-6 py-5 space-y-4">
-              {secStep === 'set' ? (
-                <>
-                  <div>
-                    <label className="text-xs font-bold text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Choose a question *</label>
-                    <button onClick={() => setShowQPicker(true)}
-                      className="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm outline-none text-left"
-                      style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }}>
-                      <span className={draftQuestion ? 'text-brand-dark font-medium text-xs' : 'text-brand-dark/40'}>{draftQuestion || 'Select a security question'}</span>
-                      <ChevronDown className="w-4 h-4 text-brand-dark/40 flex-shrink-0" />
-                    </button>
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Your answer *</label>
-                    <div className="flex items-center px-4 rounded-xl" style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }}>
-                      <input type={showAnswer ? 'text' : 'password'} value={draftAnswer}
-                        onChange={e => { setDraftAnswer(stripInjection(e.target.value)); setSecError('') }}
-                        placeholder="Enter your answer" autoComplete="off"
-                        className="flex-1 py-3 text-sm text-brand-dark bg-transparent outline-none" />
-                      <button onClick={() => setShowAnswer(v => !v)} className="p-1">
-                        {showAnswer ? <EyeOff className="w-4 h-4 text-brand-dark/30" /> : <Eye className="w-4 h-4 text-brand-dark/30" />}
-                      </button>
-                    </div>
-                  </div>
-                  {secError && <p className="text-xs text-red-500 font-medium">{secError}</p>}
-                  <p className="text-xs text-brand-dark/40">Remember this exactly — you'll need it to authorise withdrawals. Not case-sensitive.</p>
-                  <button onClick={handleSecNext} disabled={!draftQuestion || draftAnswer.length < 2}
-                    className="w-full py-3.5 rounded-xl font-bold text-white text-sm disabled:opacity-40"
-                    style={{ backgroundColor: darkPurple }}>
-                    Next →
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-start gap-2 p-3 rounded-xl" style={{ backgroundColor: `${darkPurple}08`, border: `1px solid ${purple}25` }}>
-                    <HelpCircle className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: darkPurple }} />
-                    <p className="text-xs text-brand-dark/70 font-medium">{draftQuestion}</p>
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Re-enter your answer *</label>
-                    <div className="flex items-center px-4 rounded-xl" style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }}>
-                      <input type={showAnswer ? 'text' : 'password'} value={confirmAnswer}
-                        onChange={e => { setConfirmAnswer(stripInjection(e.target.value)); setSecError('') }}
-                        placeholder="Re-enter your answer" autoFocus autoComplete="off"
-                        className="flex-1 py-3 text-sm text-brand-dark bg-transparent outline-none" />
-                      <button onClick={() => setShowAnswer(v => !v)} className="p-1">
-                        {showAnswer ? <EyeOff className="w-4 h-4 text-brand-dark/30" /> : <Eye className="w-4 h-4 text-brand-dark/30" />}
-                      </button>
-                    </div>
-                  </div>
-                  {secError && <p className="text-xs text-red-500 font-medium">{secError}</p>}
-                  <div className="flex gap-3">
-                    <button onClick={() => { setSecStep('set'); setSecError('') }}
-                      className="px-5 py-3 rounded-xl text-sm font-semibold transition-colors" style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.5)' }} onMouseEnter={e => e.currentTarget.style.backgroundColor='rgba(124,58,237,0.04)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='transparent'}>
-                      ← Back
-                    </button>
-                    <button onClick={handleSecSave} disabled={confirmAnswer.length < 2}
-                      className="flex-1 py-3 rounded-xl font-bold text-white text-sm disabled:opacity-40"
-                      style={{ backgroundColor: darkPurple }}>
-                      Save question
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Question Picker Sheet */}
-      {showQPicker && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center" style={{ backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
-          <div className="w-full max-w-md rounded-3xl bg-white shadow-2xl overflow-hidden" style={{ border: '1px solid #e9d5ff', maxHeight: '75vh' }}>
-            <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: '1px solid #e9d5ff' }}>
-              <p className="font-black text-brand-dark">Choose a question</p>
-              <button onClick={() => setShowQPicker(false)} className="p-1.5 rounded-lg" onMouseEnter={e => e.currentTarget.style.backgroundColor='rgba(124,58,237,0.06)'} onMouseLeave={e => e.currentTarget.style.backgroundColor='transparent'}>
-                <X className="w-4 h-4 text-brand-dark/40" />
-              </button>
-            </div>
-            <div className="overflow-y-auto" style={{ maxHeight: '60vh' }}>
-              {SECURITY_QUESTIONS_LIST.map((q, i) => (
-                <button key={q} onClick={() => { setDraftQuestion(q); setShowQPicker(false); setSecError('') }}
-                  className="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-[rgba(124,58,237,0.04)] transition-colors"
-                  style={{ borderBottom: i < SECURITY_QUESTIONS_LIST.length - 1 ? '1px solid #f3eeff' : 'none' }}>
-                  <span className="text-sm font-medium text-brand-dark pr-4">{q}</span>
-                  {draftQuestion === q && <CheckCircle className="w-4 h-4 flex-shrink-0" style={{ color: darkPurple }} />}
                 </button>
               ))}
             </div>

@@ -4932,25 +4932,7 @@ function SupportTab() {
   const [ticket, setTicket] = useState({ subject: '', category: 'Payment', message: '' })
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [chatMsg, setChatMsg] = useState('')
   const [openFaq, setOpenFaq] = useState(null)
-  const [messages, setMessages] = useState([
-    { from: 'agent', name: 'Tolu · Support', text: 'Hi! 👋 How can I help you today?', time: 'just now' },
-  ])
-
-  function sendChat() {
-    if (!chatMsg.trim()) return
-    const userMsg = { from: 'user', name: 'You', text: chatMsg, time: 'just now' }
-    setMessages(m => [...m, userMsg])
-    setChatMsg('')
-    setTimeout(() => {
-      setMessages(m => [...m, {
-        from: 'agent', name: 'Tolu · Support',
-        text: "Thanks for reaching out! I'm looking into that for you right now. Give me a moment.",
-        time: 'just now',
-      }])
-    }, 1200)
-  }
 
   async function submitTicket(e) {
     e.preventDefault()
@@ -4998,9 +4980,7 @@ function SupportTab() {
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-
-        {/* ── Submit a Ticket ── */}
+      {/* ── Submit a Ticket ── */}
         <div className="rounded-3xl p-6 bg-white shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
           <div className="flex items-center gap-2 mb-5">
             <Ticket className="w-4 h-4" style={{ color: purple }} />
@@ -5066,64 +5046,6 @@ function SupportTab() {
             </form>
           )}
         </div>
-
-        {/* ── Live Chat ── */}
-        <div className="rounded-3xl bg-white shadow-sm flex flex-col overflow-hidden" style={{ border: '1px solid #e9d5ff', height: 420 }}>
-          {/* Chat header */}
-          <div className="flex items-center gap-3 px-5 py-4 flex-shrink-0" style={{ borderBottom: '1px solid #e9d5ff' }}>
-            <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0"
-              style={{ backgroundColor: purple }}>T</div>
-            <div>
-              <p className="font-bold text-brand-dark text-sm">Live Chat</p>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-400" />
-                <p className="text-brand-dark/40 text-xs">Tolu is online</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-            {messages.map((m, i) => (
-              <div key={i} className={`flex gap-2 ${m.from === 'user' ? 'flex-row-reverse' : ''}`}>
-                <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0"
-                  style={{ backgroundColor: m.from === 'user' ? pink : purple }}>
-                  {m.from === 'user' ? 'U' : 'T'}
-                </div>
-                <div className={`max-w-[75%] ${m.from === 'user' ? 'items-end' : 'items-start'} flex flex-col gap-0.5`}>
-                  <div className="px-3 py-2 rounded-2xl text-xs leading-relaxed"
-                    style={{
-                      backgroundColor: m.from === 'user' ? darkPurple : '#f3eeff',
-                      color: m.from === 'user' ? 'white' : '#0a0a0a',
-                      borderBottomRightRadius: m.from === 'user' ? 4 : undefined,
-                      borderBottomLeftRadius: m.from === 'agent' ? 4 : undefined,
-                    }}>
-                    {m.text}
-                  </div>
-                  <span className="text-[10px] text-brand-dark/25 px-1">{m.time}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Input */}
-          <div className="flex items-center gap-2 px-4 py-3 flex-shrink-0" style={{ borderTop: '1px solid #e9d5ff' }}>
-            <input
-              value={chatMsg}
-              onChange={e => setChatMsg(stripInjection(e.target.value))}
-              onKeyDown={e => e.key === 'Enter' && sendChat()}
-              placeholder="Type a message…"
-              className="flex-1 px-4 py-2.5 rounded-full text-sm text-brand-dark placeholder-brand-dark/25 outline-none"
-              style={{ backgroundColor: '#f3eeff', border: '1px solid #e9d5ff' }}
-            />
-            <button onClick={sendChat}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white flex-shrink-0"
-              style={{ backgroundColor: darkPurple }}>
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* ── Reach Us On Social ── */}
       <div className="rounded-3xl p-6 bg-white shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
