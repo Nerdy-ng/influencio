@@ -297,7 +297,7 @@ This Policy applies to all personal data processed by Brandior in connection wit
 
   cookies: `## COOKIE POLICY
 
-This Cookie Policy explains how THE OWL COMPANY ("Brandior", "we", "us") uses cookies and similar technologies on the Brandior web application (app.brandior.africa) and website (brandior.africa). It should be read together with our Privacy Policy. This Policy was last revised in September 2026.
+This Cookie Policy explains how THE OWL COMPANY ("Brandior", "we", "us") uses cookies and similar technologies on the Brandior web application (app.brandior.africa) and website (brandior.africa). It should be read together with our Privacy Policy. This Policy was last revised in December 2026.
 
 ## 1. WHAT ARE COOKIES
 
@@ -311,11 +311,11 @@ Cookies are small text files placed on your device by a website. They enable the
 
 2.3 Preference Cookies. These remember your Platform settings between sessions, including display preferences, notification configurations, and interface choices, so you do not need to reconfigure them on each visit. Disabling them will not prevent Platform use but will result in your settings resetting on each visit.
 
-2.4 Analytics Cookies. We collect anonymised, aggregated data about how Users navigate the Platform — which features are used, where drop-off occurs, and which flows generate errors. This data is used exclusively to improve the Platform. No personally identifiable information is included in analytics data, and we do not share analytics data with advertising networks or data brokers.
+2.4 Analytics Cookies. With your consent, we use Google Analytics to collect aggregated data about how visitors use the Platform — which features are used, where drop-off occurs, and which flows generate errors — so that we can improve it. Google Analytics sets its own cookies and processes this data on our behalf; its use of data is governed by Google's privacy policy. These cookies load only after you choose "Accept analytics" in our cookie banner; if you decline, they are not set. We use this data only to understand and improve the Platform. We do not sell it, and we do not use it to build advertising or marketing profiles of you.
 
 ## 3. WHAT WE DO NOT USE
 
-3.1 Brandior does not use: (a) advertising or retargeting cookies; (b) third-party tracking pixels or web beacons for behavioural profiling; (c) cross-site tracking technologies; or (d) social media tracking cookies. We do not share cookie or tracking data with any advertising network, data broker, or third-party marketing platform.
+3.1 Brandior does not use cookies for behavioural advertising. Specifically, we do not: (a) run retargeting or ad-network advertising cookies; (b) place third-party advertising pixels or web beacons for behavioural profiling; (c) use cross-site ad-tracking technologies; or (d) use social media advertising cookies. We do not sell your personal data to data brokers or marketing platforms. The one analytics tool we use, Google Analytics, is described in Section 2.4 and runs only with your consent.
 
 ## 4. THIRD-PARTY COOKIES
 
@@ -323,7 +323,7 @@ Cookies are small text files placed on your device by a website. They enable the
 
 ## 5. MANAGING COOKIES
 
-5.1 You can manage, restrict, or delete cookies at any time through your browser settings. Instructions for the most common browsers are available at allaboutcookies.org. Please be aware that: (a) disabling Strictly Necessary cookies will prevent you from logging in and using authenticated features of the Platform; and (b) disabling Analytics or Preference cookies will not affect your core use of the Platform.
+5.1 You can accept or decline analytics cookies at any time using the cookie banner on our website, and your choice is saved on your device. You can also manage, restrict, or delete cookies through your browser settings; instructions for the most common browsers are available at allaboutcookies.org. Please be aware that: (a) disabling Strictly Necessary cookies will prevent you from logging in and using authenticated features of the Platform; and (b) declining or disabling Analytics or Preference cookies will not affect your core use of the Platform.
 
 ## 6. MOBILE APPLICATION AND LOCAL STORAGE
 
