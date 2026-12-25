@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { Send, MessageSquare, Search, ChevronLeft, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
@@ -329,6 +329,41 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   const bottomRef = useRef(null)
   const pollRef = useRef(null)
   const filterRef = useRef(null)
+  const rootRef = useRef(null)
+
+  // Lock the page so only the message list / conversation list scroll — the
+  // top bar, chat header and typing box stay put. On desktop the panel is
+  // sized to fill exactly from its top down to the bottom of the window
+  // (measured, so it works under both the brand dashboard and the creator
+  // page, whatever padding each adds); on mobile the CSS height is used.
+  useLayoutEffect(() => {
+    const html = document.documentElement
+    const body = document.body
+    const prevHtml = html.style.overflow
+    const prevBody = body.style.overflow
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    const fit = () => {
+      const el = rootRef.current
+      if (!el) return
+      if (window.innerWidth >= 768) {
+        const top = el.getBoundingClientRect().top
+        el.style.height = Math.max(420, Math.round(window.innerHeight - top)) + 'px'
+      } else {
+        el.style.height = ''
+      }
+    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    window.addEventListener('resize', fit)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', fit)
+      html.style.overflow = prevHtml
+      body.style.overflow = prevBody
+      if (rootRef.current) rootRef.current.style.height = ''
+    }
+  }, [])
 
   // Resolve the effective userType from the server-authoritative active_workspace.
   // This prevents a wrongly routed workspace from making an existing inbox appear empty.
@@ -564,9 +599,14 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     return () => supabase.removeChannel(channel)
   }, [activeConvId, fetchMessages, userType])
 
-  // Scroll to bottom on new messages
+  // Scroll to bottom on new messages — scroll only the message list, never
+  // the page itself (scrollIntoView would drag the whole document).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const el = bottomRef.current
+    if (!el) return
+    const sc = el.closest('.msg-scroll')
+    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' })
+    else el.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
   // ── Select conversation ───────────────────────────────────────────────────────
@@ -904,7 +944,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div className={`flex overflow-hidden md:min-h-[500px]
+    <div ref={rootRef} className={`flex overflow-hidden md:min-h-[500px]
         h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)]
         md:h-[calc(100vh-8rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8rem)] min-h-[420px]
         ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:supports-[height:100dvh]:h-auto' : ''}`}>
