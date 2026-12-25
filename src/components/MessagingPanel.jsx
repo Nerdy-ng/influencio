@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Send, MessageSquare, Search, ChevronLeft, Circle, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
+import { Send, MessageSquare, Search, ChevronLeft, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
 import { attachBrandCompanyNames } from '../lib/brandNames'
@@ -1106,9 +1106,6 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                   </p>
                 )}
               </div>
-              <span className="hidden sm:flex items-center gap-1.5 text-xs text-green-600 font-medium">
-                <Circle className="w-2 h-2 fill-green-500 text-green-500" /> Online
-              </span>
               {activeConvId !== 'draft' && disputeChoices.length > 0 && <button
                 onClick={() => { setShowDisputeModal(true); setDisputeFeedback(null); if (!disputeChoices.some(c => c.id === disputeCollabId)) setDisputeCollabId(disputeChoices[0].id) }}
                 title="Raise a dispute about a collaboration with this member"
