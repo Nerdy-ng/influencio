@@ -66,6 +66,10 @@ const CREATOR_TIER_CONFIG = {
   },
 }
 const CREATOR_TIER_ORDER = ['spark', 'rising', 'pro', 'champion']
+// Audience Demographics stay hidden until a connected account provides real age/gender/location
+// data. Connecting an account currently stores only handle/followers/engagement, so there is no
+// real demographic source yet. Flip this on once that data is wired in (never show placeholder numbers).
+const AUDIENCE_DEMOGRAPHICS_READY = false
 const NEXT_CREATOR_TIER = {
   spark:    { label: 'Rising',   completions: 3,  brands: 0, color: '#a78bfa' },
   rising:   { label: 'Pro',      completions: 10, brands: 3, color: '#60a5fa' },
@@ -179,7 +183,8 @@ const emptyProfile = {
   contentStyles: [],
   availableForHire: true,
   tier: null,
-  rating: 4.2,
+  rating: 0,
+  reviewCount: 0,
   pricing: {
     type: 'negotiable', // 'fixed' | 'negotiable'
     rates: [
@@ -2587,7 +2592,7 @@ export default function TalentDashboard() {
       // Load portfolio, avatar, and tier from profiles table
       // Public fields from the table; own socials (owner-only) via get_my_private_profile()
       const [{ data: profilePub }, { data: profilePriv }] = await Promise.all([
-        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire').eq('id', user.id).single(),
+        supabase.from('profiles').select('full_name, portfolio, avatar_url, creator_avatar_url, tier, available_for_hire, avg_rating, review_count').eq('id', user.id).single(),
         getMyPrivateProfile(),
       ])
       const profileRow = profilePub ? { ...profilePub, socials: profilePriv?.socials ?? null } : null
@@ -2604,6 +2609,8 @@ export default function TalentDashboard() {
           portfolio: profileRow.portfolio?.length ? profileRow.portfolio : p.portfolio,
           avatar: profileRow.avatar_url || profileRow.creator_avatar_url || m.avatar || p.avatar,
           tier: newTier,
+          rating: Number(profileRow.avg_rating) || 0,
+          reviewCount: Number(profileRow.review_count) || 0,
           // the profile's live value wins over the copy in account metadata (which can be stale)
           availableForHire: typeof profileRow.available_for_hire === 'boolean' ? profileRow.available_for_hire : p.availableForHire,
         }))
@@ -3155,15 +3162,26 @@ export default function TalentDashboard() {
                       </span>
                     </div>
                     <div className="flex items-center gap-3 flex-wrap text-xs text-brand-dark/50 mb-3">
-                      {/* Star rating */}
+                      {/* Job score: real review average, or a neutral new-creator state */}
                       <span className="flex items-center gap-1">
-                        {[1,2,3,4,5].map(i => (
-                          <Star key={i} className="w-3.5 h-3.5"
-                            style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
-                            fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
-                        ))}
-                        <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
-                        <span className="text-brand-dark/30">/ 5</span>
+                        {profile.reviewCount > 0 ? (
+                          <>
+                            {[1,2,3,4,5].map(i => (
+                              <Star key={i} className="w-3.5 h-3.5"
+                                style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
+                                fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
+                            ))}
+                            <span className="font-bold text-brand-dark ml-0.5">{profile.rating.toFixed(1)}</span>
+                            <span className="text-brand-dark/30">({profile.reviewCount} review{profile.reviewCount === 1 ? '' : 's'})</span>
+                          </>
+                        ) : (
+                          <>
+                            {[1,2,3,4,5].map(i => (
+                              <Star key={i} className="w-3.5 h-3.5" style={{ color: '#D4AF37' }} fill="#D4AF37" />
+                            ))}
+                            <span className="text-brand-dark/30 ml-0.5">New, no reviews yet</span>
+                          </>
+                        )}
                       </span>
                       {profile.niches.length > 0 && profile.niches.map(n => (
                         <span key={n} className="flex items-center gap-1"><Tag className="w-3 h-3" />{n}</span>
@@ -3574,7 +3592,8 @@ export default function TalentDashboard() {
                 )}
               </div>
 
-              {/* Audience Demographics */}
+              {/* Audience Demographics — gated off until real data exists (see AUDIENCE_DEMOGRAPHICS_READY) */}
+              {AUDIENCE_DEMOGRAPHICS_READY && (
               <div className="rounded-2xl p-6 shadow-sm" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
                 <div className="flex items-center gap-2 mb-5">
                   <PieChart className="w-4 h-4" style={{ color: purple }} />
@@ -3648,6 +3667,7 @@ export default function TalentDashboard() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* Job Score Card */}
               <div className="rounded-3xl shadow-sm overflow-hidden" style={{ border: '1px solid #e9d5ff', backgroundColor: 'white' }}>
@@ -3662,13 +3682,24 @@ export default function TalentDashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {[1,2,3,4,5].map(i => (
-                      <Star key={i} className="w-4 h-4"
-                        style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
-                        fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
-                    ))}
-                    <span className="font-black text-brand-dark ml-1">{profile.rating.toFixed(1)}</span>
-                    <span className="text-brand-dark/30 text-sm">/5</span>
+                    {profile.reviewCount > 0 ? (
+                      <>
+                        {[1,2,3,4,5].map(i => (
+                          <Star key={i} className="w-4 h-4"
+                            style={{ color: i <= Math.round(profile.rating) ? '#D4AF37' : '#e5e7eb' }}
+                            fill={i <= Math.round(profile.rating) ? '#D4AF37' : 'none'} />
+                        ))}
+                        <span className="font-black text-brand-dark ml-1">{profile.rating.toFixed(1)}</span>
+                        <span className="text-brand-dark/30 text-sm">({profile.reviewCount} review{profile.reviewCount === 1 ? '' : 's'})</span>
+                      </>
+                    ) : (
+                      <>
+                        {[1,2,3,4,5].map(i => (
+                          <Star key={i} className="w-4 h-4" style={{ color: '#D4AF37' }} fill="#D4AF37" />
+                        ))}
+                        <span className="text-brand-dark/40 text-sm ml-1">New, no reviews yet</span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
