@@ -1159,6 +1159,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               <form onSubmit={sendOffer}
                 className="px-4 pt-3 pb-1"
                 style={{ borderTop: '1px solid #e9d5ff', backgroundColor: 'rgba(124,58,237,0.04)' }}>
+                <div className="max-w-3xl mx-auto w-full">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>
                     <NairaIcon className="w-3.5 h-3.5 text-[12px]" style={{ color: purple }} />
@@ -1198,14 +1199,16 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     Send
                   </button>
                 </div>
+                </div>
               </form>
             )}
 
             {/* Input */}
             {!showOfferPanel && (
               <form onSubmit={sendMessage}
-                className="flex items-end gap-2 px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                className="px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 style={{ borderTop: '1px solid #e9d5ff' }}>
+                <div className="flex items-end gap-2 max-w-3xl mx-auto w-full">
                 {/* File attachment — not in a draft: needs a real conversation */}
                 {activeConvId !== 'draft' && <label title="Attach file (image or PDF)" className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 cursor-pointer transition-colors"
                   style={{ color: 'rgba(124,58,237,0.45)' }}
@@ -1246,6 +1249,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                   style={{ backgroundColor: darkPurple }}>
                   <Send className="w-4 h-4 text-white" />
                 </button>
+                </div>
               </form>
             )}
           </>
