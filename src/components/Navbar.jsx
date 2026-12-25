@@ -443,7 +443,6 @@ export default function Navbar({ forceRole } = {}) {
               <button onClick={() => setUserOpen(o => !o)} className="relative focus:outline-none flex items-center gap-1.5">
                 <div className="relative">
                   <UserAvatar profile={profile} />
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-green-400" style={{ boxShadow: '0 0 0 2px #4C1D95' }} />
                 </div>
                 <ChevronDown className="w-3.5 h-3.5" style={{ color: 'rgba(255,255,255,0.6)' }} />
               </button>

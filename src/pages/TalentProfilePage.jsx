@@ -1030,7 +1030,6 @@ export default function TalentProfilePage() {
                   className="w-20 h-20 rounded-2xl object-cover ring-4 ring-white shadow-lg"
                   onError={e => { e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=7c3aed&color=fff&size=96` }}
                 />
-                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-400 ring-2 ring-white" />
               </div>
               {!isPreview && (
                 // One row: Save · Message (secondary) · Collab (primary). Same 40px height, sits
