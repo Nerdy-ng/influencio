@@ -496,7 +496,7 @@ function CampaignList() {
                                       </span>
                                     ) : (
                                       <button
-                                        onClick={() => { setHireTarget({ app, creatorName: cr.full_name || 'Creator', campaign: c }); setHireAmount(c.budget ? String(c.budget) : ''); setHireDeadline(''); setHireNote(''); setHireError('') }}
+                                        onClick={() => { setHireTarget({ app, creatorName: cr.full_name || 'Creator', campaign: c }); setHireAmount(app.rate ? String(app.rate) : ''); setHireDeadline(''); setHireNote(''); setHireError('') }}
                                         style={{ fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 10, backgroundColor: purple, color: '#fff', border: 'none', cursor: 'pointer' }}>
                                         Hire
                                       </button>
@@ -532,18 +532,17 @@ function CampaignList() {
             <p style={{ fontSize: 13, color: D_MUTED, marginBottom: 20 }}>{hireTarget.campaign?.campaign_name}</p>
 
             <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>
-              Offer amount <span style={{ color: '#ef4444' }}>*</span>
+              Creator's rate
             </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 12, padding: '12px 16px', marginBottom: 16, border: '1.5px solid rgba(124,58,237,0.3)', backgroundColor: '#111120' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 12, padding: '12px 16px', marginBottom: 8, border: '1.5px solid rgba(124,58,237,0.3)', backgroundColor: '#111120' }}>
               <span style={{ fontWeight: 900, fontSize: 16, color: D_TEXT }}>₦</span>
               <input
-                type="text" inputMode="numeric"
+                type="text" readOnly
                 value={hireAmount ? Number(hireAmount).toLocaleString() : ''}
-                onChange={e => setHireAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="e.g. 150,000"
                 style={{ flex: 1, fontSize: 14, background: 'transparent', outline: 'none', border: 'none', fontWeight: 600, color: D_TEXT }}
               />
             </div>
+            <p style={{ fontSize: 12, color: D_MUTED, margin: '0 0 16px' }}>This is the rate {hireTarget.creatorName} applied with. You can only hire at their rate for now — a way to agree a different price is coming soon.</p>
 
             <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block', marginBottom: 6, color: D_MUTED }}>Deadline</label>
             <input
@@ -575,7 +574,7 @@ function CampaignList() {
             <button
               onClick={handleHire} disabled={hiring || !hireAmount}
               style={{ width: '100%', padding: 14, borderRadius: 12, fontWeight: 700, color: '#fff', fontSize: 14, marginBottom: 8, border: 'none', cursor: hiring || !hireAmount ? 'not-allowed' : 'pointer', opacity: hiring || !hireAmount ? 0.4 : 1, backgroundColor: purple }}>
-              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'Enter an amount to continue'}
+              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'This creator didn\u2019t set a rate'}
             </button>
             <button
               onClick={() => setHireTarget(null)} disabled={hiring}
@@ -974,7 +973,7 @@ function CampaignPitches({ id }) {
 
                   {!isHired && (
                     <button
-                      onClick={() => { setHireTarget({ app, creatorName: c.full_name || 'Creator' }); setHireAmount(campaign?.budget ? String(campaign.budget) : ''); setHireError('') }}
+                      onClick={() => { setHireTarget({ app, creatorName: c.full_name || 'Creator' }); setHireAmount(app.rate ? String(app.rate) : ''); setHireError('') }}
                       className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl text-white ml-auto transition-opacity hover:opacity-90"
                       style={{ backgroundColor: '#22c55e' }}>
                       Hire →
@@ -1009,20 +1008,19 @@ function CampaignPitches({ id }) {
             <p className="text-sm mb-5" style={{ color: 'rgba(15,0,32,0.45)' }}>{campaign?.campaign_name}</p>
 
             <label className="text-xs font-bold uppercase tracking-wider block mb-1.5" style={{ color: 'rgba(15,0,32,0.4)' }}>
-              Offer amount <span style={{ color: '#ef4444' }}>*</span>
+              Creator's rate
             </label>
-            <div className="flex items-center gap-2 rounded-xl px-4 py-3 mb-4 transition-all"
+            <div className="flex items-center gap-2 rounded-xl px-4 py-3 mb-2 transition-all"
               style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#faf9ff' }}>
               <span className="font-black text-base" style={{ color: '#0e0020' }}>₦</span>
               <input
-                type="text" inputMode="numeric"
+                type="text" readOnly
                 value={hireAmount ? Number(hireAmount).toLocaleString() : ''}
-                onChange={e => setHireAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="e.g. 150,000"
                 className="flex-1 text-sm bg-transparent outline-none font-semibold"
                 style={{ color: '#0e0020' }}
               />
             </div>
+            <p className="text-xs mb-4" style={{ color: 'rgba(15,0,32,0.5)' }}>This is the rate {hireTarget.creatorName} applied with. You can only hire at their rate for now — a way to agree a different price is coming soon.</p>
 
             <label className="text-xs font-bold uppercase tracking-wider block mb-1.5" style={{ color: 'rgba(15,0,32,0.4)' }}>Deadline</label>
             <input
@@ -1059,7 +1057,7 @@ function CampaignPitches({ id }) {
               onClick={handleHire} disabled={hiring || !hireAmount}
               className="w-full py-3.5 rounded-xl font-bold text-white text-sm mb-2 transition-opacity disabled:opacity-40 hover:opacity-90"
               style={{ backgroundColor: purple }}>
-              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'Enter an amount to continue'}
+              {hiring ? 'Creating offer…' : hireAmount ? `Proceed to Payment · ₦${Number(hireAmount).toLocaleString()}` : 'This creator didn\u2019t set a rate'}
             </button>
             <button
               onClick={() => setHireTarget(null)} disabled={hiring}
