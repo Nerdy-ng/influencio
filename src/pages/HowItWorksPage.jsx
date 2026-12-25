@@ -15,7 +15,7 @@ const creatorSteps = [
   { icon: User,       color: '#F72585', n: '01', title: 'Build your rate card',    desc: 'Set your prices per content type, duration, and platform. You\'re in control: you set every price, at or above the platform minimum shown on your rate card.' },
   { icon: Briefcase,  color: '#7c3aed', n: '02', title: 'Get discovered',          desc: 'Brands search by niche, platform, and budget. When you\'re a fit, they send you a brief. You review it, accept or decline — no pressure.' },
   { icon: ShieldCheck, color: '#FA8112', n: '03', title: 'Deliver your work',      desc: 'Create the content, upload your deliverables, and submit. Payment is already secured — it\'s waiting for your approval, not a brand\'s promise.' },
-  { icon: Star,       color: '#22c55e', n: '04', title: 'Get paid and grow',       desc: 'Once the brand approves, payment is released to your wallet instantly. Build your rating, grow your portfolio, unlock higher-value collabs.' },
+  { icon: Star,       color: '#22c55e', n: '04', title: 'Get paid and grow',       desc: 'Once the brand approves, your earnings are released to your wallet and become available to withdraw after a 7-day hold. Build your rating, grow your portfolio, unlock higher-value collabs.' },
 ]
 
 function StepCard({ icon: Icon, color, n, title, desc }) {
@@ -109,10 +109,10 @@ export default function HowItWorksPage() {
           <h2 className="text-2xl font-black mb-10 text-center" style={{ color: '#1e0040' }}>Common questions</h2>
           <div className="space-y-5">
             {[
-              { q: 'What if the brand disappears after I deliver?', a: 'They can\'t. Payment is secured before you start work. If a brand fails to respond for 7 days after delivery, Brandior releases the funds to you automatically.' },
+              { q: 'What if the brand disappears after I deliver?', a: 'They can\'t. Payment is secured before you start work. If a brand doesn\'t respond within 3 days of your delivery, your work is approved automatically and your earnings are released — then available to withdraw after a 7-day hold.' },
               { q: 'Can I revise my rate card?', a: 'Yes, anytime. Your updated rates apply to new collabs — ongoing collabs keep the rate that was agreed at the time of booking.' },
               { q: 'What does Brandior charge?', a: 'Brandior takes a platform fee on each transaction. This is shown to both parties upfront in the order summary — no hidden charges.' },
-              { q: 'What if I\'m not satisfied with the work as a brand?', a: 'You can request revisions up to the number agreed on your collab. If the creator doesn\'t deliver to the brief, you can raise a dispute and Brandior will mediate.' },
+              { q: 'What if I\'m not satisfied with the work as a brand?', a: 'You can request revisions up to the number agreed on your collab. If the creator doesn\'t deliver to the brief, you can raise a dispute before you approve the work, and Brandior will mediate. Your payment stays held until it\'s resolved.' },
             ].map(({ q, a }) => (
               <div key={q} className="bg-white rounded-xl p-5" style={{ border: '1px solid #e9d5ff' }}>
                 <p className="font-bold text-sm mb-2" style={{ color: '#1e0040' }}>{q}</p>
