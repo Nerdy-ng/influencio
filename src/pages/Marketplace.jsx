@@ -122,7 +122,10 @@ export function TierBadge({ tier }) {
 }
 
 export function StarRating({ rating }) {
-  const display = rating || 5
+  // Real review average only. A creator with no reviews shows neutral empty
+  // stars + "New" — never a fake default score.
+  const r = Number(rating) || 0
+  const hasRating = r > 0
   return (
     <div className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map(i => (
@@ -130,12 +133,12 @@ export function StarRating({ rating }) {
           key={i}
           className="w-3 h-3"
           style={{
-            color: i <= Math.round(display) ? '#D4AF37' : '#e9d5ff',
-            fill:  i <= Math.round(display) ? '#D4AF37' : 'none',
+            color: hasRating && i <= Math.round(r) ? '#D4AF37' : '#e9d5ff',
+            fill:  hasRating && i <= Math.round(r) ? '#D4AF37' : 'none',
           }}
         />
       ))}
-      <span className="text-[11px] ml-1 font-semibold" style={{ color: 'rgba(76,29,149,0.5)' }}>{Number(display).toFixed(1)}</span>
+      <span className="text-[11px] ml-1 font-semibold" style={{ color: 'rgba(76,29,149,0.5)' }}>{hasRating ? r.toFixed(1) : 'New'}</span>
     </div>
   )
 }

@@ -61,7 +61,7 @@ function TierBadge({ tier, size = 'sm' }) {
 }
 
 function StarRating({ rating, size = 'sm' }) {
-  const display = rating || 5
+  const display = rating || 0
   const w = size === 'lg' ? 'w-5 h-5' : 'w-4 h-4'
   return (
     <div className="flex items-center gap-0.5">
@@ -650,31 +650,36 @@ function ReviewsSection({ talentId }) {
 
 // ── Live Rating (fetches real review stats) ──────────────────────────────────
 function LiveRating({ talentId, fallbackRating }) {
-  const [rating, setRating] = useState(fallbackRating || 5)
+  const [rating, setRating] = useState(Number(fallbackRating) || 0)
   const [count, setCount] = useState(null)
 
   useEffect(() => {
     if (!talentId) return
     fetchReviews(talentId).then(d => {
-        setRating(d.avgRating || 5)
+        setRating(Number(d.avgRating) || 0)
         if (typeof d.reviewCount === 'number') setCount(d.reviewCount)
       })
       .catch(() => {})
   }, [talentId])
 
+  // Real review average only. No reviews → neutral "New, no reviews yet",
+  // never a fake default score.
+  const hasReviews = count !== null ? count > 0 : rating > 0
   return (
     <div className="flex items-center gap-2">
       <div className="flex items-center gap-0.5">
         {[1,2,3,4,5].map(i => (
           <Star key={i} className="w-5 h-5"
-            style={{ color: i <= Math.round(rating) ? '#D4AF37' : '#e9d5ff',
-              fill: i <= Math.round(rating) ? '#D4AF37' : 'none' }} />
+            style={{ color: hasReviews && i <= Math.round(rating) ? '#D4AF37' : '#e9d5ff',
+              fill: hasReviews && i <= Math.round(rating) ? '#D4AF37' : 'none' }} />
         ))}
-        <span className="ml-1 font-bold text-base" style={{ color: 'rgba(15,0,32,0.7)' }}>{Number(rating).toFixed(1)}</span>
+        {hasReviews && (
+          <span className="ml-1 font-bold text-base" style={{ color: 'rgba(15,0,32,0.7)' }}>{Number(rating).toFixed(1)}</span>
+        )}
       </div>
-      {count !== null && (
-        <span className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>({count} review{count !== 1 ? 's' : ''})</span>
-      )}
+      {hasReviews
+        ? (count !== null && <span className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>({count} review{count !== 1 ? 's' : ''})</span>)
+        : <span className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>New, no reviews yet</span>}
     </div>
   )
 }
