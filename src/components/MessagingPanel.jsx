@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Send, MessageSquare, Search, ChevronLeft, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
@@ -1054,6 +1055,14 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 <MessageSquare className="w-6 h-6" style={{ color: 'rgba(124,58,237,0.5)' }} />
               </div>
               <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>No conversations yet</p>
+              {userType === 'brand' && (
+                <Link
+                  to="/brand/find-creators"
+                  className="text-sm font-bold underline mt-3"
+                  style={{ color: purple }}>
+                  Find a creator to hire
+                </Link>
+              )}
             </div>
           ) : (
             filtered.map(conv => (

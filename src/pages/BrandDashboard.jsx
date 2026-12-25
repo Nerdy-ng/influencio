@@ -2061,6 +2061,13 @@ function MyCampaignsTab() {
             style={{ backgroundColor: '#7c3aed' }}>
             <Plus className="w-4 h-4" /> Post a Campaign
           </Link>
+          <p className="text-sm mt-5" style={{ color: 'rgba(15,0,32,0.5)' }}>
+            Or{' '}
+            <Link to="/brand/find-creators" className="font-bold underline" style={{ color: '#7c3aed' }}>
+              find a creator to hire now
+            </Link>
+            .
+          </p>
         </div>
       )}
 
