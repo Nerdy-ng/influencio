@@ -21,6 +21,7 @@ import InviteTab from '../components/InviteTab'
 import { useFeatureEnabled } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
+import { formatDeadline, isPastDeadline } from '../lib/deadline'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
 import { saveProfile, getMyFullProfile, getMyPrivateProfile, updateOwnProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
@@ -386,11 +387,15 @@ function DeliverableViewButton({ file, collabId }) {
 }
 
 // Individual order card
-function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
+function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute }) {
   const [expanded, setExpanded] = useState(false)
+  const [disputing, setDisputing] = useState(false)
+  const [disputeBusy, setDisputeBusy] = useState(false)
   const hasDeliverables = order.deliveredFiles && order.deliveredFiles.length > 0
   const isRevision = order.status === 'revision_requested'
   const isDelivered = order.status === 'delivered'
+  const isInProgress = order.status === 'in_progress'
+  const deadlinePassed = isInProgress && isPastDeadline(order.deadline)
 
   return (
     <div
@@ -432,6 +437,58 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
 
         {/* Stepper */}
         <CollabStepper status={order.status} />
+
+        {/* Delivery deadline (quiet) while the work is in progress */}
+        {isInProgress && order.deadline && (
+          <div className="flex items-center gap-1.5 mt-3 text-xs" style={{ color: 'rgba(15,0,32,0.5)' }}>
+            <Clock className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'rgba(124,58,237,0.5)' }} />
+            <span>Delivery deadline: <span className="font-semibold" style={{ color: '#0F0020' }}>{formatDeadline(order.deadline)}</span></span>
+          </div>
+        )}
+
+        {/* Deadline passed without delivery — a calm, optional way out (Terms 9.3). No red, no push to cancel. */}
+        {deadlinePassed && onDispute && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              The delivery deadline has passed and the work hasn't been delivered yet. You can message {order.talent?.name || 'the creator'} to check in — or, if it still isn't delivered, open a dispute. Your payment stays safely held, and you'll get a full refund to your Wallet if the work isn't delivered.
+            </p>
+            {!disputing ? (
+              <div className="flex flex-wrap items-center gap-4 mt-2.5">
+                <Link to="/brand-dashboard?tab=messages" className="text-xs font-semibold transition-opacity hover:opacity-70" style={{ color: darkPurple }}>
+                  Message creator
+                </Link>
+                <button onClick={() => setDisputing(true)}
+                  className="text-xs font-semibold transition-opacity hover:opacity-70"
+                  style={{ color: 'rgba(15,0,32,0.5)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Open a dispute
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5">
+                <p className="text-xs mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
+                  Open a dispute because the work wasn't delivered on time? Our team will review it, and the money stays held until it's resolved.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button disabled={disputeBusy} onClick={() => setDisputing(false)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                    style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                    Not yet
+                  </button>
+                  <button disabled={disputeBusy}
+                    onClick={async () => {
+                      setDisputeBusy(true)
+                      const ok = await onDispute(order._id, 'The work was not delivered by the agreed deadline.')
+                      if (!ok) { setDisputeBusy(false); setDisputing(false) }
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                    style={{ backgroundColor: darkPurple }}>
+                    {disputeBusy ? 'Opening…' : 'Open dispute'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Revision notice */}
         {isRevision && (
@@ -921,6 +978,7 @@ export default function BrandDashboard() {
             platform: (c.platforms || [])[0] || null,
           },
           brief: c.brief || {},
+          deadline: c.brief?.deadline || null,
           deliveredFiles: c.delivered_files || [],
         }
       }))
@@ -1021,6 +1079,22 @@ export default function BrandDashboard() {
     showToast('Revision request sent to creator.')
   }
 
+  // Open a dispute (e.g. when the delivery deadline has passed without delivery).
+  // Same server path the Messages dispute uses; the payment stays safely held and
+  // our team reviews it. Returns true on success so the card can show its own note.
+  const handleDispute = async (orderId, reason) => {
+    const { data, error } = await supabase.functions.invoke('collab-dispute', {
+      body: { collab_id: orderId, reason },
+    })
+    if (error || !data?.ok || !data?.dispute_id) {
+      showToast('Could not open the dispute. Please try again.', 'error')
+      return false
+    }
+    setOrders(prev => prev.map(o => o._id === orderId ? { ...o, status: 'disputed' } : o))
+    showToast('Dispute opened. Our team will review it and get back to you.')
+    return true
+  }
+
   // Derived stats
   const activeOrders = orders.filter(o => !['completed', 'cancelled'].includes(o.status))
   const pendingReview = orders.filter(o => o.status === 'delivered')
@@ -1095,6 +1169,7 @@ export default function BrandDashboard() {
                         onApprove={handleApprove}
                         onRevision={setRevisionModal}
                         onReview={setReviewModal}
+                        onDispute={handleDispute}
                       />
                     </>
                   )}
@@ -2131,7 +2206,7 @@ const ORDER_STATUS_FILTERS = [
   { value: 'revision_requested', label: 'Revision' },
 ]
 
-function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview }) {
+function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview, onDispute }) {
   const [sub, setSub] = useState('active')
   const needsAttention = activeOrders.filter(o => o.status === 'delivered').length
   const tabs = [
@@ -2188,6 +2263,7 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
           onPayNow={onPayNow}
           onApprove={onApprove}
           onRevision={onRevision}
+          onDispute={onDispute}
         />
       )}
       {sub === 'completed' && (
@@ -2205,7 +2281,7 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
   )
 }
 
-function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview }) {
+function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview, onDispute }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
 
@@ -2307,7 +2383,7 @@ function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, o
       ) : (
         <div className="space-y-4">
           {filtered.map(order => (
-            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} />
+            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} onDispute={onDispute} />
           ))}
         </div>
       )}

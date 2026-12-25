@@ -5,6 +5,7 @@ import { ChevronLeft, ShieldCheck, Lock, ArrowRight, BadgeCheck, CheckCircle, Cl
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
 import { useBrandFeeQuote, SERVICE_FEE_LABEL, SERVICE_FEE_NOTE } from '../lib/fees'
+import { formatDeadline } from '../lib/deadline'
 import { openRubiesCheckout, checkoutOutcome } from '../lib/rubiesCheckout'
 
 const darkPurple = '#4c1d95'
@@ -268,7 +269,7 @@ export default function CollabReviewPage() {
           {platforms.length > 0 && <Row label="Platforms" value={platforms.join(', ')} />}
           {brief?.productName && <Row label="Product" value={brief.productName} />}
           {brief?.goal && <Row label="Goal" value={brief.goal} />}
-          {brief?.deadline && <Row label="Deadline" value={brief.deadline} />}
+          {brief?.deadline && <Row label="Deadline" value={formatDeadline(brief.deadline)} />}
           {brief?.instructions && (
             <div className="pt-3 mt-1" style={{ borderTop: '1px solid rgba(124,58,237,0.06)' }}>
               <p className="text-xs font-semibold mb-1.5" style={{ color: 'rgba(76,29,149,0.6)' }}>Brief instructions</p>

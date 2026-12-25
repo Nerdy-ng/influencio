@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { filledSocialCount } from '../../lib/socials'
+import { formatDeadline } from '../../lib/deadline'
 import { useNavigate } from 'react-router-dom'
 import {
   Inbox, Upload, CheckCircle, AlertCircle, X, Star, Loader2,
@@ -589,7 +590,7 @@ export default function MyCollabsTab() {
                     {c.brief?.productName && <p><span className="font-semibold">Product:</span> {c.brief.productName}</p>}
                     {c.brief?.goal && <p><span className="font-semibold">Goal:</span> {c.brief.goal}</p>}
                     {c.brief?.instructions && <p><span className="font-semibold">Instructions:</span> {c.brief.instructions}</p>}
-                    {c.brief?.deadline && <p><span className="font-semibold">Deadline:</span> {c.brief.deadline}</p>}
+                    {c.brief?.deadline && <p><span className="font-semibold">Deadline:</span> {formatDeadline(c.brief.deadline)}</p>}
                     {c.revision_reason && <p><span className="font-semibold">Revision note:</span> {c.revision_reason}</p>}
                   </div>
                 )}
