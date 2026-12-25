@@ -44,20 +44,6 @@ export default function SupportTab() {
   return (
     <div className="space-y-6">
 
-      {/* Header cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          { label: 'Open Tickets',    value: '0' },
-          { label: 'Avg. Response',   value: '< 2h' },
-          { label: 'Resolved',        value: '3' },
-        ].map(({ label, value }) => (
-          <div key={label} className="rounded-2xl p-4 bg-white shadow-sm text-center" style={{ border: '1px solid #e9d5ff' }}>
-            <p className="font-black text-2xl text-brand-dark">{value}</p>
-            <p className="text-brand-dark text-xs mt-0.5">{label}</p>
-          </div>
-        ))}
-      </div>
-
       {/* ── Submit a Ticket ── */}
       <div className="rounded-3xl p-6 bg-white shadow-sm" style={{ border: '1px solid #e9d5ff' }}>
           <div className="flex items-center gap-2 mb-5">
@@ -69,7 +55,7 @@ export default function SupportTab() {
             <div className="text-center py-8">
               <CheckCircle className="w-12 h-12 mx-auto mb-3" style={{ color: '#22c55e' }} />
               <p className="font-bold text-brand-dark mb-1">Ticket submitted!</p>
-              <p className="text-brand-dark/40 text-sm mb-4">We'll get back to you within 2 hours.</p>
+              <p className="text-brand-dark/40 text-sm mb-4">We'll get back to you as soon as we can.</p>
               <button onClick={() => { setSubmitted(false); setTicket({ subject: '', category: 'Payment', message: '' }) }}
                 className="text-xs font-semibold px-4 py-2 rounded-full text-white"
                 style={{ backgroundColor: darkPurple }}>
