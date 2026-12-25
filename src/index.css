@@ -97,6 +97,13 @@ input, textarea, select {
 ::-webkit-scrollbar-thumb { background: rgba(247,37,133,0.35); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #F72585; }
 
+/* Messages panel: subtle brand-purple scrollbar instead of the pink default */
+.msg-scroll { scrollbar-width: thin; scrollbar-color: rgba(124,58,237,0.35) transparent; }
+.msg-scroll::-webkit-scrollbar       { width: 8px; }
+.msg-scroll::-webkit-scrollbar-track { background: transparent; }
+.msg-scroll::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.30); border-radius: 4px; }
+.msg-scroll::-webkit-scrollbar-thumb:hover { background: rgba(124,58,237,0.50); }
+
 /* Phone bottom tab bars (components/BottomTabBar.jsx — brand and creator) are fixed to the
    bottom: keep the end of every page — including the footer — clear of them. */
 @media (max-width: 767px) {

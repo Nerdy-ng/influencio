@@ -60,11 +60,15 @@ function ConvItem({ conv, active, userType, onClick, isFav, isHidden, onToggleFa
 
   return (
     <div
-      className="relative flex items-center gap-3 px-4 py-3.5 transition-colors group"
-      style={{ backgroundColor: active ? 'rgba(124,58,237,0.06)' : 'transparent' }}
+      className="relative flex items-center gap-3 pr-4 py-3.5 transition-colors group"
+      style={{
+        backgroundColor: active ? 'rgba(124,58,237,0.12)' : 'transparent',
+        borderLeft: active ? '3px solid #7c3aed' : '3px solid transparent',
+        paddingLeft: active ? '13px' : '16px',
+      }}
     >
       {/* Clickable area */}
-      <button onClick={onClick} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+      <button onClick={onClick} className="flex items-center gap-3 flex-1 min-w-0 text-left focus:outline-none focus-visible:outline-none">
         <div className="relative flex-shrink-0">
           <Avatar name={otherName} src={avatar} size={44} />
           {unread > 0 && (
@@ -900,10 +904,10 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div className={`flex overflow-hidden shadow-sm md:rounded-2xl md:min-h-[500px]
-        h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)] min-h-[420px] rounded-2xl
-        ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:rounded-none max-md:supports-[height:100dvh]:h-auto' : ''}`}
-      style={{ border: '1px solid #e9d5ff' }}>
+    <div className={`flex overflow-hidden md:min-h-[500px]
+        h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)]
+        md:h-[calc(100vh-8rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8rem)] min-h-[420px]
+        ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:supports-[height:100dvh]:h-auto' : ''}`}>
 
       {/* ── Conversation list ── */}
       <div className={`flex flex-col bg-white ${mobileView === 'thread' ? 'hidden md:flex' : 'flex'} w-full md:w-80 flex-shrink-0`}
@@ -979,7 +983,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
         </div>
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto msg-scroll">
           {/* ── Welcome pinned thread ── */}
           {!welcomeDismissed && (
             <div
@@ -1058,7 +1062,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 Dismiss
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain msg-scroll px-3 py-4 md:px-5 md:py-6">
               <div className="flex gap-3 max-w-lg">
                 <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center bg-white border border-purple-100">
                   <img src="/brandior-mark.png" alt="Brandior" className="w-5 h-5" />
@@ -1124,7 +1128,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain msg-scroll px-3 py-4 md:px-5 md:py-5">
+              <div className="max-w-3xl mx-auto w-full">
               {messages.length === 0 ? (
                 <EmptyThread otherName={otherName} />
               ) : (
@@ -1146,6 +1151,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 )
               )}
               <div ref={bottomRef} />
+              </div>
             </div>
 
             {/* Offer panel */}
