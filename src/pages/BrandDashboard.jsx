@@ -71,6 +71,7 @@ const STATUS_CONFIG = {
   delivered: { label: 'Delivered', bg: '#dcfce7', color: '#166534', border: '#86efac' },
   revision_requested: { label: 'Revision Pending', bg: '#ffedd5', color: '#9a3412', border: '#fdba74' },
   completed: { label: 'Completed', bg: '#f0fdf4', color: '#15803d', border: '#86efac' },
+  cancellation_requested: { label: 'Cancellation pending', bg: '#f3f4f6', color: 'rgba(15,0,32,0.55)', border: '#e5e7eb' },
   cancelled: { label: 'Cancelled', bg: '#fef2f2', color: '#991b1b', border: '#fca5a5' },
 }
 
@@ -387,15 +388,21 @@ function DeliverableViewButton({ file, collabId }) {
 }
 
 // Individual order card
-function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute }) {
+function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [expanded, setExpanded] = useState(false)
   const [disputing, setDisputing] = useState(false)
   const [disputeBusy, setDisputeBusy] = useState(false)
+  const [cancelMode, setCancelMode] = useState('idle')   // 'idle' | 'confirm'
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [respondBusy, setRespondBusy] = useState('')     // '' | 'accept' | 'decline'
   const hasDeliverables = order.deliveredFiles && order.deliveredFiles.length > 0
   const isRevision = order.status === 'revision_requested'
   const isDelivered = order.status === 'delivered'
   const isInProgress = order.status === 'in_progress'
   const deadlinePassed = isInProgress && isPastDeadline(order.deadline)
+  const creatorName = order.talent?.name || 'the creator'
+  const canCancel = ['in_progress', 'delivered', 'revision_requested'].includes(order.status) && !order.cancellation
 
   return (
     <div
@@ -490,6 +497,42 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute
           </div>
         )}
 
+        {/* The creator asked to cancel — the brand agrees (refund to Wallet) or declines */}
+        {order.cancellation?.requestedByOther && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs font-semibold mb-1" style={{ color: '#0F0020' }}>{creatorName} asked to cancel this collab</p>
+            {order.cancellation.reason && (
+              <p className="text-xs leading-relaxed mb-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>“{order.cancellation.reason}”</p>
+            )}
+            <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              If you agree, the collab ends and your payment is refunded to your Wallet.
+            </p>
+            {onCancelRespond && (
+              <div className="flex items-center gap-2 mt-2.5">
+                <button disabled={!!respondBusy}
+                  onClick={async () => { setRespondBusy('decline'); const ok = await onCancelRespond(order._id, 'decline'); if (!ok) setRespondBusy('') }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                  style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                  {respondBusy === 'decline' ? 'Declining…' : 'Decline'}
+                </button>
+                <button disabled={!!respondBusy}
+                  onClick={async () => { setRespondBusy('accept'); const ok = await onCancelRespond(order._id, 'accept'); if (!ok) setRespondBusy('') }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                  style={{ backgroundColor: darkPurple }}>
+                  {respondBusy === 'accept' ? 'Refunding…' : 'Agree & refund to Wallet'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* The brand asked to cancel — waiting for the creator */}
+        {order.cancellation?.requestedByMe && (
+          <div className="mt-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)', color: 'rgba(15,0,32,0.6)' }}>
+            You've asked to cancel this collab — waiting for {creatorName} to respond. If they agree, your payment is refunded to your Wallet.
+          </div>
+        )}
+
         {/* Revision notice */}
         {isRevision && (
           <div className="flex items-start gap-2 mt-3 p-3 rounded-xl"
@@ -526,6 +569,41 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute
           </button>
           <OrderActions order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} />
         </div>
+
+        {/* Quiet mutual-cancel entry — one low-key link, never a loud button */}
+        {canCancel && onCancelRequest && cancelMode === 'idle' && (
+          <div className="mt-3">
+            <button onClick={() => { setCancelMode('confirm'); setCancelReason('') }}
+              className="text-xs transition-opacity hover:opacity-70"
+              style={{ color: 'rgba(15,0,32,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}>
+              Cancel this collab
+            </button>
+          </div>
+        )}
+        {cancelMode === 'confirm' && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs leading-relaxed mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              Ask {creatorName} to cancel this collab? It ends only if they agree — then your payment is refunded to your Wallet.
+            </p>
+            <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} rows={2} maxLength={300}
+              placeholder="Add a short reason (the creator will see this)"
+              className="w-full text-xs rounded-lg px-3 py-2 outline-none resize-none"
+              style={{ border: '1px solid #e9d5ff', color: '#0F0020' }} />
+            <div className="flex items-center gap-2 mt-2">
+              <button disabled={cancelBusy} onClick={() => { setCancelMode('idle'); setCancelReason('') }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                Not now
+              </button>
+              <button disabled={cancelBusy || !cancelReason.trim()}
+                onClick={async () => { setCancelBusy(true); const ok = await onCancelRequest(order._id, cancelReason.trim()); if (ok) { setCancelMode('idle'); setCancelReason('') } setCancelBusy(false) }}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                style={{ backgroundColor: darkPurple }}>
+                {cancelBusy ? 'Sending…' : 'Send request'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Expanded brief + payment details */}
@@ -980,6 +1058,12 @@ export default function BrandDashboard() {
           brief: c.brief || {},
           deadline: c.brief?.deadline || null,
           deliveredFiles: c.delivered_files || [],
+          cancellation: c.cancellation_requested_by ? {
+            requestedByMe:    c.cancellation_requested_by === brandId,
+            requestedByOther: c.cancellation_requested_by !== brandId,
+            reason:           c.cancellation_reason || '',
+            expiresAt:        c.cancellation_expires_at || null,
+          } : null,
         }
       }))
     } catch {
@@ -1095,6 +1179,37 @@ export default function BrandDashboard() {
     return true
   }
 
+  // Mutual cancellation (quiet). Request asks the creator to agree; if they do,
+  // the money is refunded to the brand's Wallet. Respond = accept/decline a
+  // request the creator made. The refund itself is handled server-side.
+  const handleCancelRequest = async (orderId, reason) => {
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action: 'request', collab_id: orderId, reason },
+    })
+    if (error || !data?.ok) {
+      showToast('Could not send the cancellation request. Please try again.', 'error')
+      return false
+    }
+    await fetchOrders()
+    showToast('Cancellation request sent. The creator has 48 hours to respond.')
+    return true
+  }
+
+  const handleCancelRespond = async (orderId, action) => {
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action, collab_id: orderId },
+    })
+    if (error || !data?.ok) {
+      showToast('Could not complete that. Please try again.', 'error')
+      return false
+    }
+    await fetchOrders()
+    showToast(action === 'accept'
+      ? 'Collab cancelled. Your payment has been refunded to your Wallet.'
+      : 'Cancellation declined. The collab continues.')
+    return true
+  }
+
   // Derived stats
   const activeOrders = orders.filter(o => !['completed', 'cancelled'].includes(o.status))
   const pendingReview = orders.filter(o => o.status === 'delivered')
@@ -1170,6 +1285,8 @@ export default function BrandDashboard() {
                         onRevision={setRevisionModal}
                         onReview={setReviewModal}
                         onDispute={handleDispute}
+                        onCancelRequest={handleCancelRequest}
+                        onCancelRespond={handleCancelRespond}
                       />
                     </>
                   )}
@@ -2206,7 +2323,7 @@ const ORDER_STATUS_FILTERS = [
   { value: 'revision_requested', label: 'Revision' },
 ]
 
-function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview, onDispute }) {
+function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [sub, setSub] = useState('active')
   const needsAttention = activeOrders.filter(o => o.status === 'delivered').length
   const tabs = [
@@ -2264,6 +2381,8 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
           onApprove={onApprove}
           onRevision={onRevision}
           onDispute={onDispute}
+          onCancelRequest={onCancelRequest}
+          onCancelRespond={onCancelRespond}
         />
       )}
       {sub === 'completed' && (
@@ -2281,7 +2400,7 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
   )
 }
 
-function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview, onDispute }) {
+function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
 
@@ -2383,7 +2502,7 @@ function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, o
       ) : (
         <div className="space-y-4">
           {filtered.map(order => (
-            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} onDispute={onDispute} />
+            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} onDispute={onDispute} onCancelRequest={onCancelRequest} onCancelRespond={onCancelRespond} />
           ))}
         </div>
       )}
