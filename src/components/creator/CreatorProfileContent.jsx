@@ -232,7 +232,6 @@ export default function CreatorProfileContent() {
               </div>
               <input ref={avatarFileRef} type="file" accept="image/jpeg,image/png,image/webp,image/jpg" className="hidden"
                 onChange={e => handleAvatarFile(e.target.files?.[0])} />
-              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 ring-2 ring-white shadow-sm" />
             </div>
             <div className="flex items-center gap-2 pb-1">
               {completion >= 100 && (

@@ -275,7 +275,6 @@ function AvatarMenu({ profile, activeTab, setActiveTab, onSwitchToBrand }) {
             )}
           </div>
         )}
-        <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-green-500 ring-2 ring-[#0d0020]" title="Online" />
       </button>
 
       {open && (
@@ -3128,8 +3127,6 @@ export default function TalentDashboard() {
                       </div>
                       <input ref={avatarFileRef} type="file" accept="image/*" className="hidden"
                         onChange={e => handleAvatarFile(e.target.files?.[0])} />
-                      {/* Online indicator */}
-                      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-green-500 ring-2 ring-white shadow-sm" title="Online" />
                     </div>
                     <div className="flex items-center gap-2 pb-1">
                       {completion >= 100 && (
