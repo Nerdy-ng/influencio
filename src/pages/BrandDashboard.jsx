@@ -18,7 +18,7 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled } from '../lib/siteSettings'
+import { useFeatureEnabled, useCampaignCardPay } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
 import { formatDeadline, isPastDeadline } from '../lib/deadline'
@@ -148,6 +148,9 @@ function PaymentModal({ order, onClose, onSuccess }) {
   const busyRef = useRef(false)
   // The collab's price + service fee (Brandior fee), quoted by the server; collab-pay charges exactly this and refuses otherwise.
   const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
+  // Card option for campaign hires is gated off for everyone until it's live-tested.
+  const brandUid = (typeof localStorage !== 'undefined' && localStorage.getItem('brandiór_user')) || null
+  const cardEnabled = useCampaignCardPay(brandUid)
 
   useEffect(() => {
     let live = true
@@ -298,7 +301,14 @@ function PaymentModal({ order, onClose, onSuccess }) {
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
             {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the service fee. Please close and try again.</p>}
-            {!quote || walletBalance === null ? (
+            {!cardEnabled ? (
+              /* Card option not yet switched on: Wallet-only, exactly as before. */
+              <button onClick={handleWalletPay} disabled={!quote}
+                className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
+                style={{ backgroundColor: darkPurple }}>
+                Pay {quote ? formatNGN(total) : '…'} from Wallet
+              </button>
+            ) : !quote || walletBalance === null ? (
               <button disabled className="w-full py-3.5 rounded-full text-white font-bold opacity-40" style={{ backgroundColor: darkPurple }}>
                 Checking your Wallet…
               </button>

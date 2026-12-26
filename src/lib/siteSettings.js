@@ -22,6 +22,7 @@ export const KEYS = {
   featureProposals:     'feature_proposals',
   featureAI:            'feature_ai',
   featureVerificationBadge: 'feature_verification_badge',
+  featureCampaignCardPay:   'feature_campaign_card_pay',
 }
 
 const DEFAULTS = {
@@ -46,6 +47,8 @@ const DEFAULTS = {
   featureAI:            true,
   // Display only: shows the green verified tick. Verification itself works the same either way. Off until launch.
   featureVerificationBadge: false,
+  // Pay a campaign hire by card (top up + pay in one step). Off for everyone until live-tested.
+  featureCampaignCardPay: false,
 }
 
 const CACHE_PREFIX = 'brandior_setting_'
@@ -72,6 +75,32 @@ export function useFeatureEnabled(key, platform = 'web') {
     setOn(isFeatureEnabled(key, platform))
     return () => window.removeEventListener('brandior:settings-updated', onUpdate)
   }, [key, platform])
+  return on
+}
+
+// Campaign-hire card payment gate. Off for everyone by default.
+// During the beta, only the account ids in the setting's `allowlist` see it;
+// once `enabled` is true it shows for all brands on web. The allowlist (the
+// owner's own account id, for the live test) is stored in the private database,
+// never in this public repo.
+export function isCampaignCardPayEnabled(uid, platform = 'web') {
+  const raw = getSetting('featureCampaignCardPay')
+  if (raw === true) return true
+  if (typeof raw === 'object' && raw !== null) {
+    if (uid && Array.isArray(raw.allowlist) && raw.allowlist.includes(uid)) return true
+    if (raw.enabled && raw.platforms?.[platform] !== false) return true
+  }
+  return false
+}
+
+export function useCampaignCardPay(uid, platform = 'web') {
+  const [on, setOn] = useState(() => isCampaignCardPayEnabled(uid, platform))
+  useEffect(() => {
+    const onUpdate = (e) => { if (e.detail?.key === 'featureCampaignCardPay') setOn(isCampaignCardPayEnabled(uid, platform)) }
+    window.addEventListener('brandior:settings-updated', onUpdate)
+    setOn(isCampaignCardPayEnabled(uid, platform))
+    return () => window.removeEventListener('brandior:settings-updated', onUpdate)
+  }, [uid, platform])
   return on
 }
 
