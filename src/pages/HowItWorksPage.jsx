@@ -111,7 +111,7 @@ export default function HowItWorksPage() {
             {[
               { q: 'What if the brand disappears after I deliver?', a: 'They can\'t. Payment is secured before you start work. If a brand doesn\'t respond within 3 days of your delivery, your work is approved automatically and your earnings are released — then available to withdraw after a 7-day hold.' },
               { q: 'Can I revise my rate card?', a: 'Yes, anytime. Your updated rates apply to new collabs — ongoing collabs keep the rate that was agreed at the time of booking.' },
-              { q: 'What does Brandior charge?', a: 'Brandior takes a platform fee on each transaction. This is shown to both parties upfront in the order summary — no hidden charges.' },
+              { q: 'What does Brandior charge?', a: 'Brandior charges two small service fees on a paid collab: one the brand pays on top of the creator\'s price, and a commission taken from the creator\'s price. Both are shown upfront in the order summary before you pay — no hidden charges.' },
               { q: 'What if I\'m not satisfied with the work as a brand?', a: 'You can request revisions up to the number agreed on your collab. If the creator doesn\'t deliver to the brief, you can raise a dispute before you approve the work, and Brandior will mediate. Your payment stays held until it\'s resolved.' },
             ].map(({ q, a }) => (
               <div key={q} className="bg-white rounded-xl p-5" style={{ border: '1px solid #e9d5ff' }}>

@@ -4440,6 +4440,8 @@ const TX_STATUS = {
 
 function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIdentifyOrgVerification }) {
   const navigateToRoute = useNavigate()
+  const minWithdraw = Number(usePlatformMinimums().withdrawal) || 5000
+  const minWithdrawLabel = `₦${minWithdraw.toLocaleString()}`
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawStep, setWithdrawStep] = useState('account') // 'account' | 'confirm' | 'success'
   const [processing, setProcessing] = useState(false)
@@ -4545,7 +4547,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
   async function confirmWithdraw() {
     if (!selectedAccount) { setWithdrawError('Please select a payout account.'); return }
     const amount = Number(withdrawAmount)
-    if (!amount || amount < 5000) { setWithdrawError('Minimum withdrawal is ₦5,000.'); return }
+    if (!amount || amount < minWithdraw) { setWithdrawError(`Minimum withdrawal is ${minWithdrawLabel}.`); return }
     setProcessing(true)
     setWithdrawError('')
     const { data: { user } } = await supabase.auth.getUser()
@@ -4710,9 +4712,9 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
           <div>
             <p className="font-bold text-brand-dark">Withdraw Available Funds</p>
             <p className="text-brand-dark/40 text-xs mt-0.5">
-              {availableTotal >= 5000
-                ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Processed within 24h`
-                : `You need at least ₦5,000 available to withdraw`}
+              {availableTotal >= minWithdraw
+                ? `₦${availableTotal.toLocaleString()} ready · Min ${minWithdrawLabel} · Processed within 24h`
+                : `You need at least ${minWithdrawLabel} available to withdraw`}
             </p>
           </div>
           <button
@@ -4723,7 +4725,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
                 setShowWithdraw(true)
               }
             }}
-            disabled={availableTotal < 5000}
+            disabled={availableTotal < minWithdraw}
             className="flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-sm font-bold disabled:opacity-40"
             style={{ backgroundColor: '#22c55e' }}>
             <ArrowUpRight className="w-4 h-4" /> Withdraw
@@ -4838,14 +4840,14 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
                     <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Amount (₦)</label>
                     <input
                       type="number" inputMode="numeric"
-                      min="5000" max={availableTotal}
+                      min={minWithdraw} max={availableTotal}
                       value={withdrawAmount}
                       onChange={e => setWithdrawAmount(e.target.value.replace(/[^0-9]/g, ''))}
                       placeholder="e.g. 10000"
                       className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none"
                       style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }}
                     />
-                    <p className="text-[10px] text-brand-dark/30 mt-1">Min ₦5,000 · Available: ₦{availableTotal.toLocaleString()}</p>
+                    <p className="text-[10px] text-brand-dark/30 mt-1">Min {minWithdrawLabel} · Available: ₦{availableTotal.toLocaleString()}</p>
                   </div>
                   {/* Account picker */}
                   <div>
@@ -4883,7 +4885,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
                     onClick={() => {
                       setWithdrawError('')
                       const amount = Number(withdrawAmount)
-                      if (!amount || amount < 5000) { setWithdrawError('Minimum withdrawal is ₦5,000.'); return }
+                      if (!amount || amount < minWithdraw) { setWithdrawError(`Minimum withdrawal is ${minWithdrawLabel}.`); return }
                       if (!selectedAccount) { setWithdrawError('Please select a payout account.'); return }
                       setWithdrawStep('confirm')
                     }}
@@ -4957,6 +4959,7 @@ function TransactionsTab({ showWithdraw, setShowWithdraw, setActiveTab, startIde
 }
 
 function SupportTab() {
+  const minWithdrawLabel = `₦${(Number(usePlatformMinimums().withdrawal) || 5000).toLocaleString('en-NG')}`
   const [ticket, setTicket] = useState({ subject: '', category: 'Payment', message: '' })
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -4987,7 +4990,7 @@ function SupportTab() {
     { q: 'When do I get paid for a completed campaign?', a: 'After the brand approves your content, your earnings are held for 7 days and then become available to withdraw to your bank account. If the brand doesn\'t respond within 3 days of your delivery, your work is approved automatically.' },
     { q: 'How do I dispute a rejected submission?', a: 'Go to the campaign in your dashboard, click "View Feedback", and use the dispute button. Our team reviews all disputes within 2 business days.' },
     { q: 'Can I change my rate card after a collab is booked?', a: 'Your rate card updates apply to new collabs only. Rates already agreed upon in an active collab cannot be changed.' },
-    { q: 'How do I withdraw my earnings?', a: 'Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ₦5,000.' },
+    { q: 'How do I withdraw my earnings?', a: `Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ${minWithdrawLabel}.` },
     { q: 'What happens if a brand ghosts me?', a: "If a brand doesn't respond within 3 days of your delivery, your work is approved automatically and your earnings are released, then available to withdraw after a 7-day hold." },
   ]
 
@@ -5714,6 +5717,7 @@ const SECURITY_QUESTIONS_LIST = [
 ]
 
 function PayoutSettingsTab() {
+  const minWithdrawLabel = `₦${(Number(usePlatformMinimums().withdrawal) || 5000).toLocaleString('en-NG')}`
   const [accounts, setAccounts] = useState([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
   // Payout accounts are saved as a whole list, so never write unless they were read successfully —
@@ -5984,7 +5988,7 @@ function PayoutSettingsTab() {
         <div className="rounded-2xl overflow-hidden bg-white" style={{ border: '1px solid #e9d5ff' }}>
           {[
             { icon: Clock,    label: 'Processing time',    value: '1–3 business days' },
-            { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
+            { icon: Wallet,   label: 'Minimum withdrawal', value: minWithdrawLabel },
             { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
           ].map(({ icon: Icon, label, value }, i, arr) => (
             <div key={label} className="flex items-center gap-3 px-5 py-3.5"
