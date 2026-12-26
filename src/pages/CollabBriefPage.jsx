@@ -63,6 +63,11 @@ export default function CollabBriefPage() {
 
   async function act(action) {
     if (busyRef.current) return
+    // Defensive: the picker's min already blocks past dates; stop a bypassed one too.
+    if (action === 'submit' && deadline && deadline < new Date().toISOString().slice(0, 10)) {
+      setError('The delivery deadline can\'t be in the past. Please choose today or a later date.')
+      return
+    }
     busyRef.current = true
     setBusy(action)
     setError('')
