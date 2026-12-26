@@ -240,13 +240,13 @@ function PaymentModal({ order, onClose, onSuccess }) {
         busyRef.current = false
         if (!credited) {
           await refreshBalance()
-          setPayError("Your card payment is still confirming. Your money is safe in your Wallet — once it lands, tap \u201CPay from Wallet\u201D to finish.")
+          setPayError("Your card payment is still confirming. Your money is safe in your Wallet. Once it lands, tap \u201CPay from Wallet\u201D to finish.")
           setStep('confirm'); return
         }
         const ok = await payFromWalletNow()
         if (!ok) {
           setStep('confirm')
-          setPayError(prev => prev ? `${prev} Your money is safe in your Wallet.` : 'Your money is safe in your Wallet — tap \u201CPay from Wallet\u201D to finish.')
+          setPayError(prev => prev ? `${prev} Your money is safe in your Wallet.` : 'Your money is safe in your Wallet. Tap \u201CPay from Wallet\u201D to finish.')
           return
         }
         setStep('success')
@@ -304,7 +304,7 @@ function PaymentModal({ order, onClose, onSuccess }) {
               </button>
             ) : identityVerified === false ? (
               <div className="rounded-2xl p-4 text-sm" style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412' }}>
-                Complete your ID verification before paying a creator — you can do this in your account settings. Your card and Wallet options will appear here once you're verified.
+                Complete your ID verification before paying a creator. You can do this in your account settings. Your card and Wallet options will appear here once you're verified.
               </div>
             ) : hasEnough ? (
               <>
@@ -356,7 +356,7 @@ function PaymentModal({ order, onClose, onSuccess }) {
               <Loader2 className="w-8 h-8 animate-spin" style={{ color: purple }} />
             </div>
             <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Confirming your card payment…</p>
-            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>This can take a few moments. Please don't close this window — your money is safe.</p>
+            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>This can take a few moments. Please don't close this window. Your money is safe.</p>
           </div>
         )}
 
@@ -583,7 +583,7 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute
         {deadlinePassed && onDispute && (
           <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
             <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>
-              The delivery deadline has passed and the work hasn't been delivered yet. You can message {order.talent?.name || 'the creator'} to check in — or, if it still isn't delivered, open a dispute. Your payment stays safely held, and you'll get a full refund to your Wallet if the work isn't delivered.
+              The delivery deadline has passed and the work hasn't been delivered yet. You can message {order.talent?.name || 'the creator'} to check in, or, if it still isn't delivered, open a dispute. Your payment stays safely held, and you'll get a full refund to your Wallet if the work isn't delivered.
             </p>
             {!disputing ? (
               <div className="flex flex-wrap items-center gap-4 mt-2.5">
@@ -655,7 +655,7 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute
         {/* The brand asked to cancel — waiting for the creator */}
         {order.cancellation?.requestedByMe && (
           <div className="mt-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)', color: 'rgba(15,0,32,0.6)' }}>
-            You've asked to cancel this collab — waiting for {creatorName} to respond. If they agree, your payment is refunded to your Wallet.
+            You've asked to cancel this collab. Waiting for {creatorName} to respond. If they agree, your payment is refunded to your Wallet.
           </div>
         )}
 
@@ -709,7 +709,7 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute
         {cancelMode === 'confirm' && (
           <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
             <p className="text-xs leading-relaxed mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
-              Ask {creatorName} to cancel this collab? It ends only if they agree — then your payment is refunded to your Wallet.
+              Ask {creatorName} to cancel this collab? It ends only if they agree. Then your payment is refunded to your Wallet.
             </p>
             <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} rows={2} maxLength={300}
               placeholder="Add a short reason (the creator will see this)"

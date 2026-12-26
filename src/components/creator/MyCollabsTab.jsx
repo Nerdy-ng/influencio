@@ -666,7 +666,7 @@ export default function MyCollabsTab() {
               {/* The creator asked to cancel — waiting for the brand */}
               {c.status === 'cancellation_requested' && c.cancellation_requested_by === c.creator_id && (
                 <div className="mx-4 mb-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)', color: 'rgba(15,0,32,0.6)' }}>
-                  You've asked to cancel this collab — waiting for {brandName} to respond.
+                  You've asked to cancel this collab. Waiting for {brandName} to respond.
                 </div>
               )}
 
@@ -711,7 +711,7 @@ export default function MyCollabsTab() {
               {cancelFor === c.id && (
                 <div className="mx-4 mb-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
                   <p className="text-xs leading-relaxed mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
-                    Ask {brandName} to cancel this collab? It ends only if they agree — then their payment is refunded to them.
+                    Ask {brandName} to cancel this collab? It ends only if they agree. Then their payment is refunded to them.
                   </p>
                   <textarea value={cancelReason} onChange={e => setCancelReason(stripInjection(e.target.value))} rows={2} maxLength={300}
                     placeholder="Add a short reason (the brand will see this)"
