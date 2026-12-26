@@ -171,7 +171,7 @@ export default function AdminLogin() {
         </div>
         <h2 className="text-xl font-bold text-white mb-1">Enter the code</h2>
         <p className="text-sm" style={{ color: "#94a3b8" }}>
-          We sent a 6-digit code to
+          If this email is registered, a code has been sent to
         </p>
         <p className="font-semibold text-white text-sm mt-1">{email}</p>
         <p className="text-xs mt-3" style={{ color: "#475569" }}>Code expires in 20 minutes. Do not share it.</p>
