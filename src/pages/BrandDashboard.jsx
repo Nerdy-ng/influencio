@@ -141,34 +141,121 @@ function StatusBadge({ status }) {
 
 // Payment modal
 function PaymentModal({ order, onClose, onSuccess }) {
-  const [step, setStep] = useState('confirm') // confirm → processing → success
+  const [step, setStep] = useState('confirm') // confirm → processing → confirming → success
   const [payError, setPayError] = useState('')
+  const [walletBalance, setWalletBalance] = useState(null)   // null = still loading
+  const [identityVerified, setIdentityVerified] = useState(null)
+  const busyRef = useRef(false)
   // The collab's price + service fee (Brandior fee), quoted by the server; collab-pay charges exactly this and refuses otherwise.
   const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
 
-  const handlePay = async () => {
-    if (!quote) return
-    setPayError('')
-    setStep('processing')
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        const { data: priv } = await getMyPrivateProfile()
+        if (live) {
+          setWalletBalance(Number(priv?.wallet_balance ?? 0))
+          // identity_verified comes from the same private-profile RPC (column RLS blocks a direct profiles read)
+          setIdentityVerified(priv?.identity_verified == null ? null : !!priv.identity_verified)
+        }
+      } catch { if (live) setWalletBalance(0) }
+    })()
+    return () => { live = false }
+  }, [])
+
+  const total     = quote?.total ?? null
+  const balance   = Number(walletBalance ?? 0)
+  const hasEnough = total != null && balance >= total
+  const shortfall = total != null ? Math.max(0, total - balance) : 0
+
+  async function refreshBalance() {
+    try { const { data } = await getMyPrivateProfile(); setWalletBalance(Number(data?.wallet_balance ?? 0)) } catch { /* ignore */ }
+  }
+
+  // Pay the hire from the brand's Wallet (funds already there). Returns true on success, else sets payError.
+  async function payFromWalletNow() {
     const { data, error } = await supabase.functions.invoke('collab-pay', {
       body: { collab_id: order._id, total_amount: quote.total },
     })
     if (error || !data?.ok) {
       let body = data
       try { if (!body?.error) body = await error?.context?.json?.() } catch { /* no body */ }
-      setStep('confirm')
       setPayError(body?.error === 'price_mismatch'
-        ? `The amount has changed to ${formatNGN(body.expected)}. Please review and pay again.`
+        ? `The amount has changed to ${formatNGN(body.expected)}. Please close and pay again.`
         : body?.error === 'Insufficient wallet balance'
-          ? `Your wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
-          : (body?.error || 'Payment failed. Please check your wallet balance and try again.'))
-      return
+          ? `Your Wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
+          : body?.error === 'kyc_required'
+            ? 'Please complete your ID verification before paying.'
+            : (body?.error || 'Payment failed. Please try again.'))
+      return false
     }
+    return true
+  }
+
+  async function handleWalletPay() {
+    if (!quote || busyRef.current) return
+    setPayError(''); setStep('processing')
+    const ok = await payFromWalletNow()
+    if (!ok) { setStep('confirm'); return }
     setStep('success')
-    setTimeout(() => {
-      onSuccess(order._id)
-      onClose()
-    }, 1500)
+    setTimeout(() => { onSuccess(order._id); onClose() }, 1500)
+  }
+
+  // Poll the Wallet until the card top-up has been credited (Rubies webhook), up to ~2 minutes.
+  async function waitForWalletCredit(target) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 3000))
+      try { const { data } = await getMyPrivateProfile(); const bal = Number(data?.wallet_balance ?? 0); if (bal >= target) { setWalletBalance(bal); return true } }
+      catch { /* keep polling */ }
+    }
+    return false
+  }
+
+  // Top up `cardAmount` by card, then pay the hire from the Wallet. Safe failure: the money stays in the Wallet.
+  async function handleCardPay(cardAmount) {
+    if (!quote || busyRef.current) return
+    if (identityVerified === false) { setPayError('Please complete your ID verification before paying.'); return }
+    busyRef.current = true
+    setPayError(''); setStep('processing')
+    // Capture the starting balance so we wait for THIS top-up to land — never pay before the card money arrives.
+    let startBal = balance
+    try { const { data } = await getMyPrivateProfile(); startBal = Number(data?.wallet_balance ?? startBal) } catch { /* use state */ }
+    const target = startBal + Number(cardAmount)
+    try {
+      const { data, error } = await supabase.functions.invoke('rubies-fund-wallet', { body: { amount: cardAmount, wantsLink: false } })
+      if (error || !data?.ok) {
+        let message = data?.error
+        if (!message && error?.context?.json) { try { message = (await error.context.json())?.error } catch { /* not JSON */ } }
+        setPayError(message || 'Could not start the card payment. Please try again.')
+        setStep('confirm'); busyRef.current = false; return
+      }
+      await openRubiesCheckout(data.inline, async (response) => {
+        if (checkoutOutcome(response) === 'not_completed') {
+          setPayError("The card payment wasn't completed, so you haven't been charged.")
+          setStep('confirm'); busyRef.current = false; return
+        }
+        setStep('confirming')
+        const credited = await waitForWalletCredit(target)
+        busyRef.current = false
+        if (!credited) {
+          await refreshBalance()
+          setPayError("Your card payment is still confirming. Your money is safe in your Wallet — once it lands, tap \u201CPay from Wallet\u201D to finish.")
+          setStep('confirm'); return
+        }
+        const ok = await payFromWalletNow()
+        if (!ok) {
+          setStep('confirm')
+          setPayError(prev => prev ? `${prev} Your money is safe in your Wallet.` : 'Your money is safe in your Wallet — tap \u201CPay from Wallet\u201D to finish.')
+          return
+        }
+        setStep('success')
+        setTimeout(() => { onSuccess(order._id); onClose() }, 1500)
+      })
+    } catch (e) {
+      setPayError(e?.message || 'Could not open the card payment. Please try again.')
+      setStep('confirm'); busyRef.current = false
+    }
   }
 
   return (
@@ -211,16 +298,45 @@ function PaymentModal({ order, onClose, onSuccess }) {
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
             {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the service fee. Please close and try again.</p>}
-            <button
-              onClick={handlePay}
-              disabled={!quote}
-              className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
-              style={{ backgroundColor: darkPurple }}
-              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3b0764'}
-              onMouseLeave={e => e.currentTarget.style.backgroundColor = darkPurple}
-            >
-              Pay {quote ? formatNGN(quote.total) : '…'} from Wallet
-            </button>
+            {!quote || walletBalance === null ? (
+              <button disabled className="w-full py-3.5 rounded-full text-white font-bold opacity-40" style={{ backgroundColor: darkPurple }}>
+                Checking your Wallet…
+              </button>
+            ) : identityVerified === false ? (
+              <div className="rounded-2xl p-4 text-sm" style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412' }}>
+                Complete your ID verification before paying a creator — you can do this in your account settings. Your card and Wallet options will appear here once you're verified.
+              </div>
+            ) : hasEnough ? (
+              <>
+                <button onClick={handleWalletPay}
+                  className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                  style={{ backgroundColor: darkPurple }}>
+                  Pay {formatNGN(total)} from Wallet
+                </button>
+                <button onClick={() => handleCardPay(total)}
+                  className="w-full mt-3 text-sm font-semibold"
+                  style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>
+                  Or pay by card instead
+                </button>
+              </>
+            ) : balance > 0 ? (
+              <>
+                <button onClick={() => handleCardPay(shortfall)}
+                  className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                  style={{ backgroundColor: darkPurple }}>
+                  Pay {formatNGN(shortfall)} by card + {formatNGN(balance)} from Wallet
+                </button>
+                <p className="text-[11px] text-center mt-2" style={{ color: 'rgba(15,0,32,0.4)' }}>
+                  We'll use your Wallet balance and charge only the difference to your card.
+                </p>
+              </>
+            ) : (
+              <button onClick={() => handleCardPay(total)}
+                className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                style={{ backgroundColor: darkPurple }}>
+                Pay {formatNGN(total)} by card
+              </button>
+            )}
           </>
         )}
 
@@ -229,8 +345,18 @@ function PaymentModal({ order, onClose, onSuccess }) {
             <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(124,58,237,0.1)' }}>
               <Loader2 className="w-8 h-8 animate-spin" style={{ color: purple }} />
             </div>
-            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Processing payment…</p>
-            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>Please wait while we set up your payment</p>
+            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Setting up your payment…</p>
+            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>Please wait a moment</p>
+          </div>
+        )}
+
+        {step === 'confirming' && (
+          <div className="text-center py-8">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(124,58,237,0.1)' }}>
+              <Loader2 className="w-8 h-8 animate-spin" style={{ color: purple }} />
+            </div>
+            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Confirming your card payment…</p>
+            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>This can take a few moments. Please don't close this window — your money is safe.</p>
           </div>
         )}
 
