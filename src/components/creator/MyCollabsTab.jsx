@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { filledSocialCount } from '../../lib/socials'
+import { formatDeadline, isPastDeadline } from '../../lib/deadline'
 import { useNavigate } from 'react-router-dom'
 import {
   Inbox, Upload, CheckCircle, AlertCircle, X, Star, Loader2,
@@ -21,6 +22,7 @@ const COLLAB_STATUS = {
   delivered:           { label: 'Delivered',    bg: '#ede9fe', color: '#6d28d9', icon: Upload },
   revision_requested:  { label: 'Revision Requested', bg: '#fee2e2', color: '#b91c1c', icon: AlertCircle },
   completed:           { label: 'Completed',    bg: '#dcfce7', color: '#166534', icon: CheckCircle },
+  cancellation_requested: { label: 'Cancellation pending', bg: '#f3f4f6', color: 'rgba(15,0,32,0.55)', icon: Clock },
   cancelled:           { label: 'Cancelled',    bg: '#f3f4f6', color: 'rgba(15,0,32,0.4)', icon: X },
 }
 
@@ -219,6 +221,34 @@ export default function MyCollabsTab() {
   const [reviewComment, setReviewComment] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewDone, setReviewDone] = useState(false)
+  const [cancelFor, setCancelFor] = useState(null)      // collab id whose cancel confirm is open
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+  const [respondBusy, setRespondBusy] = useState('')    // `${collabId}:${action}` while busy
+
+  // Mutual cancellation (quiet). Request asks the brand to agree; respond =
+  // accept/decline a request the brand made. The refund (to the brand) is
+  // handled server-side; the creator keeps nothing from a cancelled collab.
+  async function requestCancel(collabId, reason) {
+    setCancelBusy(true); setCancelError('')
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action: 'request', collab_id: collabId, reason },
+    })
+    setCancelBusy(false)
+    if (error || !data?.ok) { setCancelError('Could not send the request. Please try again.'); return }
+    setCancelFor(null); setCancelReason('')
+    setReloadKey(k => k + 1)
+  }
+  async function respondCancel(collabId, action) {
+    setRespondBusy(`${collabId}:${action}`)
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action, collab_id: collabId },
+    })
+    setRespondBusy('')
+    if (error || !data?.ok) { setCancelError('Could not complete that. Please try again.'); return }
+    setReloadKey(k => k + 1)
+  }
 
   // Compute profile completion for the welcome banner
   useEffect(() => {
@@ -576,6 +606,14 @@ export default function MyCollabsTab() {
                 <p className="text-xs font-semibold mb-2" style={{ color: '#16a34a' }}>
                   Payout: ₦{Number(c.creator_payout || 0).toLocaleString('en')}
                 </p>
+                {canDeliver && c.brief?.deadline && (
+                  <p className="flex items-center gap-1.5 text-xs font-semibold mb-2"
+                    style={{ color: isPastDeadline(c.brief.deadline) ? '#b45309' : 'rgba(15,0,32,0.6)' }}>
+                    <Clock className="w-3.5 h-3.5 flex-shrink-0" />
+                    Deliver by {formatDeadline(c.brief.deadline)}
+                    {isPastDeadline(c.brief.deadline) && <span style={{ color: '#b45309' }}>· overdue</span>}
+                  </p>
+                )}
                 <button onClick={() => setExpanded(isOpen ? null : c.id)}
                   className="text-xs font-semibold flex items-center gap-1"
                   style={{ color: purple }}>
@@ -589,7 +627,7 @@ export default function MyCollabsTab() {
                     {c.brief?.productName && <p><span className="font-semibold">Product:</span> {c.brief.productName}</p>}
                     {c.brief?.goal && <p><span className="font-semibold">Goal:</span> {c.brief.goal}</p>}
                     {c.brief?.instructions && <p><span className="font-semibold">Instructions:</span> {c.brief.instructions}</p>}
-                    {c.brief?.deadline && <p><span className="font-semibold">Deadline:</span> {c.brief.deadline}</p>}
+                    {c.brief?.deadline && <p><span className="font-semibold">Deadline:</span> {formatDeadline(c.brief.deadline)}</p>}
                     {c.revision_reason && <p><span className="font-semibold">Revision note:</span> {c.revision_reason}</p>}
                   </div>
                 )}
@@ -604,6 +642,34 @@ export default function MyCollabsTab() {
                   </p>
                 </div>
               )}
+              {/* The brand asked to cancel — the creator agrees (brand refunded) or declines */}
+              {c.status === 'cancellation_requested' && c.cancellation_requested_by === c.brand_id && (
+                <div className="mx-4 mb-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+                  <p className="text-xs font-semibold mb-1" style={{ color: '#0F0020' }}>{brandName} asked to cancel this collab</p>
+                  {c.cancellation_reason && <p className="text-xs leading-relaxed mb-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>“{c.cancellation_reason}”</p>}
+                  <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>If you agree, the collab ends and the brand's payment is refunded to them.</p>
+                  <div className="flex items-center gap-2 mt-2.5">
+                    <button disabled={!!respondBusy} onClick={() => respondCancel(c.id, 'decline')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                      style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                      {respondBusy === `${c.id}:decline` ? 'Declining…' : 'Decline'}
+                    </button>
+                    <button disabled={!!respondBusy} onClick={() => respondCancel(c.id, 'accept')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                      style={{ backgroundColor: darkPurple }}>
+                      {respondBusy === `${c.id}:accept` ? 'Cancelling…' : 'Agree to cancel'}
+                    </button>
+                  </div>
+                  {cancelError && <p className="text-xs mt-1.5" style={{ color: '#b91c1c' }}>{cancelError}</p>}
+                </div>
+              )}
+              {/* The creator asked to cancel — waiting for the brand */}
+              {c.status === 'cancellation_requested' && c.cancellation_requested_by === c.creator_id && (
+                <div className="mx-4 mb-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)', color: 'rgba(15,0,32,0.6)' }}>
+                  You've asked to cancel this collab. Waiting for {brandName} to respond.
+                </div>
+              )}
+
               <div className="px-4 pb-3 flex gap-2 flex-wrap">
                 <button onClick={() => navigate('/dashboard?tab=messages')}
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold"
@@ -631,6 +697,41 @@ export default function MyCollabsTab() {
                   </div>
                 )}
               </div>
+
+              {/* Quiet mutual-cancel entry — one low-key link, never a loud button */}
+              {['in_progress', 'delivered', 'revision_requested'].includes(c.status) && cancelFor !== c.id && (
+                <div className="px-4 pb-3 -mt-1">
+                  <button onClick={() => { setCancelFor(c.id); setCancelReason(''); setCancelError('') }}
+                    className="text-xs transition-opacity hover:opacity-70"
+                    style={{ color: 'rgba(15,0,32,0.4)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                    Cancel collab
+                  </button>
+                </div>
+              )}
+              {cancelFor === c.id && (
+                <div className="mx-4 mb-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+                  <p className="text-xs leading-relaxed mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
+                    Ask {brandName} to cancel this collab? It ends only if they agree. Then their payment is refunded to them.
+                  </p>
+                  <textarea value={cancelReason} onChange={e => setCancelReason(stripInjection(e.target.value))} rows={2} maxLength={300}
+                    placeholder="Add a short reason (the brand will see this)"
+                    className="w-full text-xs rounded-lg px-3 py-2 outline-none resize-none"
+                    style={{ border: '1px solid #e9d5ff', color: '#0F0020' }} />
+                  {cancelError && <p className="text-xs mt-1" style={{ color: '#b91c1c' }}>{cancelError}</p>}
+                  <div className="flex items-center gap-2 mt-2">
+                    <button disabled={cancelBusy} onClick={() => { setCancelFor(null); setCancelReason(''); setCancelError('') }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                      style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                      Not now
+                    </button>
+                    <button disabled={cancelBusy || !cancelReason.trim()} onClick={() => requestCancel(c.id, cancelReason.trim())}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                      style={{ backgroundColor: darkPurple }}>
+                      {cancelBusy ? 'Sending…' : 'Send request'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )
         })}

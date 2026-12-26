@@ -63,6 +63,11 @@ export default function CollabBriefPage() {
 
   async function act(action) {
     if (busyRef.current) return
+    // Defensive: the picker's min already blocks past dates; stop a bypassed one too.
+    if (action === 'submit' && deadline && deadline < new Date().toISOString().slice(0, 10)) {
+      setError('The delivery deadline can\'t be in the past. Please choose today or a later date.')
+      return
+    }
     busyRef.current = true
     setBusy(action)
     setError('')
@@ -261,14 +266,17 @@ export default function CollabBriefPage() {
           />
         </Field>
 
-        <Field label="Deadline (optional)">
+        <Field label="Delivery deadline (optional)">
           <input
+            type="date"
             className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-900 outline-none focus:border-purple-400"
-            placeholder="e.g. 10 July 2026"
-            maxLength={100}
+            min={new Date().toISOString().slice(0, 10)}
             value={deadline}
             onChange={e => setDeadline(e.target.value)}
           />
+          <p className="mt-1.5 text-xs" style={{ color: 'rgba(15,0,32,0.45)' }}>
+            The date you've agreed the work should be delivered by. You both see it on the collab.
+          </p>
         </Field>
       </div>
 

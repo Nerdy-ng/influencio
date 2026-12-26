@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Send, MessageSquare, Search, ChevronLeft, Inbox, MailOpen, ShoppingBag, SlidersHorizontal, Star, EyeOff, MoreVertical, Eye, Check, X, ChevronDown, AlertTriangle, Scale, Paperclip } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { getMyPrivateProfile } from '../lib/profile'
@@ -60,11 +61,15 @@ function ConvItem({ conv, active, userType, onClick, isFav, isHidden, onToggleFa
 
   return (
     <div
-      className="relative flex items-center gap-3 px-4 py-3.5 transition-colors group"
-      style={{ backgroundColor: active ? 'rgba(124,58,237,0.06)' : 'transparent' }}
+      className="relative flex items-center gap-3 pr-4 py-3.5 transition-colors group"
+      style={{
+        backgroundColor: active ? 'rgba(124,58,237,0.12)' : 'transparent',
+        borderLeft: active ? '3px solid #7c3aed' : '3px solid transparent',
+        paddingLeft: active ? '13px' : '16px',
+      }}
     >
       {/* Clickable area */}
-      <button onClick={onClick} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+      <button onClick={onClick} className="flex items-center gap-3 flex-1 min-w-0 text-left focus:outline-none focus-visible:outline-none">
         <div className="relative flex-shrink-0">
           <Avatar name={otherName} src={avatar} size={44} />
           {unread > 0 && (
@@ -325,6 +330,41 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
   const bottomRef = useRef(null)
   const pollRef = useRef(null)
   const filterRef = useRef(null)
+  const rootRef = useRef(null)
+
+  // Lock the page so only the message list / conversation list scroll — the
+  // top bar, chat header and typing box stay put. On desktop the panel is
+  // sized to fill exactly from its top down to the bottom of the window
+  // (measured, so it works under both the brand dashboard and the creator
+  // page, whatever padding each adds); on mobile the CSS height is used.
+  useLayoutEffect(() => {
+    const html = document.documentElement
+    const body = document.body
+    const prevHtml = html.style.overflow
+    const prevBody = body.style.overflow
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    const fit = () => {
+      const el = rootRef.current
+      if (!el) return
+      if (window.innerWidth >= 768) {
+        const top = el.getBoundingClientRect().top
+        el.style.height = Math.max(420, Math.round(window.innerHeight - top)) + 'px'
+      } else {
+        el.style.height = ''
+      }
+    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    window.addEventListener('resize', fit)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', fit)
+      html.style.overflow = prevHtml
+      body.style.overflow = prevBody
+      if (rootRef.current) rootRef.current.style.height = ''
+    }
+  }, [])
 
   // Resolve the effective userType from the server-authoritative active_workspace.
   // This prevents a wrongly routed workspace from making an existing inbox appear empty.
@@ -560,9 +600,14 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
     return () => supabase.removeChannel(channel)
   }, [activeConvId, fetchMessages, userType])
 
-  // Scroll to bottom on new messages
+  // Scroll to bottom on new messages — scroll only the message list, never
+  // the page itself (scrollIntoView would drag the whole document).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const el = bottomRef.current
+    if (!el) return
+    const sc = el.closest('.msg-scroll')
+    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' })
+    else el.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
   // ── Select conversation ───────────────────────────────────────────────────────
@@ -900,10 +945,10 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div className={`flex overflow-hidden shadow-sm md:rounded-2xl md:min-h-[500px]
-        h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)] min-h-[420px] rounded-2xl
-        ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:rounded-none max-md:supports-[height:100dvh]:h-auto' : ''}`}
-      style={{ border: '1px solid #e9d5ff' }}>
+    <div ref={rootRef} className={`flex overflow-hidden md:min-h-[500px]
+        h-[calc(100vh-9rem)] supports-[height:100dvh]:h-[calc(100dvh-9rem)]
+        md:h-[calc(100vh-8rem)] md:supports-[height:100dvh]:h-[calc(100dvh-8rem)] min-h-[420px]
+        ${mobileThreadOpen ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-16 max-md:z-40 max-md:h-auto max-md:min-h-0 max-md:supports-[height:100dvh]:h-auto' : ''}`}>
 
       {/* ── Conversation list ── */}
       <div className={`flex flex-col bg-white ${mobileView === 'thread' ? 'hidden md:flex' : 'flex'} w-full md:w-80 flex-shrink-0`}
@@ -979,7 +1024,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
         </div>
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto msg-scroll">
           {/* ── Welcome pinned thread ── */}
           {!welcomeDismissed && (
             <div
@@ -1010,6 +1055,14 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 <MessageSquare className="w-6 h-6" style={{ color: 'rgba(124,58,237,0.5)' }} />
               </div>
               <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>No conversations yet</p>
+              {userType === 'brand' && (
+                <Link
+                  to="/brand/find-creators"
+                  className="text-sm font-bold underline mt-3"
+                  style={{ color: purple }}>
+                  Find a creator to hire
+                </Link>
+              )}
             </div>
           ) : (
             filtered.map(conv => (
@@ -1058,7 +1111,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 Dismiss
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain msg-scroll px-3 py-4 md:px-5 md:py-6">
               <div className="flex gap-3 max-w-lg">
                 <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center bg-white border border-purple-100">
                   <img src="/brandior-mark.png" alt="Brandior" className="w-5 h-5" />
@@ -1124,7 +1177,8 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-5 md:py-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain msg-scroll px-3 py-4 md:px-5 md:py-5">
+              <div className="max-w-3xl mx-auto w-full">
               {messages.length === 0 ? (
                 <EmptyThread otherName={otherName} />
               ) : (
@@ -1146,6 +1200,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                 )
               )}
               <div ref={bottomRef} />
+              </div>
             </div>
 
             {/* Offer panel */}
@@ -1153,6 +1208,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
               <form onSubmit={sendOffer}
                 className="px-4 pt-3 pb-1"
                 style={{ borderTop: '1px solid #e9d5ff', backgroundColor: 'rgba(124,58,237,0.04)' }}>
+                <div className="max-w-3xl mx-auto w-full">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>
                     <NairaIcon className="w-3.5 h-3.5 text-[12px]" style={{ color: purple }} />
@@ -1192,14 +1248,16 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                     Send
                   </button>
                 </div>
+                </div>
               </form>
             )}
 
             {/* Input */}
             {!showOfferPanel && (
               <form onSubmit={sendMessage}
-                className="flex items-end gap-2 px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                className="px-3 md:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 style={{ borderTop: '1px solid #e9d5ff' }}>
+                <div className="flex items-end gap-2 max-w-3xl mx-auto w-full">
                 {/* File attachment — not in a draft: needs a real conversation */}
                 {activeConvId !== 'draft' && <label title="Attach file (image or PDF)" className="w-9 h-9 flex items-center justify-center rounded-xl flex-shrink-0 cursor-pointer transition-colors"
                   style={{ color: 'rgba(124,58,237,0.45)' }}
@@ -1240,6 +1298,7 @@ export default function MessagingPanel({ userId, userType: userTypeProp, initial
                   style={{ backgroundColor: darkPurple }}>
                   <Send className="w-4 h-4 text-white" />
                 </button>
+                </div>
               </form>
             )}
           </>

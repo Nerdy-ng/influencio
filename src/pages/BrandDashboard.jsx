@@ -18,9 +18,10 @@ import AnnouncementBanner from '../components/AnnouncementBanner'
 import BrandBottomNav from '../components/BrandBottomNav'
 import PromoCodeRedeemer from '../components/PromoCodeRedeemer'
 import InviteTab from '../components/InviteTab'
-import { useFeatureEnabled } from '../lib/siteSettings'
+import { useFeatureEnabled, useCampaignCardPay } from '../lib/siteSettings'
 import { useFavorites, findImportableCreators, importCreators, markImportDone } from '../hooks/useFavorites'
 import { supabase } from '../lib/supabase'
+import { formatDeadline, isPastDeadline } from '../lib/deadline'
 import { createNotification, sendNotificationEmail } from '../lib/notifications'
 import { saveProfile, getMyFullProfile, getMyPrivateProfile, updateOwnProfile } from '../lib/profile'
 import { getBrandAnalytics } from '../lib/analytics'
@@ -70,6 +71,7 @@ const STATUS_CONFIG = {
   delivered: { label: 'Delivered', bg: '#dcfce7', color: '#166534', border: '#86efac' },
   revision_requested: { label: 'Revision Pending', bg: '#ffedd5', color: '#9a3412', border: '#fdba74' },
   completed: { label: 'Completed', bg: '#f0fdf4', color: '#15803d', border: '#86efac' },
+  cancellation_requested: { label: 'Cancellation pending', bg: '#f3f4f6', color: 'rgba(15,0,32,0.55)', border: '#e5e7eb' },
   cancelled: { label: 'Cancelled', bg: '#fef2f2', color: '#991b1b', border: '#fca5a5' },
 }
 
@@ -139,34 +141,124 @@ function StatusBadge({ status }) {
 
 // Payment modal
 function PaymentModal({ order, onClose, onSuccess }) {
-  const [step, setStep] = useState('confirm') // confirm → processing → success
+  const [step, setStep] = useState('confirm') // confirm → processing → confirming → success
   const [payError, setPayError] = useState('')
+  const [walletBalance, setWalletBalance] = useState(null)   // null = still loading
+  const [identityVerified, setIdentityVerified] = useState(null)
+  const busyRef = useRef(false)
   // The collab's price + service fee (Brandior fee), quoted by the server; collab-pay charges exactly this and refuses otherwise.
   const { quote, error: quoteError } = useBrandFeeQuote(Number(order.total) || 0)
+  // Card option for campaign hires is gated off for everyone until it's live-tested.
+  const brandUid = (typeof localStorage !== 'undefined' && localStorage.getItem('brandiór_user')) || null
+  const cardEnabled = useCampaignCardPay(brandUid)
 
-  const handlePay = async () => {
-    if (!quote) return
-    setPayError('')
-    setStep('processing')
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        const { data: priv } = await getMyPrivateProfile()
+        if (live) {
+          setWalletBalance(Number(priv?.wallet_balance ?? 0))
+          // identity_verified comes from the same private-profile RPC (column RLS blocks a direct profiles read)
+          setIdentityVerified(priv?.identity_verified == null ? null : !!priv.identity_verified)
+        }
+      } catch { if (live) setWalletBalance(0) }
+    })()
+    return () => { live = false }
+  }, [])
+
+  const total     = quote?.total ?? null
+  const balance   = Number(walletBalance ?? 0)
+  const hasEnough = total != null && balance >= total
+  const shortfall = total != null ? Math.max(0, total - balance) : 0
+
+  async function refreshBalance() {
+    try { const { data } = await getMyPrivateProfile(); setWalletBalance(Number(data?.wallet_balance ?? 0)) } catch { /* ignore */ }
+  }
+
+  // Pay the hire from the brand's Wallet (funds already there). Returns true on success, else sets payError.
+  async function payFromWalletNow() {
     const { data, error } = await supabase.functions.invoke('collab-pay', {
       body: { collab_id: order._id, total_amount: quote.total },
     })
     if (error || !data?.ok) {
       let body = data
       try { if (!body?.error) body = await error?.context?.json?.() } catch { /* no body */ }
-      setStep('confirm')
       setPayError(body?.error === 'price_mismatch'
-        ? `The amount has changed to ${formatNGN(body.expected)}. Please review and pay again.`
+        ? `The amount has changed to ${formatNGN(body.expected)}. Please close and pay again.`
         : body?.error === 'Insufficient wallet balance'
-          ? `Your wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
-          : (body?.error || 'Payment failed. Please check your wallet balance and try again.'))
-      return
+          ? `Your Wallet has ${formatNGN(body.available)}. Add ${formatNGN(body.shortfall)} to pay ${formatNGN(body.required)}.`
+          : body?.error === 'kyc_required'
+            ? 'Please complete your ID verification before paying.'
+            : (body?.error || 'Payment failed. Please try again.'))
+      return false
     }
+    return true
+  }
+
+  async function handleWalletPay() {
+    if (!quote || busyRef.current) return
+    setPayError(''); setStep('processing')
+    const ok = await payFromWalletNow()
+    if (!ok) { setStep('confirm'); return }
     setStep('success')
-    setTimeout(() => {
-      onSuccess(order._id)
-      onClose()
-    }, 1500)
+    setTimeout(() => { onSuccess(order._id); onClose() }, 1500)
+  }
+
+  // Poll the Wallet until the card top-up has been credited (Rubies webhook), up to ~2 minutes.
+  async function waitForWalletCredit(target) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 3000))
+      try { const { data } = await getMyPrivateProfile(); const bal = Number(data?.wallet_balance ?? 0); if (bal >= target) { setWalletBalance(bal); return true } }
+      catch { /* keep polling */ }
+    }
+    return false
+  }
+
+  // Top up `cardAmount` by card, then pay the hire from the Wallet. Safe failure: the money stays in the Wallet.
+  async function handleCardPay(cardAmount) {
+    if (!quote || busyRef.current) return
+    if (identityVerified === false) { setPayError('Please complete your ID verification before paying.'); return }
+    busyRef.current = true
+    setPayError(''); setStep('processing')
+    // Capture the starting balance so we wait for THIS top-up to land — never pay before the card money arrives.
+    let startBal = balance
+    try { const { data } = await getMyPrivateProfile(); startBal = Number(data?.wallet_balance ?? startBal) } catch { /* use state */ }
+    const target = startBal + Number(cardAmount)
+    try {
+      const { data, error } = await supabase.functions.invoke('rubies-fund-wallet', { body: { amount: cardAmount, wantsLink: false } })
+      if (error || !data?.ok) {
+        let message = data?.error
+        if (!message && error?.context?.json) { try { message = (await error.context.json())?.error } catch { /* not JSON */ } }
+        setPayError(message || 'Could not start the card payment. Please try again.')
+        setStep('confirm'); busyRef.current = false; return
+      }
+      await openRubiesCheckout(data.inline, async (response) => {
+        if (checkoutOutcome(response) === 'not_completed') {
+          setPayError("The card payment wasn't completed, so you haven't been charged.")
+          setStep('confirm'); busyRef.current = false; return
+        }
+        setStep('confirming')
+        const credited = await waitForWalletCredit(target)
+        busyRef.current = false
+        if (!credited) {
+          await refreshBalance()
+          setPayError("Your card payment is still confirming. Your money is safe in your Wallet. Once it lands, tap \u201CPay from Wallet\u201D to finish.")
+          setStep('confirm'); return
+        }
+        const ok = await payFromWalletNow()
+        if (!ok) {
+          setStep('confirm')
+          setPayError(prev => prev ? `${prev} Your money is safe in your Wallet.` : 'Your money is safe in your Wallet. Tap \u201CPay from Wallet\u201D to finish.')
+          return
+        }
+        setStep('success')
+        setTimeout(() => { onSuccess(order._id); onClose() }, 1500)
+      })
+    } catch (e) {
+      setPayError(e?.message || 'Could not open the card payment. Please try again.')
+      setStep('confirm'); busyRef.current = false
+    }
   }
 
   return (
@@ -209,16 +301,52 @@ function PaymentModal({ order, onClose, onSuccess }) {
             </div>
             {payError && <p className="text-xs font-semibold text-red-500 mb-3">{payError}</p>}
             {quoteError && <p className="text-xs font-semibold text-red-500 mb-3">We couldn't calculate the service fee. Please close and try again.</p>}
-            <button
-              onClick={handlePay}
-              disabled={!quote}
-              className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
-              style={{ backgroundColor: darkPurple }}
-              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#3b0764'}
-              onMouseLeave={e => e.currentTarget.style.backgroundColor = darkPurple}
-            >
-              Pay {quote ? formatNGN(quote.total) : '…'} from Wallet
-            </button>
+            {!cardEnabled ? (
+              /* Card option not yet switched on: Wallet-only, exactly as before. */
+              <button onClick={handleWalletPay} disabled={!quote}
+                className="w-full py-3.5 rounded-full text-white font-bold transition-colors disabled:opacity-40"
+                style={{ backgroundColor: darkPurple }}>
+                Pay {quote ? formatNGN(total) : '…'} from Wallet
+              </button>
+            ) : !quote || walletBalance === null ? (
+              <button disabled className="w-full py-3.5 rounded-full text-white font-bold opacity-40" style={{ backgroundColor: darkPurple }}>
+                Checking your Wallet…
+              </button>
+            ) : identityVerified === false ? (
+              <div className="rounded-2xl p-4 text-sm" style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412' }}>
+                Complete your ID verification before paying a creator. You can do this in your account settings. Your card and Wallet options will appear here once you're verified.
+              </div>
+            ) : hasEnough ? (
+              <>
+                <button onClick={handleWalletPay}
+                  className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                  style={{ backgroundColor: darkPurple }}>
+                  Pay {formatNGN(total)} from Wallet
+                </button>
+                <button onClick={() => handleCardPay(total)}
+                  className="w-full mt-3 text-sm font-semibold"
+                  style={{ color: darkPurple, background: 'none', border: 'none', cursor: 'pointer' }}>
+                  Or pay by card instead
+                </button>
+              </>
+            ) : balance > 0 ? (
+              <>
+                <button onClick={() => handleCardPay(shortfall)}
+                  className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                  style={{ backgroundColor: darkPurple }}>
+                  Pay {formatNGN(shortfall)} by card + {formatNGN(balance)} from Wallet
+                </button>
+                <p className="text-[11px] text-center mt-2" style={{ color: 'rgba(15,0,32,0.4)' }}>
+                  We'll use your Wallet balance and charge only the difference to your card.
+                </p>
+              </>
+            ) : (
+              <button onClick={() => handleCardPay(total)}
+                className="w-full py-3.5 rounded-full text-white font-bold transition-colors"
+                style={{ backgroundColor: darkPurple }}>
+                Pay {formatNGN(total)} by card
+              </button>
+            )}
           </>
         )}
 
@@ -227,8 +355,18 @@ function PaymentModal({ order, onClose, onSuccess }) {
             <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(124,58,237,0.1)' }}>
               <Loader2 className="w-8 h-8 animate-spin" style={{ color: purple }} />
             </div>
-            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Processing payment…</p>
-            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>Please wait while we set up your payment</p>
+            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Setting up your payment…</p>
+            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>Please wait a moment</p>
+          </div>
+        )}
+
+        {step === 'confirming' && (
+          <div className="text-center py-8">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(124,58,237,0.1)' }}>
+              <Loader2 className="w-8 h-8 animate-spin" style={{ color: purple }} />
+            </div>
+            <p className="font-bold mb-1" style={{ color: '#0F0020' }}>Confirming your card payment…</p>
+            <p className="text-sm" style={{ color: 'rgba(15,0,32,0.4)' }}>This can take a few moments. Please don't close this window. Your money is safe.</p>
           </div>
         )}
 
@@ -386,11 +524,21 @@ function DeliverableViewButton({ file, collabId }) {
 }
 
 // Individual order card
-function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
+function OrderCard({ order, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [expanded, setExpanded] = useState(false)
+  const [disputing, setDisputing] = useState(false)
+  const [disputeBusy, setDisputeBusy] = useState(false)
+  const [cancelMode, setCancelMode] = useState('idle')   // 'idle' | 'confirm'
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [respondBusy, setRespondBusy] = useState('')     // '' | 'accept' | 'decline'
   const hasDeliverables = order.deliveredFiles && order.deliveredFiles.length > 0
   const isRevision = order.status === 'revision_requested'
   const isDelivered = order.status === 'delivered'
+  const isInProgress = order.status === 'in_progress'
+  const deadlinePassed = isInProgress && isPastDeadline(order.deadline)
+  const creatorName = order.talent?.name || 'the creator'
+  const canCancel = ['in_progress', 'delivered', 'revision_requested'].includes(order.status) && !order.cancellation
 
   return (
     <div
@@ -433,6 +581,94 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
         {/* Stepper */}
         <CollabStepper status={order.status} />
 
+        {/* Delivery deadline (quiet) while the work is in progress */}
+        {isInProgress && order.deadline && (
+          <div className="flex items-center gap-1.5 mt-3 text-xs" style={{ color: 'rgba(15,0,32,0.5)' }}>
+            <Clock className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'rgba(124,58,237,0.5)' }} />
+            <span>Delivery deadline: <span className="font-semibold" style={{ color: '#0F0020' }}>{formatDeadline(order.deadline)}</span></span>
+          </div>
+        )}
+
+        {/* Deadline passed without delivery — a calm, optional way out (Terms 9.3). No red, no push to cancel. */}
+        {deadlinePassed && onDispute && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              The delivery deadline has passed and the work hasn't been delivered yet. You can message {order.talent?.name || 'the creator'} to check in, or, if it still isn't delivered, open a dispute. Your payment stays safely held, and you'll get a full refund to your Wallet if the work isn't delivered.
+            </p>
+            {!disputing ? (
+              <div className="flex flex-wrap items-center gap-4 mt-2.5">
+                <Link to="/brand-dashboard?tab=messages" className="text-xs font-semibold transition-opacity hover:opacity-70" style={{ color: darkPurple }}>
+                  Message creator
+                </Link>
+                <button onClick={() => setDisputing(true)}
+                  className="text-xs font-semibold transition-opacity hover:opacity-70"
+                  style={{ color: 'rgba(15,0,32,0.5)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  Open a dispute
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5">
+                <p className="text-xs mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
+                  Open a dispute because the work wasn't delivered on time? Our team will review it, and the money stays held until it's resolved.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button disabled={disputeBusy} onClick={() => setDisputing(false)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                    style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                    Not yet
+                  </button>
+                  <button disabled={disputeBusy}
+                    onClick={async () => {
+                      setDisputeBusy(true)
+                      const ok = await onDispute(order._id, 'The work was not delivered by the agreed deadline.')
+                      if (!ok) { setDisputeBusy(false); setDisputing(false) }
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                    style={{ backgroundColor: darkPurple }}>
+                    {disputeBusy ? 'Opening…' : 'Open dispute'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* The creator asked to cancel — the brand agrees (refund to Wallet) or declines */}
+        {order.cancellation?.requestedByOther && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs font-semibold mb-1" style={{ color: '#0F0020' }}>{creatorName} asked to cancel this collab</p>
+            {order.cancellation.reason && (
+              <p className="text-xs leading-relaxed mb-1.5" style={{ color: 'rgba(15,0,32,0.6)' }}>“{order.cancellation.reason}”</p>
+            )}
+            <p className="text-xs leading-relaxed" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              If you agree, the collab ends and your payment is refunded to your Wallet.
+            </p>
+            {onCancelRespond && (
+              <div className="flex items-center gap-2 mt-2.5">
+                <button disabled={!!respondBusy}
+                  onClick={async () => { setRespondBusy('decline'); const ok = await onCancelRespond(order._id, 'decline'); if (!ok) setRespondBusy('') }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                  style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                  {respondBusy === 'decline' ? 'Declining…' : 'Decline'}
+                </button>
+                <button disabled={!!respondBusy}
+                  onClick={async () => { setRespondBusy('accept'); const ok = await onCancelRespond(order._id, 'accept'); if (!ok) setRespondBusy('') }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                  style={{ backgroundColor: darkPurple }}>
+                  {respondBusy === 'accept' ? 'Refunding…' : 'Agree & refund to Wallet'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* The brand asked to cancel — waiting for the creator */}
+        {order.cancellation?.requestedByMe && (
+          <div className="mt-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)', color: 'rgba(15,0,32,0.6)' }}>
+            You've asked to cancel this collab. Waiting for {creatorName} to respond. If they agree, your payment is refunded to your Wallet.
+          </div>
+        )}
+
         {/* Revision notice */}
         {isRevision && (
           <div className="flex items-start gap-2 mt-3 p-3 rounded-xl"
@@ -469,6 +705,41 @@ function OrderCard({ order, onPayNow, onApprove, onRevision, onReview }) {
           </button>
           <OrderActions order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} />
         </div>
+
+        {/* Quiet mutual-cancel entry — one low-key link, never a loud button */}
+        {canCancel && onCancelRequest && cancelMode === 'idle' && (
+          <div className="mt-3">
+            <button onClick={() => { setCancelMode('confirm'); setCancelReason('') }}
+              className="text-xs transition-opacity hover:opacity-70"
+              style={{ color: 'rgba(15,0,32,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}>
+              Cancel this collab
+            </button>
+          </div>
+        )}
+        {cancelMode === 'confirm' && (
+          <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: 'rgba(15,0,32,0.03)', border: '1px solid rgba(15,0,32,0.08)' }}>
+            <p className="text-xs leading-relaxed mb-2" style={{ color: 'rgba(15,0,32,0.6)' }}>
+              Ask {creatorName} to cancel this collab? It ends only if they agree. Then your payment is refunded to your Wallet.
+            </p>
+            <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} rows={2} maxLength={300}
+              placeholder="Add a short reason (the creator will see this)"
+              className="w-full text-xs rounded-lg px-3 py-2 outline-none resize-none"
+              style={{ border: '1px solid #e9d5ff', color: '#0F0020' }} />
+            <div className="flex items-center gap-2 mt-2">
+              <button disabled={cancelBusy} onClick={() => { setCancelMode('idle'); setCancelReason('') }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                style={{ border: '1px solid #e9d5ff', color: 'rgba(15,0,32,0.6)', backgroundColor: '#fff' }}>
+                Not now
+              </button>
+              <button disabled={cancelBusy || !cancelReason.trim()}
+                onClick={async () => { setCancelBusy(true); const ok = await onCancelRequest(order._id, cancelReason.trim()); if (ok) { setCancelMode('idle'); setCancelReason('') } setCancelBusy(false) }}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50"
+                style={{ backgroundColor: darkPurple }}>
+                {cancelBusy ? 'Sending…' : 'Send request'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Expanded brief + payment details */}
@@ -921,7 +1192,14 @@ export default function BrandDashboard() {
             platform: (c.platforms || [])[0] || null,
           },
           brief: c.brief || {},
+          deadline: c.brief?.deadline || null,
           deliveredFiles: c.delivered_files || [],
+          cancellation: c.cancellation_requested_by ? {
+            requestedByMe:    c.cancellation_requested_by === brandId,
+            requestedByOther: c.cancellation_requested_by !== brandId,
+            reason:           c.cancellation_reason || '',
+            expiresAt:        c.cancellation_expires_at || null,
+          } : null,
         }
       }))
     } catch {
@@ -1021,6 +1299,53 @@ export default function BrandDashboard() {
     showToast('Revision request sent to creator.')
   }
 
+  // Open a dispute (e.g. when the delivery deadline has passed without delivery).
+  // Same server path the Messages dispute uses; the payment stays safely held and
+  // our team reviews it. Returns true on success so the card can show its own note.
+  const handleDispute = async (orderId, reason) => {
+    const { data, error } = await supabase.functions.invoke('collab-dispute', {
+      body: { collab_id: orderId, reason },
+    })
+    if (error || !data?.ok || !data?.dispute_id) {
+      showToast('Could not open the dispute. Please try again.', 'error')
+      return false
+    }
+    setOrders(prev => prev.map(o => o._id === orderId ? { ...o, status: 'disputed' } : o))
+    showToast('Dispute opened. Our team will review it and get back to you.')
+    return true
+  }
+
+  // Mutual cancellation (quiet). Request asks the creator to agree; if they do,
+  // the money is refunded to the brand's Wallet. Respond = accept/decline a
+  // request the creator made. The refund itself is handled server-side.
+  const handleCancelRequest = async (orderId, reason) => {
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action: 'request', collab_id: orderId, reason },
+    })
+    if (error || !data?.ok) {
+      showToast('Could not send the cancellation request. Please try again.', 'error')
+      return false
+    }
+    await fetchOrders()
+    showToast('Cancellation request sent. The creator has 48 hours to respond.')
+    return true
+  }
+
+  const handleCancelRespond = async (orderId, action) => {
+    const { data, error } = await supabase.functions.invoke('collab-cancel', {
+      body: { action, collab_id: orderId },
+    })
+    if (error || !data?.ok) {
+      showToast('Could not complete that. Please try again.', 'error')
+      return false
+    }
+    await fetchOrders()
+    showToast(action === 'accept'
+      ? 'Collab cancelled. Your payment has been refunded to your Wallet.'
+      : 'Cancellation declined. The collab continues.')
+    return true
+  }
+
   // Derived stats
   const activeOrders = orders.filter(o => !['completed', 'cancelled'].includes(o.status))
   const pendingReview = orders.filter(o => o.status === 'delivered')
@@ -1095,6 +1420,9 @@ export default function BrandDashboard() {
                         onApprove={handleApprove}
                         onRevision={setRevisionModal}
                         onReview={setReviewModal}
+                        onDispute={handleDispute}
+                        onCancelRequest={handleCancelRequest}
+                        onCancelRespond={handleCancelRespond}
                       />
                     </>
                   )}
@@ -1869,6 +2197,13 @@ function MyCampaignsTab() {
             style={{ backgroundColor: '#7c3aed' }}>
             <Plus className="w-4 h-4" /> Post a Campaign
           </Link>
+          <p className="text-sm mt-5" style={{ color: 'rgba(15,0,32,0.5)' }}>
+            Or{' '}
+            <Link to="/brand/find-creators" className="font-bold underline" style={{ color: '#7c3aed' }}>
+              find a creator to hire now
+            </Link>
+            .
+          </p>
         </div>
       )}
 
@@ -2131,7 +2466,7 @@ const ORDER_STATUS_FILTERS = [
   { value: 'revision_requested', label: 'Revision' },
 ]
 
-function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview }) {
+function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [sub, setSub] = useState('active')
   const needsAttention = activeOrders.filter(o => o.status === 'delivered').length
   const tabs = [
@@ -2188,6 +2523,9 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
           onPayNow={onPayNow}
           onApprove={onApprove}
           onRevision={onRevision}
+          onDispute={onDispute}
+          onCancelRequest={onCancelRequest}
+          onCancelRespond={onCancelRespond}
         />
       )}
       {sub === 'completed' && (
@@ -2205,7 +2543,7 @@ function CampaignsTab({ activeOrders, completedOrders, onPayNow, onApprove, onRe
   )
 }
 
-function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview }) {
+function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, onReview, onDispute, onCancelRequest, onCancelRespond }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
 
@@ -2307,7 +2645,7 @@ function OrdersTab({ title, orders, emptyMsg, onPayNow, onApprove, onRevision, o
       ) : (
         <div className="space-y-4">
           {filtered.map(order => (
-            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} />
+            <OrderCard key={order._id} order={order} onPayNow={onPayNow} onApprove={onApprove} onRevision={onRevision} onReview={onReview} onDispute={onDispute} onCancelRequest={onCancelRequest} onCancelRespond={onCancelRespond} />
           ))}
         </div>
       )}

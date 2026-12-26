@@ -344,6 +344,15 @@ function CampaignList() {
                 style={{ backgroundColor: purple, color: '#fff', fontWeight: 700, fontSize: 14, padding: '10px 20px', borderRadius: 12, border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Plus size={16} /> Post a Campaign
               </button>
+              <p style={{ fontSize: 13, color: D_MUTED, marginTop: 20 }}>
+                Or{' '}
+                <button
+                  onClick={() => navigate('/brand/find-creators')}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#c084fc', fontWeight: 700, fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
+                  find a creator to hire now
+                </button>
+                .
+              </p>
             </div>
           )}
 

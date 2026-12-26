@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { usePlatformMinimums } from '../../lib/platformMinimums'
 import { Ticket, Send, Globe, HelpCircle, CheckCircle, ChevronDown } from 'lucide-react'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
@@ -11,6 +12,8 @@ export default function SupportTab() {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [openFaq, setOpenFaq] = useState(null)
+  const minWithdraw = Number(usePlatformMinimums().withdrawal) || 5000
+  const minWithdrawLabel = `₦${minWithdraw.toLocaleString('en-NG')}`
 
   async function submitTicket(e) {
     e.preventDefault()
@@ -34,11 +37,11 @@ export default function SupportTab() {
   }
 
   const faqs = [
-    { q: 'When do I get paid for a completed campaign?', a: 'Payments are released within 24–48 hours after the brand approves your content. Funds go directly to your Brandior wallet.' },
+    { q: 'When do I get paid for a completed campaign?', a: 'After the brand approves your content, your earnings are held for 7 days and then become available to withdraw to your bank account. If the brand doesn\'t respond within 3 days of your delivery, your work is approved automatically.' },
     { q: 'How do I dispute a rejected submission?', a: 'Go to the campaign in your dashboard, click "View Feedback", and use the dispute button. Our team reviews all disputes within 2 business days.' },
     { q: 'Can I change my rate card after a collab is booked?', a: 'Your rate card updates apply to new collabs only. Rates already agreed upon in an active collab cannot be changed.' },
-    { q: 'How do I withdraw my earnings?', a: 'Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ₦5,000.' },
-    { q: 'What happens if a brand ghosts me?', a: "If a brand doesn't respond within 5 days of your submission, you can escalate the campaign to our team and we'll mediate." },
+    { q: 'How do I withdraw my earnings?', a: `Go to Wallet → Withdraw. We support bank transfer to all major Nigerian banks. Minimum withdrawal is ${minWithdrawLabel}.` },
+    { q: 'What happens if a brand ghosts me?', a: "If a brand doesn't respond within 3 days of your delivery, your work is approved automatically and your earnings are released, then available to withdraw after a 7-day hold." },
   ]
 
   return (

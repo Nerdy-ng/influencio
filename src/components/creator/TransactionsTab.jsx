@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
 import { attachBrandCompanyNames } from '../../lib/brandNames'
+import { usePlatformMinimums } from '../../lib/platformMinimums'
 
 const purple = '#7c3aed'
 const darkPurple = '#4c1d95'
@@ -34,6 +35,8 @@ const TX_STATUS = {
 }
 
 export default function TransactionsTab() {
+  const minWithdraw = Number(usePlatformMinimums().withdrawal) || 5000
+  const minWithdrawLabel = `₦${minWithdraw.toLocaleString()}`
   const [showWithdraw, setShowWithdraw] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawStep, setWithdrawStep] = useState('account')
@@ -138,7 +141,7 @@ export default function TransactionsTab() {
   async function confirmWithdraw() {
     if (!selectedAccount) { setWithdrawError('Please select a payout account.'); return }
     const amount = Number(withdrawAmount)
-    if (!amount || amount < 5000) { setWithdrawError('Minimum withdrawal is ₦5,000.'); return }
+    if (!amount || amount < minWithdraw) { setWithdrawError(`Minimum withdrawal is ${minWithdrawLabel}.`); return }
     setProcessing(true)
     setWithdrawError('')
     const { data: { user } } = await supabase.auth.getUser()
@@ -174,7 +177,7 @@ export default function TransactionsTab() {
       if (rb?.ok) { balance = rb.balance; setRubiesBalance(rb.balance) }
     }
     if (balance === null) { setGate({ state: 'no_wallet' }); return }
-    if (balance < 5000) { setGate({ state: 'min' }); return }
+    if (balance < minWithdraw) { setGate({ state: 'min' }); return }
     setGate(null)
     setShowWithdraw(true)
   }
@@ -274,7 +277,7 @@ export default function TransactionsTab() {
           <div>
             <p className="font-bold text-brand-dark">Withdraw Available Funds</p>
             <p className="text-brand-dark/40 text-xs mt-0.5">
-              {availableTotal >= 5000 ? `₦${availableTotal.toLocaleString()} ready · Min ₦5,000 · Processed within 24h` : `You need at least ₦5,000 available to withdraw`}
+              {availableTotal >= minWithdraw ? `₦${availableTotal.toLocaleString()} ready · Min ${minWithdrawLabel} · Processed within 24h` : `You need at least ${minWithdrawLabel} available to withdraw`}
             </p>
           </div>
           <button onClick={startWithdraw} disabled={gateBusy}
@@ -377,7 +380,7 @@ export default function TransactionsTab() {
                 <p className="text-sm text-brand-dark/60 leading-relaxed">
                   {gate.state === 'not_eligible' ? notEligibleMessage(gate)
                     : gate.state === 'restricted' ? 'Withdrawals are paused on your account. Please contact support.'
-                    : gate.state === 'min' ? 'You need at least ₦5,000 available to withdraw.'
+                    : gate.state === 'min' ? `You need at least ${minWithdrawLabel} available to withdraw.`
                     : gate.state === 'no_wallet' ? "We couldn't open your wallet yet. Please try again shortly or contact support."
                     : 'We could not check your withdrawal right now. Please try again.'}
                 </p>
@@ -411,12 +414,12 @@ export default function TransactionsTab() {
                 <div className="space-y-4">
                   <div>
                     <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-1.5 block">Amount (₦)</label>
-                    <input type="number" inputMode="numeric" min="5000" max={availableTotal} value={withdrawAmount}
+                    <input type="number" inputMode="numeric" min={minWithdraw} max={availableTotal} value={withdrawAmount}
                       onChange={e => setWithdrawAmount(e.target.value.replace(/[^0-9]/g, ''))}
                       placeholder="e.g. 10000"
                       className="w-full px-4 py-3 rounded-xl text-sm text-brand-dark outline-none"
                       style={{ border: '1.5px solid #e9d5ff', backgroundColor: '#fff' }} />
-                    <p className="text-[10px] text-brand-dark/30 mt-1">Min ₦5,000 · Available: ₦{availableTotal.toLocaleString()}</p>
+                    <p className="text-[10px] text-brand-dark/30 mt-1">Min {minWithdrawLabel} · Available: ₦{availableTotal.toLocaleString()}</p>
                   </div>
                   <div>
                     <label className="text-xs font-medium text-brand-dark/40 uppercase tracking-widest mb-2 block">Payout account</label>
@@ -447,7 +450,7 @@ export default function TransactionsTab() {
                     )}
                   </div>
                   {withdrawError && <p className="text-xs font-semibold text-red-500">{withdrawError}</p>}
-                  <button onClick={() => { setWithdrawError(''); const amount = Number(withdrawAmount); if (!amount || amount < 5000) { setWithdrawError('Minimum withdrawal is ₦5,000.'); return } if (!selectedAccount) { setWithdrawError('Please select a payout account.'); return } setWithdrawStep('confirm') }}
+                  <button onClick={() => { setWithdrawError(''); const amount = Number(withdrawAmount); if (!amount || amount < minWithdraw) { setWithdrawError(`Minimum withdrawal is ${minWithdrawLabel}.`); return } if (!selectedAccount) { setWithdrawError('Please select a payout account.'); return } setWithdrawStep('confirm') }}
                     disabled={!withdrawAmount || !selectedAccountId}
                     className="w-full py-3.5 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 disabled:opacity-40"
                     style={{ backgroundColor: darkPurple }}>

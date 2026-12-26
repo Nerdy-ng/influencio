@@ -6,6 +6,7 @@ import {
   Clock, Wallet, Mail, Hash, Eye, EyeOff,
 } from 'lucide-react'
 import { getMyPrivateProfile } from '../../lib/profile'
+import { usePlatformMinimums } from '../../lib/platformMinimums'
 
 const stripInjection = (s) => String(s ?? '').replace(/[<>{}\''`]/g, '')
 const purple = '#7c3aed'
@@ -36,6 +37,7 @@ const NIGERIAN_BANKS_LIST = [
 ]
 
 export default function PayoutSettingsTab() {
+  const minWithdraw = Number(usePlatformMinimums().withdrawal) || 5000
   const [accounts, setAccounts] = useState([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
   // Payout accounts are saved as a whole list, so never write unless they were read successfully —
@@ -253,7 +255,7 @@ export default function PayoutSettingsTab() {
         <div className="rounded-2xl overflow-hidden bg-white" style={{ border: '1px solid #e9d5ff' }}>
           {[
             { icon: Clock,    label: 'Processing time',    value: '1–3 business days' },
-            { icon: Wallet,   label: 'Minimum withdrawal', value: '₦5,000' },
+            { icon: Wallet,   label: 'Minimum withdrawal', value: `₦${minWithdraw.toLocaleString('en-NG')}` },
             { icon: Mail,     label: 'Support',            value: 'support@brandior.africa' },
           ].map(({ icon: Icon, label, value }, i, arr) => (
             <div key={label} className="flex items-center gap-3 px-4 sm:px-5 py-3.5"
