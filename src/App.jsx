@@ -70,6 +70,7 @@ const AdminPanel      = lazyRetry(() => import('./pages/admin/AdminPanel'))
 const ManagerPanel    = lazyRetry(() => import('./pages/admin/ManagerPanel'))
 const StaffPanel      = lazyRetry(() => import('./pages/admin/StaffPanel'))
 const LegalPage       = lazyRetry(() => import('./pages/LegalPage'))
+const CampaignAlertsUnsubscribePage = lazyRetry(() => import('./pages/CampaignAlertsUnsubscribePage'))
 const AboutPage       = lazyRetry(() => import('./pages/AboutPage'))
 const ContactPage     = lazyRetry(() => import('./pages/ContactPage'))
 const HowItWorksPage  = lazyRetry(() => import('./pages/HowItWorksPage'))
@@ -484,6 +485,7 @@ export default function App() {
         {/* ── Legal — available on both domains ──────────────────────────────── */}
         <Route path="/terms"          element={<LegalPage />} />
         <Route path="/privacy"        element={<LegalPage />} />
+        <Route path="/alerts/unsubscribe" element={<CampaignAlertsUnsubscribePage />} />
         <Route path="/cookies"        element={<LegalPage />} />
         <Route path="/acceptable-use" element={<LegalPage />} />
       </Routes>
