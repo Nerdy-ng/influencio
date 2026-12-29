@@ -17,6 +17,7 @@ const EMAIL_TYPES = [
       { key: "deadline_reminder",  label: "Deadline reminder",     desc: "Reminder sent 3 days before collab deadline" },
       { key: "new_brief",          label: "New brief received",    desc: "Brand sends a custom offer directly to creator" },
       { key: "profile_reminder",   label: "Profile reminders",     desc: "Day 1, 3 and 7 after sign-up while the profile is incomplete" },
+      { key: "campaign_alert",     label: "New campaign alerts",   desc: "When a brand posts a campaign, creators in that niche get an in-app alert and an email (max 1 email a day). Off stops both." },
     ],
   },
   {
